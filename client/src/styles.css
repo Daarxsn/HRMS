@@ -8425,3 +8425,6 @@ html[data-theme="dark"] .enterprise-page .enterprise-tabs {
 @media (max-width: 900px) {
   .grievance-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Placeholders on the HR and workplace forms inherited the bold weight of typed values, so an empty field looked filled in. */
+.enterprise-page .input::placeholder { font-weight: 400; }

@@ -8,8 +8,19 @@ import { CircleAlert } from 'lucide-react';
 // constraints (required, type, min, max, pattern, maxLength), so existing fields need no changes.
 type Bad = { el: HTMLInputElement; id: string; message: string };
 
+// Visible text of a wrapping <label>, without the field itself or an error already portaled into it.
+const textOf = (label: HTMLElement) => {
+  const copy = label.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('.field-error, input, select, textarea, small, button').forEach((n) => n.remove());
+  return copy.textContent || '';
+};
+
 const labelOf = (el: HTMLInputElement) =>
-  (el.getAttribute('aria-label') || el.labels?.[0]?.querySelector('span')?.textContent || el.name || 'This field')
+  (el.getAttribute('aria-label') ||
+    el.labels?.[0]?.querySelector('span:not(.field-error)')?.textContent ||
+    (el.labels?.[0] ? textOf(el.labels[0]) : '') ||
+    el.name ||
+    'This field')
     .replace(/\s*\(.*?\)\s*$/, '')
     .trim();
 
@@ -26,6 +37,7 @@ function messageFor(el: HTMLInputElement) {
     if (el.tagName === 'SELECT') return `Choose an option for ${label.toLowerCase()}.`;
     return `${label} is required.`;
   }
+  if (v.tooShort) return `${label} must be at least ${el.minLength} characters.`;
   if (v.typeMismatch) return el.type === 'email' ? 'Enter a valid email address.' : `Enter a valid ${el.type}.`;
   return el.validationMessage;
 }

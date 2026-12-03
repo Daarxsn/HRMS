@@ -868,7 +868,10 @@ export function GrievancePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subject.trim() || description.trim().length < 10 || submitting) return;
+    if (submitting) return;
+    // The form already blocks empty fields; these cover text that is long enough only because of spaces.
+    if (!subject.trim()) { setSubmitError('Add a subject so the committee can triage your report.'); return; }
+    if (description.trim().length < 10) { setSubmitError('Describe the issue in at least 10 characters (spaces do not count).'); return; }
     setSubmitting(true);
     setSubmitError('');
     try {
@@ -958,12 +961,12 @@ export function GrievancePage() {
 
               <label className="enterprise-field-label">
                 Subject
-                <input className="input" placeholder="Brief summary of the issue or incident" maxLength={180} required value={subject} onChange={(e) => setSubject(e.target.value)} />
+                <input className="input" aria-label="Subject" placeholder="Brief summary of the issue or incident" maxLength={180} required value={subject} onChange={(e) => setSubject(e.target.value)} />
               </label>
 
               <label className="enterprise-field-label">
                 Detailed Statement & Evidence
-                <textarea className="input enterprise-textarea" placeholder="Describe the incident, dates, locations, persons involved, or any relevant details. (Minimum 10 characters)" rows={6} required value={description} onChange={(e) => setDescription(e.target.value)} />
+                <textarea className="input enterprise-textarea" aria-label="Detailed statement and evidence" placeholder="Describe the incident, dates, locations, persons involved, or any relevant details. (Minimum 10 characters)" rows={6} required minLength={10} value={description} onChange={(e) => setDescription(e.target.value)} />
               </label>
 
               <div style={{ padding: '14px', background: 'var(--color-surface-2, rgba(0,0,0,0.03))', borderRadius: '8px', border: '1px solid var(--color-border, #eee)' }}>
@@ -978,7 +981,7 @@ export function GrievancePage() {
                 </p>
               </div>
 
-              <button className="button button-primary" type="submit" disabled={submitting || !subject.trim() || description.trim().length < 10}>
+              <button className="button button-primary" type="submit" disabled={submitting}>
                 {submitting ? 'Submitting securely…' : 'Submit Confidential Report'}
               </button>
             </ValidatedForm>
@@ -997,7 +1000,7 @@ export function GrievancePage() {
           <ValidatedForm onSubmit={handleTrack} className="form-stack" style={{ marginBottom: '20px' }}>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input className="input" name="reference" aria-label="Report reference code" autoComplete="off" spellCheck={false} placeholder="e.g. FX-GRIEV-XXXX-XXXX" value={trackCode} onChange={(e) => setTrackCode(e.target.value)} required />
-              <button className="button button-primary" type="submit" disabled={tracking || !trackCode.trim()}>
+              <button className="button button-primary" type="submit" disabled={tracking}>
                 {tracking ? 'Checking…' : 'Track'}
               </button>
             </div>
