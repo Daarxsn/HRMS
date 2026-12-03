@@ -148,7 +148,7 @@ test('administrator overview is readable and captured on desktop', async ({ page
   const financeCluster = page.locator('.top-nav-clusters').getByRole('button', { name: /Finance & Governance/i });
   await expect(financeCluster).toBeVisible();
   await financeCluster.click();
-  await expect(page.locator('.mega-dropdown').getByRole('link', { name: /Payroll & Attendance Reports/i })).toBeVisible();
+  await expect(page.locator('.mega-dropdown').getByRole('link', { name: /^Reports/i })).toBeVisible();
   const layout = await page.locator('.admin-overview-page').evaluate((root) => {
     const hero = root.querySelector('.admin-hero')!.getBoundingClientRect();
     const stats = root.querySelector('.stat-grid')!.getBoundingClientRect();
@@ -216,7 +216,7 @@ async function openSidebarLink(page: any, name: string) {
     return;
   }
   if (name === 'Requests') {
-    const approvalsNav = page.locator('.top-nav-clusters').getByRole('link', { name: /Approvals/i });
+    const approvalsNav = page.locator('.top-nav-clusters').getByRole('link', { name: /Requests/i });
     if (await approvalsNav.first().isVisible()) {
       await approvalsNav.first().click();
       return;
@@ -224,20 +224,20 @@ async function openSidebarLink(page: any, name: string) {
   }
 
   const clusters: Record<string, { clusterName: RegExp; linkPattern: RegExp }> = {
-    'Attendance': { clusterName: /Time & Presence|People & Operations/i, linkPattern: /Daily Attendance & Punch|Master Attendance Register/i },
-    'Out of office': { clusterName: /Time & Presence/i, linkPattern: /Temporary Exit \/ Step Out/i },
-    'Leave & time off': { clusterName: /Leave & Remote/i, linkPattern: /Leave Applications/i },
-    'Work from home': { clusterName: /Leave & Remote/i, linkPattern: /Work From Home/i },
-    'Holiday calendar': { clusterName: /Leave & Remote/i, linkPattern: /Holiday Calendar/i },
-    'My documents': { clusterName: /Company & Desk/i, linkPattern: /Documents Vault/i },
-    'Policy center': { clusterName: /Company & Desk/i, linkPattern: /Policy Center/i },
-    'Speak-Up & Grievance': { clusterName: /Company & Desk/i, linkPattern: /Confidential Grievance/i },
-    'My profile': { clusterName: /Company & Desk/i, linkPattern: /My Profile & Security/i },
-    'People': { clusterName: /People & Operations/i, linkPattern: /Team Directory & 4-Tier RBAC/i },
-    'HR operations': { clusterName: /People & Operations/i, linkPattern: /Enterprise Benefits & L&D/i },
-    'Reports': { clusterName: /Finance & Governance/i, linkPattern: /Payroll & Attendance Reports/i },
-    'Office settings': { clusterName: /Finance & Governance/i, linkPattern: /Office Geofence & Settings/i },
-    'Audit trail': { clusterName: /Finance & Governance/i, linkPattern: /Immutable Audit Trail/i },
+    'Attendance': { clusterName: /Time & Presence|People & Operations/i, linkPattern: /^Attendance/i },
+    'Out of office': { clusterName: /Time & Presence/i, linkPattern: /^Out of office/i },
+    'Leave & time off': { clusterName: /Leave & Remote/i, linkPattern: /^Leave & time off/i },
+    'Work from home': { clusterName: /Leave & Remote/i, linkPattern: /^Work from home/i },
+    'Holiday calendar': { clusterName: /Leave & Remote/i, linkPattern: /^Holiday Calendar/i },
+    'My documents': { clusterName: /Company & Desk/i, linkPattern: /^My documents/i },
+    'Policy center': { clusterName: /Company & Desk/i, linkPattern: /^Policy center/i },
+    'Speak-Up & Grievance': { clusterName: /Company & Desk/i, linkPattern: /^Speak-Up & Grievance/i },
+    'My profile': { clusterName: /Company & Desk/i, linkPattern: /^My profile/i },
+    'People': { clusterName: /People & Operations/i, linkPattern: /^People/i },
+    'HR operations': { clusterName: /People & Operations/i, linkPattern: /^HR operations/i },
+    'Reports': { clusterName: /Finance & Governance/i, linkPattern: /^Reports/i },
+    'Office settings': { clusterName: /Finance & Governance/i, linkPattern: /^Office settings/i },
+    'Audit trail': { clusterName: /Finance & Governance/i, linkPattern: /^Audit trail/i },
   };
 
   const config = clusters[name];

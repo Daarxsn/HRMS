@@ -472,15 +472,15 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
         <nav className="top-nav-clusters" aria-label="Top navigation">
           {isAdmin ? (
             <>
-              <NavLink to="/admin" end className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
+              <NavLink title="Overview" to="/admin" end className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
                 <Gauge size={15}/> <span>Overview</span>
               </NavLink>
-              <NavLink to="/admin/approvals" className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
-                <ClipboardCheck size={15}/> <span>Approvals</span>
+              <NavLink title="Requests" to="/admin/approvals" className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
+                <ClipboardCheck size={15}/> <span>Requests</span>
                 {notifications.unread > 0 && <span className="nav-cluster-badge">{notifications.unread}</span>}
               </NavLink>
               <div className={`nav-cluster-wrap${activeMenu==='people'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('people')} onMouseLeave={handleMenuLeave}>
-                <button type="button" aria-haspopup="true" aria-expanded={activeMenu==='people'} className={`nav-cluster-btn${['/admin/attendance','/admin/team','/admin/hr'].some(p=>location.pathname.startsWith(p))?' active-cluster':''}`} onClick={()=>handleMenuToggle('people')}>
+                <button title="People & Operations" type="button" aria-haspopup="true" aria-expanded={activeMenu==='people'} className={`nav-cluster-btn${['/admin/attendance','/admin/team','/admin/hr'].some(p=>location.pathname.startsWith(p))?' active-cluster':''}`} onClick={()=>handleMenuToggle('people')}>
                   <Users size={15}/> <span>People & Operations</span> <ChevronDown size={13}/>
                 </button>
                 {activeMenu==='people' && (
@@ -488,29 +488,29 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                     <Link to="/admin/attendance" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><Clock3 size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Master Attendance Register</div>
+                        <div className="dropdown-item-title">Attendance</div>
                         <div className="dropdown-item-desc">Live team punches, shift hours & network IP logs</div>
                       </div>
                     </Link>
                     <Link to="/admin/team" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><Users size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Team Directory & 4-Tier RBAC</div>
-                        <div className="dropdown-item-desc">Staff profiles, role privileges & shift exceptions</div>
+                        <div className="dropdown-item-title">People</div>
+                        <div className="dropdown-item-desc">Staff profiles, roles & shift exceptions</div>
                       </div>
                     </Link>
                     <Link to="/admin/hr" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><GraduationCap size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Enterprise Benefits & L&D</div>
-                        <div className="dropdown-item-desc">Course reimbursement claims & birthday passes</div>
+                        <div className="dropdown-item-title">HR operations</div>
+                        <div className="dropdown-item-desc">Onboarding, offboarding, assets, claims & grievances</div>
                       </div>
                     </Link>
                   </div>
                 )}
               </div>
               <div className={`nav-cluster-wrap${activeMenu==='finance'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('finance')} onMouseLeave={handleMenuLeave}>
-                <button type="button" aria-haspopup="true" aria-expanded={activeMenu==='finance'} className={`nav-cluster-btn${['/admin/reports','/admin/settings','/admin/audit'].some(p=>location.pathname.startsWith(p))?' active-cluster':''}`} onClick={()=>handleMenuToggle('finance')}>
+                <button title="Finance & Governance" type="button" aria-haspopup="true" aria-expanded={activeMenu==='finance'} className={`nav-cluster-btn${['/admin/reports','/admin/settings','/admin/audit'].some(p=>location.pathname.startsWith(p))?' active-cluster':''}`} onClick={()=>handleMenuToggle('finance')}>
                   <Activity size={15}/> <span>Finance & Governance</span> <ChevronDown size={13}/>
                 </button>
                 {activeMenu==='finance' && (
@@ -518,15 +518,15 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                     <Link to="/admin/reports" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><FileText size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Payroll & Attendance Reports</div>
-                        <div className="dropdown-item-desc">Monthly payroll reconciliation & PDF export</div>
+                        <div className="dropdown-item-title">Reports</div>
+                        <div className="dropdown-item-desc">Attendance and leave reports, with export</div>
                       </div>
                     </Link>
                     {(isSuperAdmin || user.capabilities?.includes('office_settings')) && (
                       <Link to="/admin/settings" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                         <div className="dropdown-item-icon"><Settings size={17}/></div>
                         <div className="dropdown-item-text">
-                          <div className="dropdown-item-title">Office Geofence & Settings</div>
+                          <div className="dropdown-item-title">Office settings</div>
                           <div className="dropdown-item-desc">Configure GPS radius & Wi-Fi allow-lists</div>
                         </div>
                       </Link>
@@ -535,7 +535,7 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                       <Link to="/admin/audit" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                         <div className="dropdown-item-icon"><ShieldAlert size={17}/></div>
                         <div className="dropdown-item-text">
-                          <div className="dropdown-item-title">Immutable Audit Trail</div>
+                          <div className="dropdown-item-title">Audit trail</div>
                           <div className="dropdown-item-desc">Security events & role escalation logs</div>
                         </div>
                       </Link>
@@ -546,11 +546,11 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
             </>
           ) : (
             <>
-              <NavLink to="/" end className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
-                <House size={15}/> <span>Dashboard</span>
+              <NavLink title="Overview" to="/" end className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
+                <House size={15}/> <span>Overview</span>
               </NavLink>
               <div className={`nav-cluster-wrap${activeMenu==='time'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('time')} onMouseLeave={handleMenuLeave}>
-                <button type="button" aria-haspopup="true" aria-expanded={activeMenu==='time'} className={`nav-cluster-btn${['/attendance','/out'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('time')}>
+                <button title="Time & Presence" type="button" aria-haspopup="true" aria-expanded={activeMenu==='time'} className={`nav-cluster-btn${['/attendance','/out'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('time')}>
                   <Clock3 size={15}/> <span>Time & Presence</span> <ChevronDown size={13}/>
                 </button>
                 {activeMenu==='time' && (
@@ -558,14 +558,14 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                     <Link to="/attendance" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><Fingerprint size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Daily Attendance & Punch</div>
+                        <div className="dropdown-item-title">Attendance</div>
                         <div className="dropdown-item-desc">Log punches, verify GPS geofence or scan office QR</div>
                       </div>
                     </Link>
                     <Link to="/out" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><ArrowUpRight size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Temporary Exit / Step Out</div>
+                        <div className="dropdown-item-title">Out of office</div>
                         <div className="dropdown-item-desc">Record lunch, errands, or client movement</div>
                       </div>
                     </Link>
@@ -573,7 +573,7 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                 )}
               </div>
               <div className={`nav-cluster-wrap${activeMenu==='leave'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('leave')} onMouseLeave={handleMenuLeave}>
-                <button type="button" aria-haspopup="true" aria-expanded={activeMenu==='leave'} className={`nav-cluster-btn${['/leave','/wfh','/calendar'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('leave')}>
+                <button title="Leave & Remote" type="button" aria-haspopup="true" aria-expanded={activeMenu==='leave'} className={`nav-cluster-btn${['/leave','/wfh','/calendar'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('leave')}>
                   <CalendarDays size={15}/> <span>Leave & Remote</span> <ChevronDown size={13}/>
                 </button>
                 {activeMenu==='leave' && (
@@ -581,7 +581,7 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                     <Link to="/leave" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><CalendarDays size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Leave & Encashment</div>
+                        <div className="dropdown-item-title">Leave & time off</div>
                         <div className="dropdown-item-desc">Apply for leaves or monetize unused earned days</div>
                       </div>
                     </Link>
@@ -589,7 +589,7 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                       <Link to="/wfh" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                         <div className="dropdown-item-icon"><House size={17}/></div>
                         <div className="dropdown-item-text">
-                          <div className="dropdown-item-title">Work From Home (WFH)</div>
+                          <div className="dropdown-item-title">Work from home</div>
                           <div className="dropdown-item-desc">Request remote work days with quota tracking</div>
                         </div>
                       </Link>
@@ -605,7 +605,7 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                 )}
               </div>
               <div className={`nav-cluster-wrap${activeMenu==='desk'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('desk')} onMouseLeave={handleMenuLeave}>
-                <button type="button" aria-haspopup="true" aria-expanded={activeMenu==='desk'} className={`nav-cluster-btn${['/documents','/policies','/grievance','/profile'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('desk')}>
+                <button title="Company & Desk" type="button" aria-haspopup="true" aria-expanded={activeMenu==='desk'} className={`nav-cluster-btn${['/documents','/policies','/grievance','/profile'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('desk')}>
                   <FileText size={15}/> <span>Company & Desk</span> <ChevronDown size={13}/>
                 </button>
                 {activeMenu==='desk' && (
@@ -613,28 +613,28 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
                     <Link to="/documents" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><Download size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Documents Vault</div>
-                        <div className="dropdown-item-desc">Download salary slips, letters & agreements</div>
+                        <div className="dropdown-item-title">My documents</div>
+                        <div className="dropdown-item-desc">Letters, contracts & payslips shared by HR</div>
                       </div>
                     </Link>
                     <Link to="/policies" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><FileText size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Policy Center</div>
+                        <div className="dropdown-item-title">Policy center</div>
                         <div className="dropdown-item-desc">Browse 14 official employee guidelines</div>
                       </div>
                     </Link>
                     <Link to="/grievance" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><ShieldCheck size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Confidential Grievance</div>
+                        <div className="dropdown-item-title">Speak-Up & Grievance</div>
                         <div className="dropdown-item-desc">Encrypted HR and POSH redressal channel</div>
                       </div>
                     </Link>
                     <Link to="/profile" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
                       <div className="dropdown-item-icon"><CircleUserRound size={17}/></div>
                       <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">My Profile & Sessions</div>
+                        <div className="dropdown-item-title">My profile</div>
                         <div className="dropdown-item-desc">Personal records & active device management</div>
                       </div>
                     </Link>

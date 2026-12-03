@@ -297,3 +297,5 @@ console.log('Production API contracts: PASS');
 assert.match(index,/uncaughtException/);
 assert.match(index,/unhandledRejection/);
 assert.match(index,/X-Request-ID/);
+
+assert.match(index,/app\.use\('\/api\/auth',rateLimit\([^)]*skip:\(req\)=>req\.method==='GET'&&req\.path==='\/me'/,'GET /auth/me must not count against the 40/15min /api/auth limiter');

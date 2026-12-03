@@ -116,7 +116,9 @@ const authRequestLimit = isolatedE2E && Number.isSafeInteger(requestedE2EAuthLim
   && requestedE2EAuthLimit >= 40 && requestedE2EAuthLimit <= 3000
   ? requestedE2EAuthLimit
   : 40;
-app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:authRequestLimit,standardHeaders:true,legacyHeaders:false}));
+// GET /auth/me is the session check the client runs on every full page load. Staff behind one office IP
+// share this bucket, so counting it here would lock people out; it still falls under the general /api limiter.
+app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:authRequestLimit,standardHeaders:true,legacyHeaders:false,skip:(req)=>req.method==='GET'&&req.path==='/me'}));
 const healthPayload=(res,payload,status=200)=>{res.setHeader('Cache-Control','no-store');res.status(status).json(payload);};
 app.get('/api/health/live',(req,res)=>healthPayload(res,{status:'ok',service:'falchion-xeniaa-api',version:APP_VERSION,build:BUILD_SHA,uptime_seconds:Math.floor((Date.now()-startedAt)/1000)}));
 app.get('/api/health/ready',async(req,res)=>{

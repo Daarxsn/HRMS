@@ -560,7 +560,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   width:min(100%,1560px);
   padding:38px 40px 54px;
 }
-.page-wrap> *{animation:pageIn .42s cubic-bezier(.22,.75,.25,1) both}
+.page-wrap> *{animation:pageIn .42s cubic-bezier(.22,.75,.25,1) backwards}
 .page-wrap> *:nth-child(2){animation-delay:.025s}
 .page-wrap> *:nth-child(3){animation-delay:.05s}
 .page-wrap> *:nth-child(4){animation-delay:.075s}
@@ -1718,7 +1718,7 @@ html[data-theme="dark"] .boot-brand>div b{color:#eef4ef}html[data-theme="dark"] 
 /* Global status language */
 .status-dot{width:5px;height:5px;border-radius:50%;display:inline-block;background:currentColor;opacity:.8;box-shadow:0 0 0 2px rgba(82,120,94,.08)}
 .status-on-time .status-dot,.status-approved .status-dot,.status-active .status-dot{background:#4e9867}.status-late-entry .status-dot,.status-rejected .status-dot,.status-inactive .status-dot,.status-absent .status-dot{background:#c9786f}.status-pending .status-dot{background:#c39a4f}.status-working-remotely .status-dot,.status-wfh .status-dot{background:#6b8ca6}
-.page-wrap{animation:pageIn .28s ease-out both}@keyframes pageIn{from{opacity:.0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.page-wrap{animation:pageIn .28s ease-out backwards}@keyframes pageIn{from{opacity:.0;transform:translateY(4px)}to{opacity:1;transform:none}}
 html[data-theme="dark"] .status-dot{box-shadow:0 0 0 2px rgba(255,255,255,.03)}
 @media(prefers-reduced-motion:reduce){.page-wrap{animation:none}}
 
@@ -2491,7 +2491,7 @@ html[data-theme="light"] {
   --ui-selected: rgba(218,175,81,.20);
   --ui-danger-bg: rgba(147,19,20,.08);
   --ui-danger-text: var(--fx-saffron-red);
-  --ui-focus: rgba(218,175,81,.82);
+  --ui-focus: #946a0f; /* dark gold: ≥4.8:1 on white, ≥3.5:1 on near-black (audit F-18) */
   --ui-shadow: 0 8px 28px rgba(17,17,17,.06);
 
   --canvas: var(--ui-bg);
@@ -3705,7 +3705,7 @@ html[data-theme="dark"] .stat-card:hover,html[data-theme="dark"] .report-metrics
 .enterprise-empty-row{padding:30px 18px;text-align:center;color:var(--muted);font-size:13px;line-height:1.6;background:var(--surface-alt)}
 .enterprise-page .button{transition:transform .15s ease,box-shadow .15s ease,background .15s ease}
 .enterprise-page .button:not(:disabled):hover{transform:translateY(-1px)}
-.enterprise-page .button:focus-visible,.enterprise-tabs button:focus-visible{outline:3px solid rgba(218,175,81,.8);outline-offset:3px}
+.enterprise-page .button:focus-visible,.enterprise-tabs button:focus-visible{outline:3px solid var(--ui-focus);outline-offset:3px}
 .enterprise-page .button:disabled{cursor:not-allowed;opacity:.55}
 .enterprise-action-grid .button{min-height:40px}
 .enterprise-detail{background:var(--surface)}
@@ -6100,6 +6100,62 @@ html[data-theme="dark"] .topbar.top-hub {
   }
 }
 
+/* Header fit (audit F-01/F-02): the top bar must never be wider than its container.
+   Content is dropped in tiers as the bar narrows, so bell, theme and profile stay on screen. */
+.topbar.top-hub {
+  container: topbar / inline-size;
+}
+.topbar-left {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.topbar-right {
+  flex: 0 0 auto;
+}
+.top-nav-clusters {
+  min-width: 0;
+}
+.topbar-breadcrumb {
+  white-space: nowrap;
+  min-width: 0;
+}
+.crumb-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container topbar (max-width: 1340px) {
+  .topbar-breadcrumb .crumb-segment,
+  .topbar-breadcrumb .crumb-divider {
+    display: none !important;
+  }
+  .topbar-right .command-trigger {
+    min-width: 40px;
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .topbar-right .command-trigger span,
+  .topbar-right .command-trigger kbd {
+    display: none;
+  }
+}
+
+@container topbar (max-width: 1060px) {
+  /* Icon-only cluster buttons; the label stays in the DOM as the accessible name. */
+  .nav-cluster-btn {
+    padding: 8px;
+  }
+  .nav-cluster-btn > span:not(.nav-cluster-badge) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .nav-cluster-wrap {
   position: relative !important;
 }
@@ -8201,4 +8257,124 @@ html[data-theme="dark"] .overview-attendance-card {
   .admin-self-attendance-actions .button {
     width: 100% !important;
   }
+}
+
+/* People stats strip: let the four tiles shrink instead of overflowing at 360px (audit follow-up). */
+@media (max-width: 720px) {
+  .people-strip-stats > span {
+    min-width: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+
+/* Modal footers stay reachable on short desktop screens (audit F-03); mobile already has its own sticky rule above. */
+@media (min-width: 721px) {
+  .form-modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 12px 0 0;
+    margin-top: 10px;
+    background: linear-gradient(180deg, transparent 0, #fff 28%);
+  }
+  html[data-theme="dark"] .form-modal-actions {
+    background: linear-gradient(180deg, transparent 0, #151d1a 28%);
+  }
+}
+
+/* Muted text contrast (audit F-17): these greys measured ~2.4:1 on white. #667069 is ≥4.6:1 on white, #f7f9f7 and the page background.
+   Light theme only; dark theme keeps its lighter greys. */
+html:not([data-theme="dark"]) :is(.demo-count, .login-footer, .review-reminder, .queue-clear small, .holiday-row > div:nth-child(2) small, .command-trigger kbd, .activity-item > span:last-child, .health-grid small, .wfh-usage-grid em, .export-field-grid span) {
+  color: #667069 !important;
+}
+
+/* Muted-text contrast, second pass (audit F-17): every grey below measured 2.0–4.4:1 on light cards. Light theme only.
+   Dark panels (hero, day-hero) are excluded; the dark hero caption gets a lighter grey instead. */
+html:not([data-theme="dark"]) :is(.card, .table-card, .people-table-card, .person-card, .table-bottom, .filter-date, .report-filter-controls, .presence-donut, .report-trend-col, .admin-pulse-foot) :is(small, label > span):not(:is(.admin-hero, .day-hero, .hero-pulse, .admin-hero-score) *),
+html:not([data-theme="dark"]) :is(.person-card-code, .table-bottom > span, .role-chip, .sidebar-note p, .admin-pulse-foot > span, .presence-donut span, .report-trend-col > small, .attendance-window span, .admin-intro span, .presence-legend span) {
+  color: #667069 !important;
+}
+html:not([data-theme="dark"]) :is(.readiness-pass, .admin-self-attendance-kicker small) {
+  color: #8a6410 !important;
+}
+html:not([data-theme="dark"]) .avatar {
+  color: #3f6650 !important;
+}
+.admin-hero-score small {
+  color: #b9b9c2 !important;
+}
+
+/* Muted-text contrast, third pass (audit F-17): remaining admin-page greys and greens below 4.5:1. Light theme only. */
+html:not([data-theme="dark"]) :is(.health-grid span, .people-strip-stats small, .approval-command-metrics small, .admin-attendance-foot span, .view-toggle button:not(.active):not([aria-pressed="true"]), .team-notice span) {
+  color: #667069 !important;
+}
+html:not([data-theme="dark"]) :is(.intro-date, .attendance-audit-note b) {
+  color: #3f6b52 !important;
+}
+html:not([data-theme="dark"]) .role-chip.role-super-admin {
+  color: #7a5a10 !important;
+}
+html:not([data-theme="dark"]) :is(.admin-self-attendance-kicker span, .admin-self-attendance-kicker small, .admin-self-attendance-status) {
+  color: #8a6410 !important;
+}
+
+/* Muted-text contrast, fourth pass (audit F-17). Light theme only. */
+html:not([data-theme="dark"]) :is(.audit-banner span, .privacy-promise span, .map-caption span, .attendance-audit-note p, .approval-command-intro small, .approval-workspace-toolbar span, .report-trend-heading p, .history-count, .report-privacy span) {
+  color: #667069 !important;
+}
+html:not([data-theme="dark"]) .calendar-holiday small {
+  color: #4f5a54 !important;
+}
+html:not([data-theme="dark"]) :is(.locked-policy b, .locked-badge) {
+  color: #4a6350 !important;
+}
+
+/* Muted-text contrast, fifth pass (audit F-17). Light theme only. */
+html:not([data-theme="dark"]) .calendar-card .calendar-day.calendar-holiday small {
+  color: #4f5a54 !important;
+}
+html:not([data-theme="dark"]) :is(.settings-card .cap-input span, .settings-note p, .audit-banner p, .audit-retention, .profile-onboarding-copy p, .profile-info-card p) {
+  color: #667069 !important;
+}
+html:not([data-theme="dark"]) .live-tag {
+  color: #3f6b52 !important;
+}
+
+/* Muted-text contrast, sixth pass (audit F-17): employee pages. Light theme only. */
+html:not([data-theme="dark"]) :is(.policy-rule b, .guideline-number, .guideline-row p, .week-footer span, .wfh-usage-grid .eyebrow, .wfh-usage-grid small, .hero-date small) {
+  color: #667069 !important;
+}
+html:not([data-theme="dark"]) :is(.hero-date span, .hero-date b, .balance-number, .week-number) {
+  color: #8a6410 !important;
+}
+
+/* Muted-text contrast, seventh pass (audit F-17). Light theme only. */
+html:not([data-theme="dark"]) :is(.week-quote span, .week-quote b, .attendance-health-head p, .history-year, .policy-card p, .leave-help-card p, .inline-alert.alert-neutral span) {
+  color: #667069 !important;
+}
+html:not([data-theme="dark"]) :is(.today-chip) {
+  color: #2f6b4f !important;
+}
+html:not([data-theme="dark"]) :is(.leave-tile-value) {
+  color: #8a6410 !important;
+}
+
+/* Muted-text contrast, eighth pass (audit F-17). Light theme only. */
+html:not([data-theme="dark"]) :is(.request-kind-toggle button small, .wfh-quote, .wfh-quote small, .out-state-label, .out-card-content p, .out-explainer p) {
+  color: #5a645e !important;
+}
+html:not([data-theme="dark"]) .employee-policy-meta .eyebrow {
+  color: #8a6410 !important;
+}
+
+/* Muted-text contrast, ninth pass (audit F-17). Light theme only. */
+html:not([data-theme="dark"]) .request-kind-toggle button.kind-selected span small {
+  color: #4d5852 !important;
+}
+html:not([data-theme="dark"]) .approval-tabs button:not(.approval-tab-active) {
+  color: #667069 !important;
+}
+html:not([data-theme="dark"]) .approval-tabs button.approval-tab-active {
+  color: #3f6b52 !important;
 }
