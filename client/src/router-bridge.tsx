@@ -13,7 +13,7 @@ export function NavLink({ to, href, className, children, end, ...props }: any) {
   const pathname = usePathname();
   const isActive = end ? pathname === target : (pathname === target || (target !== '/' && target !== '/admin' && pathname?.startsWith(target)));
   const resolvedClass = typeof className === 'function' ? className({ isActive }) : `${className || ''}${isActive ? ' active' : ''}`;
-  return <NextLink href={target} className={resolvedClass} {...props}>{children}</NextLink>;
+  return <NextLink href={target} className={resolvedClass} aria-current={isActive ? 'page' : undefined} {...props}>{children}</NextLink>;
 }
 
 export function useNavigate() {

@@ -145,10 +145,9 @@ test('administrator overview is readable and captured on desktop', async ({ page
   const heroHeadingColor = await page.locator('.admin-overview-page .admin-hero-copy h2').evaluate((heading) => getComputedStyle(heading).color);
   expect(heroTextColor).toBe('rgb(248, 247, 241)');
   expect(heroHeadingColor).toBe('rgb(248, 247, 241)');
-  const financeCluster = page.locator('.top-nav-clusters').getByRole('button', { name: /Finance & Governance/i });
-  await expect(financeCluster).toBeVisible();
-  await financeCluster.click();
-  await expect(page.locator('.mega-dropdown').getByRole('link', { name: /^Reports/i })).toBeVisible();
+  // The sidebar is the only primary navigation: the header carries no page menus (audit T-09).
+  await expect(page.locator('.top-nav-clusters, .mega-dropdown')).toHaveCount(0);
+  await expect(page.locator('.sidebar').getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
   const layout = await page.locator('.admin-overview-page').evaluate((root) => {
     const hero = root.querySelector('.admin-hero')!.getBoundingClientRect();
     const stats = root.querySelector('.stat-grid')!.getBoundingClientRect();
@@ -207,50 +206,6 @@ async function openSidebarLink(page: any, name: string) {
   if (await sidebarLink.isVisible()) {
     await sidebarLink.click();
     return;
-  }
-
-  // Top Hub navigation on desktop:
-  const directNav = page.locator('.top-nav-clusters').getByRole('link', { name: new RegExp(`^${name}$`, 'i') });
-  if (await directNav.first().isVisible()) {
-    await directNav.first().click();
-    return;
-  }
-  if (name === 'Requests') {
-    const approvalsNav = page.locator('.top-nav-clusters').getByRole('link', { name: /Requests/i });
-    if (await approvalsNav.first().isVisible()) {
-      await approvalsNav.first().click();
-      return;
-    }
-  }
-
-  const clusters: Record<string, { clusterName: RegExp; linkPattern: RegExp }> = {
-    'Attendance': { clusterName: /Time & Presence|People & Operations/i, linkPattern: /^Attendance/i },
-    'Out of office': { clusterName: /Time & Presence/i, linkPattern: /^Out of office/i },
-    'Leave & time off': { clusterName: /Leave & Remote/i, linkPattern: /^Leave & time off/i },
-    'Work from home': { clusterName: /Leave & Remote/i, linkPattern: /^Work from home/i },
-    'Holiday calendar': { clusterName: /Leave & Remote/i, linkPattern: /^Holiday Calendar/i },
-    'My documents': { clusterName: /Company & Desk/i, linkPattern: /^My documents/i },
-    'Policy center': { clusterName: /Company & Desk/i, linkPattern: /^Policy center/i },
-    'Speak-Up & Grievance': { clusterName: /Company & Desk/i, linkPattern: /^Speak-Up & Grievance/i },
-    'My profile': { clusterName: /Company & Desk/i, linkPattern: /^My profile/i },
-    'People': { clusterName: /People & Operations/i, linkPattern: /^People/i },
-    'HR operations': { clusterName: /People & Operations/i, linkPattern: /^HR operations/i },
-    'Reports': { clusterName: /Finance & Governance/i, linkPattern: /^Reports/i },
-    'Office settings': { clusterName: /Finance & Governance/i, linkPattern: /^Office settings/i },
-    'Audit trail': { clusterName: /Finance & Governance/i, linkPattern: /^Audit trail/i },
-  };
-
-  const config = clusters[name];
-  if (config) {
-    const clusterBtn = page.locator('.top-nav-clusters').getByRole('button', { name: config.clusterName });
-    if (await clusterBtn.isVisible()) {
-      await clusterBtn.click();
-      const dropLink = page.locator('.mega-dropdown').getByRole('link', { name: config.linkPattern });
-      if (await dropLink.first().isVisible()) {
-        await dropLink.first().click();
-        return;
-      }
-    }
   }
 
   const isAdmin = page.url().includes('/admin') || (await page.locator('.admin-overview-page').isVisible().catch(() => false));
@@ -795,17 +750,10 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
   await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText('Super Admin');
 
   // Privileged settings and audit trail accessible for Super Admin
-  const superAdminFinance = page.locator('.top-nav-clusters').getByRole('button', { name: /Finance & Governance/i });
-  if (await superAdminFinance.isVisible()) {
-    await superAdminFinance.click();
-    await expect(page.getByRole('link', { name: /Office Geofence & Settings/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Immutable Audit Trail/i })).toBeVisible();
-  } else {
-    const openNav = page.getByRole('button', { name: 'Open navigation' });
-    if (await openNav.isVisible()) await openNav.click();
-    await expect(page.locator('.sidebar').getByRole('link', { name: 'Office settings' })).toBeVisible();
-    await expect(page.locator('.sidebar').getByRole('link', { name: 'Audit trail' })).toBeVisible();
-  }
+  const openNavSuper = page.getByRole('button', { name: 'Open navigation' });
+  if (await openNavSuper.isVisible()) await openNavSuper.click();
+  await expect(page.locator('.sidebar').getByRole('link', { name: 'Office settings' })).toBeVisible();
+  await expect(page.locator('.sidebar').getByRole('link', { name: 'Audit trail' })).toBeVisible();
 
   // Navigating to office settings succeeds
   await page.goto('/admin/settings');
@@ -817,17 +765,10 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
   await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText('Administrator');
 
   // Privileged administrative links hidden for Standard Admin
-  const standardFinance = page.locator('.top-nav-clusters').getByRole('button', { name: /Finance & Governance/i });
-  if (await standardFinance.isVisible()) {
-    await standardFinance.click();
-    await expect(page.getByRole('link', { name: /Office Geofence & Settings/i })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /Immutable Audit Trail/i })).toHaveCount(0);
-  } else {
-    const openNav = page.getByRole('button', { name: 'Open navigation' });
-    if (await openNav.isVisible()) await openNav.click();
-    await expect(page.locator('.sidebar').getByRole('link', { name: 'Office settings' })).toHaveCount(0);
-    await expect(page.locator('.sidebar').getByRole('link', { name: 'Audit trail' })).toHaveCount(0);
-  }
+  const openNavStd = page.getByRole('button', { name: 'Open navigation' });
+  if (await openNavStd.isVisible()) await openNavStd.click();
+  await expect(page.locator('.sidebar').getByRole('link', { name: 'Office settings' })).toHaveCount(0);
+  await expect(page.locator('.sidebar').getByRole('link', { name: 'Audit trail' })).toHaveCount(0);
 
   // Direct URL navigation to office settings is blocked
   await page.goto('/admin/settings');

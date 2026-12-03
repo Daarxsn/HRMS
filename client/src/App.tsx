@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
+
+import ValidatedForm from './ValidatedForm';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import {
@@ -96,7 +98,8 @@ function roleInfo(personOrRole) {
   }
   return { role: 'EMPLOYEE', label: 'Employee', fullLabel: 'Employee', className: '', avatarClass: '' };
 }
-function EmptyState({ icon:Icon=FileText, title, body, action }) { return <div className="empty-state"><span className="empty-icon"><Icon size={21}/></span><h3>{title}</h3><p>{body}</p>{action}</div>; }
+// level: heading level announced to assistive tech. Defaults to 3 (empty states sit under a section h2); pass 2 when no h2 precedes it.
+function EmptyState({ icon:Icon=FileText, title, body, action, level=3 }) { return <div className="empty-state"><span className="empty-icon"><Icon size={21}/></span><h3 aria-level={level}>{title}</h3><p>{body}</p>{action}</div>; }
 function Card({ children, className='', ...props }) { return <section {...props} className={`card ${className}`}>{children}</section>; }
 function CardHeading({ title, subtitle, action }) { return <div className="card-heading"><div><h2>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>{action}</div>; }
 
@@ -307,6 +310,15 @@ function PageSkeletonLoader() {
   );
 }
 
+// Breadcrumb label comes from the requested route (longest match, so /admin/team/12 reads People), not from what the user may open:
+// a denied or unknown page must not claim to be Overview.
+const allNavEntries=[...adminNav,...employeeNav,{to:'/profile',label:'My profile'}];
+function pageLabelFor(pathname:string){
+  const p=pathname.replace(/\/+$/,'')||'/';
+  const hit=allNavEntries.filter((i)=>p===i.to||(i.to!=='/'&&i.to!=='/admin'&&p.startsWith(i.to+'/'))).sort((x,y)=>y.to.length-x.to.length)[0];
+  return hit?.label||'Page not found';
+}
+
 function Shell({ children }: { children?: React.ReactNode } = {}){
   const {user,setUser,notifications,refreshNotifications,theme,setTheme}=useApp();
   const [mobileOpen,setMobileOpen]=useState(false);
@@ -325,9 +337,6 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
   const logout=async()=>{try{await post('/auth/logout');}catch{}setUser(null);};
   const [sideAvatarError, setSideAvatarError] = useState(false);
   const [topAvatarError, setTopAvatarError] = useState(false);
-  const [activeMenu, setActiveMenu] = useState(null);
-  const menuTimerRef = useRef(null);
-  const lastHoverOpenRef = useRef(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('fx_sidebar_collapsed') === 'true';
@@ -343,62 +352,6 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
     });
   };
 
-  const handleMenuEnter = (menuKey) => {
-    if (menuTimerRef.current) {
-      clearTimeout(menuTimerRef.current);
-      menuTimerRef.current = null;
-    }
-    lastHoverOpenRef.current = Date.now();
-    setActiveMenu(menuKey);
-  };
-
-  const handleMenuLeave = () => {
-    if (menuTimerRef.current) clearTimeout(menuTimerRef.current);
-    menuTimerRef.current = window.setTimeout(() => {
-      setActiveMenu(null);
-    }, 250);
-  };
-
-  const handleMenuToggle = (menuKey) => {
-    if (menuTimerRef.current) {
-      clearTimeout(menuTimerRef.current);
-      menuTimerRef.current = null;
-    }
-    setActiveMenu((prev) => {
-      if (prev === menuKey) {
-        // If the menu was opened by hover within the last 1200ms, user click confirms open rather than toggling closed
-        if (Date.now() - lastHoverOpenRef.current < 1200) {
-          return menuKey;
-        }
-        return null;
-      }
-      return menuKey;
-    });
-  };
-
-  useEffect(() => {
-    if (!activeMenu) return;
-    const onPointerDown = (e) => {
-      const target = e.target;
-      if (!target?.closest?.('.nav-cluster-wrap')) {
-        if (menuTimerRef.current) clearTimeout(menuTimerRef.current);
-        setActiveMenu(null);
-      }
-    };
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (menuTimerRef.current) clearTimeout(menuTimerRef.current);
-        setActiveMenu(null);
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [activeMenu]);
-
   const [clockTime, setClockTime] = useState(() => new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false, hour: '2-digit', minute: '2-digit' }));
   useEffect(() => {
     const timer = setInterval(() => {
@@ -410,9 +363,38 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
     ? `${assetUrl('/account/profile/photo')}?v=${user.photo_version || '1'}`
     : (user?.avatar_url || null);
   useEffect(()=>{setSideAvatarError(false);setTopAvatarError(false);},[user?.photo_version, user?.avatar_url, user?.profile_photo_available]);
-  useEffect(()=>{setMobileOpen(false);setBellOpen(false);setCommandOpen(false);setActiveMenu(null);},[location.pathname]);
+  useEffect(()=>{setMobileOpen(false);setBellOpen(false);setCommandOpen(false);},[location.pathname]);
+  // Stacked tables on phones (audit F-10): copy each column header onto its cells as data-label so CSS can show "label: value" rows,
+  // and keep explicit table roles because browsers drop table semantics once CSS changes the display type.
+  useEffect(()=>{
+    const root=document.getElementById('main-content');
+    if(!root)return;
+    let raf=0;
+    const role=(el,value)=>{if(el.getAttribute('role')!==value)el.setAttribute('role',value);};
+    const label=()=>{
+      raf=0;
+      root.querySelectorAll('table').forEach((t)=>{
+        const heads=[...t.querySelectorAll('thead th')].map((h)=>h.textContent?.trim()||'');
+        if(!heads.length)return;
+        t.setAttribute('data-stack','');role(t,'table');
+        t.querySelectorAll('thead,tbody').forEach((g)=>role(g,'rowgroup'));
+        t.querySelectorAll('tr').forEach((tr)=>{
+          role(tr,'row');
+          [...tr.children].forEach((cell,i)=>{
+            if(cell.tagName==='TH'){role(cell,cell.closest('thead')?'columnheader':'rowheader');return;}
+            role(cell,'cell');
+            if(cell.colSpan===1&&cell.getAttribute('data-label')!==heads[i])cell.setAttribute('data-label',heads[i]||'');
+          });
+        });
+      });
+    };
+    const obs=new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(label);});
+    obs.observe(root,{childList:true,subtree:true});
+    label();
+    return()=>{obs.disconnect();if(raf)cancelAnimationFrame(raf);};
+  },[]);
   useEffect(()=>{const handler=(event)=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();setCommandOpen(true);}};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[]);
-  const pageName=nav.find((item)=>item.to===location.pathname)?.label || (location.pathname==='/profile'?'My profile':location.pathname.startsWith('/admin/')||location.pathname==='/admin'?'Overview':'Overview');
+  const pageName=pageLabelFor(location.pathname);
   return <div className="app-shell"><a className="skip-link" href="#main-content">Skip to main content</a>
     {mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
     <aside id="primary-navigation" className={`sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileOpen?' sidebar-open':''}`} aria-label="Primary navigation">
@@ -469,182 +451,6 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
           </div>
         </div>
 
-        <nav className="top-nav-clusters" aria-label="Top navigation">
-          {isAdmin ? (
-            <>
-              <NavLink title="Overview" to="/admin" end className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
-                <Gauge size={15}/> <span>Overview</span>
-              </NavLink>
-              <NavLink title="Requests" to="/admin/approvals" className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
-                <ClipboardCheck size={15}/> <span>Requests</span>
-                {notifications.unread > 0 && <span className="nav-cluster-badge">{notifications.unread}</span>}
-              </NavLink>
-              <div className={`nav-cluster-wrap${activeMenu==='people'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('people')} onMouseLeave={handleMenuLeave}>
-                <button title="People & Operations" type="button" aria-haspopup="true" aria-expanded={activeMenu==='people'} className={`nav-cluster-btn${['/admin/attendance','/admin/team','/admin/hr'].some(p=>location.pathname.startsWith(p))?' active-cluster':''}`} onClick={()=>handleMenuToggle('people')}>
-                  <Users size={15}/> <span>People & Operations</span> <ChevronDown size={13}/>
-                </button>
-                {activeMenu==='people' && (
-                  <div className="mega-dropdown" onMouseEnter={()=>handleMenuEnter('people')} onMouseLeave={handleMenuLeave}>
-                    <Link to="/admin/attendance" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><Clock3 size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Attendance</div>
-                        <div className="dropdown-item-desc">Live team punches, shift hours & network IP logs</div>
-                      </div>
-                    </Link>
-                    <Link to="/admin/team" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><Users size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">People</div>
-                        <div className="dropdown-item-desc">Staff profiles, roles & shift exceptions</div>
-                      </div>
-                    </Link>
-                    <Link to="/admin/hr" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><GraduationCap size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">HR operations</div>
-                        <div className="dropdown-item-desc">Onboarding, offboarding, assets, claims & grievances</div>
-                      </div>
-                    </Link>
-                  </div>
-                )}
-              </div>
-              <div className={`nav-cluster-wrap${activeMenu==='finance'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('finance')} onMouseLeave={handleMenuLeave}>
-                <button title="Finance & Governance" type="button" aria-haspopup="true" aria-expanded={activeMenu==='finance'} className={`nav-cluster-btn${['/admin/reports','/admin/settings','/admin/audit'].some(p=>location.pathname.startsWith(p))?' active-cluster':''}`} onClick={()=>handleMenuToggle('finance')}>
-                  <Activity size={15}/> <span>Finance & Governance</span> <ChevronDown size={13}/>
-                </button>
-                {activeMenu==='finance' && (
-                  <div className="mega-dropdown" onMouseEnter={()=>handleMenuEnter('finance')} onMouseLeave={handleMenuLeave}>
-                    <Link to="/admin/reports" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><FileText size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Reports</div>
-                        <div className="dropdown-item-desc">Attendance and leave reports, with export</div>
-                      </div>
-                    </Link>
-                    {(isSuperAdmin || user.capabilities?.includes('office_settings')) && (
-                      <Link to="/admin/settings" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                        <div className="dropdown-item-icon"><Settings size={17}/></div>
-                        <div className="dropdown-item-text">
-                          <div className="dropdown-item-title">Office settings</div>
-                          <div className="dropdown-item-desc">Configure GPS radius & Wi-Fi allow-lists</div>
-                        </div>
-                      </Link>
-                    )}
-                    {(isSuperAdmin || user.capabilities?.includes('audit_trail')) && (
-                      <Link to="/admin/audit" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                        <div className="dropdown-item-icon"><ShieldAlert size={17}/></div>
-                        <div className="dropdown-item-text">
-                          <div className="dropdown-item-title">Audit trail</div>
-                          <div className="dropdown-item-desc">Security events & role escalation logs</div>
-                        </div>
-                      </Link>
-                    )}
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <NavLink title="Overview" to="/" end className={({isActive})=>`nav-cluster-btn${isActive?' active-direct':''}`}>
-                <House size={15}/> <span>Overview</span>
-              </NavLink>
-              <div className={`nav-cluster-wrap${activeMenu==='time'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('time')} onMouseLeave={handleMenuLeave}>
-                <button title="Time & Presence" type="button" aria-haspopup="true" aria-expanded={activeMenu==='time'} className={`nav-cluster-btn${['/attendance','/out'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('time')}>
-                  <Clock3 size={15}/> <span>Time & Presence</span> <ChevronDown size={13}/>
-                </button>
-                {activeMenu==='time' && (
-                  <div className="mega-dropdown" onMouseEnter={()=>handleMenuEnter('time')} onMouseLeave={handleMenuLeave}>
-                    <Link to="/attendance" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><Fingerprint size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Attendance</div>
-                        <div className="dropdown-item-desc">Log punches, verify GPS geofence or scan office QR</div>
-                      </div>
-                    </Link>
-                    <Link to="/out" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><ArrowUpRight size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Out of office</div>
-                        <div className="dropdown-item-desc">Record lunch, errands, or client movement</div>
-                      </div>
-                    </Link>
-                  </div>
-                )}
-              </div>
-              <div className={`nav-cluster-wrap${activeMenu==='leave'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('leave')} onMouseLeave={handleMenuLeave}>
-                <button title="Leave & Remote" type="button" aria-haspopup="true" aria-expanded={activeMenu==='leave'} className={`nav-cluster-btn${['/leave','/wfh','/calendar'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('leave')}>
-                  <CalendarDays size={15}/> <span>Leave & Remote</span> <ChevronDown size={13}/>
-                </button>
-                {activeMenu==='leave' && (
-                  <div className="mega-dropdown" onMouseEnter={()=>handleMenuEnter('leave')} onMouseLeave={handleMenuLeave}>
-                    <Link to="/leave" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><CalendarDays size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Leave & time off</div>
-                        <div className="dropdown-item-desc">Apply for leaves or monetize unused earned days</div>
-                      </div>
-                    </Link>
-                    {user.wfh_enabled && (
-                      <Link to="/wfh" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                        <div className="dropdown-item-icon"><House size={17}/></div>
-                        <div className="dropdown-item-text">
-                          <div className="dropdown-item-title">Work from home</div>
-                          <div className="dropdown-item-desc">Request remote work days with quota tracking</div>
-                        </div>
-                      </Link>
-                    )}
-                    <Link to="/calendar" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><Calendar size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Holiday Calendar</div>
-                        <div className="dropdown-item-desc">Official Pune office holidays & festivals</div>
-                      </div>
-                    </Link>
-                  </div>
-                )}
-              </div>
-              <div className={`nav-cluster-wrap${activeMenu==='desk'?' has-open-menu':''}`} onMouseEnter={()=>handleMenuEnter('desk')} onMouseLeave={handleMenuLeave}>
-                <button title="Company & Desk" type="button" aria-haspopup="true" aria-expanded={activeMenu==='desk'} className={`nav-cluster-btn${['/documents','/policies','/grievance','/profile'].some(p=>location.pathname===p)?' active-cluster':''}`} onClick={()=>handleMenuToggle('desk')}>
-                  <FileText size={15}/> <span>Company & Desk</span> <ChevronDown size={13}/>
-                </button>
-                {activeMenu==='desk' && (
-                  <div className="mega-dropdown" onMouseEnter={()=>handleMenuEnter('desk')} onMouseLeave={handleMenuLeave}>
-                    <Link to="/documents" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><Download size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">My documents</div>
-                        <div className="dropdown-item-desc">Letters, contracts & payslips shared by HR</div>
-                      </div>
-                    </Link>
-                    <Link to="/policies" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><FileText size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Policy center</div>
-                        <div className="dropdown-item-desc">Browse 14 official employee guidelines</div>
-                      </div>
-                    </Link>
-                    <Link to="/grievance" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><ShieldCheck size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">Speak-Up & Grievance</div>
-                        <div className="dropdown-item-desc">Encrypted HR and POSH redressal channel</div>
-                      </div>
-                    </Link>
-                    <Link to="/profile" className="dropdown-item-link" onClick={()=>{if(menuTimerRef.current)clearTimeout(menuTimerRef.current);setActiveMenu(null);}}>
-                      <div className="dropdown-item-icon"><CircleUserRound size={17}/></div>
-                      <div className="dropdown-item-text">
-                        <div className="dropdown-item-title">My profile</div>
-                        <div className="dropdown-item-desc">Personal records & active device management</div>
-                      </div>
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </nav>
-
         <div className="topbar-right">
           <div className="top-quick-punch">
             <span className="top-quick-clock"><Clock3 size={13}/> {clockTime} IST</span>
@@ -669,22 +475,24 @@ function Shell({ children }: { children?: React.ReactNode } = {}){
         <Route path="/team" element={<Navigate to="/admin/team" replace/>}/><Route path="/admin-attendance" element={<Navigate to="/admin/attendance" replace/>}/><Route path="/approvals" element={<Navigate to="/admin/approvals" replace/>}/><Route path="/reports" element={<Navigate to="/admin/reports" replace/>}/><Route path="/settings" element={<Navigate to="/admin/settings" replace/>}/><Route path="/audit" element={<Navigate to="/admin/audit" replace/>}/><Route path="*" element={<NotFoundPage isAdmin={isAdmin}/>}/></Routes>}</Suspense></div>
       <footer className="app-footer"><span>Falchion Xeniaa · People portal</span><span>Built on trust <span className="footer-dot">·</span> {new Date().getFullYear()}</span></footer>
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">{(isAdmin?[['/admin','Overview',Gauge],['/admin/attendance','Attendance',Clock3],['/admin/approvals','Requests',ClipboardCheck],['/admin/team','People',Users],['/profile','Profile',CircleUserRound]]:[['/','Home',House],['/attendance','Attendance',Fingerprint],['/leave','Leave',CalendarDays],['/notifications','Alerts',Bell],['/profile','Profile',CircleUserRound]]).map(([to,label,Icon])=><NavLink key={to} to={to} end={to==='/'||to==='/admin'} className={({isActive})=>`mobile-bottom-item${isActive?' active':''}`}><Icon size={18}/><span>{label}</span>{((to==='/notifications'||to==='/admin/approvals')&&notifications.unread>0)&&<i>{notifications.unread>9?'9+':notifications.unread}</i>}</NavLink>)}</nav>
-      {commandOpen&&<CommandPalette close={()=>setCommandOpen(false)} theme={theme} setTheme={setTheme} isAdmin={isAdmin}/>} 
+      {commandOpen&&<CommandPalette close={()=>setCommandOpen(false)} theme={theme} setTheme={setTheme} isAdmin={isAdmin} nav={[...nav,{to:'/profile',label:'My profile',icon:CircleUserRound}]} canWfh={Boolean(user.wfh_enabled)}/>} 
     </main>
   </div>;
 }
 
-function CommandPalette({close,theme,setTheme,isAdmin}){
+// nav arrives already filtered by role and capability (same list as the sidebar), so the palette never offers a page the user cannot open.
+function CommandPalette({close,theme,setTheme,isAdmin,nav,canWfh}){
   const navigate=useNavigate();const location=useLocation();const [queryText,setQueryText]=useState('');
   const [selectedIndex,setSelectedIndex]=useState(0);
-  const nav=[...(isAdmin?adminNav:employeeNav),{to:'/profile',label:'My profile',icon:CircleUserRound}];
-  const actions=isAdmin?[['/admin/attendance','Open live attendance',Clock3],['/admin/approvals','Review requests',ClipboardCheck],['/admin/team','Manage people',Users],['/admin/reports','Open reports',Activity]]:[['/attendance','Open today’s attendance',Fingerprint],['/leave','Request time off',CalendarDays],['/wfh','Request WFH',House],['/out','Mark temporary exit',ArrowUpRight]];
+  const actions=(isAdmin?[['/admin/attendance','Open live attendance',Clock3],['/admin/approvals','Review requests',ClipboardCheck],['/admin/team','Manage people',Users],['/admin/reports','Open reports',Activity]]:[['/attendance','Open today’s attendance',Fingerprint],['/leave','Request time off',CalendarDays],['/wfh','Request WFH',House],['/out','Mark temporary exit',ArrowUpRight]]).filter(([to])=>to!=='/wfh'||canWfh);
   const q=queryText.trim().toLowerCase();const filtered=nav.filter((item)=>item.label.toLowerCase().includes(q));const filteredActions=actions.filter(([,label])=>label.toLowerCase().includes(q));
+  const themeLabel=theme==='dark'?'Use light appearance':'Use dark appearance';const showTheme=themeLabel.toLowerCase().includes(q);
+  const noResults=!filteredActions.length&&!filtered.length&&!showTheme;
   const go=(to)=>{navigate(to);close();};
   const flatItems=[
     ...filteredActions.map(([to])=>()=>go(to)),
     ...filtered.map((item)=>()=>go(item.to)),
-    ()=>setTheme(theme==='dark'?'light':'dark')
+    ...(showTheme?[()=>setTheme(theme==='dark'?'light':'dark')]:[])
   ];
   useEffect(()=>{setSelectedIndex(0);},[queryText]);
   useEffect(()=>{
@@ -712,9 +520,12 @@ function CommandPalette({close,theme,setTheme,isAdmin}){
   let cursor=0;
   return <div className="command-overlay" onMouseDown={(e)=>e.target===e.currentTarget&&close()}><div className="command-palette" role="dialog" aria-modal="true" aria-label="HRMS command menu">
     <div className="command-head"><Command size={18}/><input autoFocus value={queryText} onChange={e=>setQueryText(e.target.value)} placeholder="Search pages and actions…" aria-label="Search pages and actions"/><kbd>ESC</kbd></div>
-    <div className="command-section"><span>QUICK ACTIONS</span>{filteredActions.length?filteredActions.map(([to,label,Icon])=>{const idx=cursor++;const isSelected=selectedIndex===idx;return <button className={`command-item${isSelected?' selected':''}`} key={to} onClick={()=>go(to)} onMouseEnter={()=>setSelectedIndex(idx)}><span className="command-item-icon"><Icon size={16}/></span><span>{label}</span><ArrowRight size={14}/></button>}):<div className="command-empty"><Search size={18}/><span>No matching actions.</span></div>}</div>
-    <div className="command-section"><span>NAVIGATE</span>{filtered.length?filtered.map((item)=>{const idx=cursor++;const isSelected=selectedIndex===idx;const Icon=item.icon;return <button className={`command-item${location.pathname===item.to?' active':''}${isSelected?' selected':''}`} key={item.to} onClick={()=>go(item.to)} onMouseEnter={()=>setSelectedIndex(idx)}><span className="command-item-icon"><Icon size={16}/></span><span>{item.label}</span><ArrowRight size={14}/></button>}):<div className="command-empty"><Search size={18}/><span>No matching pages.</span></div>}</div>
-    <div className="command-section"><span>PREFERENCES</span>{(()=>{const idx=cursor++;const isSelected=selectedIndex===idx;return <button className={`command-item${isSelected?' selected':''}`} onClick={()=>setTheme(theme==='dark'?'light':'dark')} onMouseEnter={()=>setSelectedIndex(idx)}><span className="command-item-icon">{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>}</span><span>{theme==='dark'?'Use light appearance':'Use dark appearance'}</span><kbd>{theme==='dark'?'LIGHT':'DARK'}</kbd></button>})()}</div>
+    <div className="command-results">
+    {noResults&&<div className="command-empty"><Search size={18}/><span>Nothing matches “{queryText.trim()}”.</span></div>}
+    {filteredActions.length>0&&<div className="command-section"><span>QUICK ACTIONS</span>{filteredActions.map(([to,label,Icon])=>{const idx=cursor++;const isSelected=selectedIndex===idx;return <button className={`command-item${isSelected?' selected':''}`} key={to} onClick={()=>go(to)} onMouseEnter={()=>setSelectedIndex(idx)}><span className="command-item-icon"><Icon size={16}/></span><span>{label}</span><ArrowRight size={14}/></button>})}</div>}
+    {filtered.length>0&&<div className="command-section"><span>NAVIGATE</span>{filtered.map((item)=>{const idx=cursor++;const isSelected=selectedIndex===idx;const Icon=item.icon;return <button className={`command-item${location.pathname===item.to?' active':''}${isSelected?' selected':''}`} key={item.to} onClick={()=>go(item.to)} onMouseEnter={()=>setSelectedIndex(idx)}><span className="command-item-icon"><Icon size={16}/></span><span>{item.label}</span><ArrowRight size={14}/></button>})}</div>}
+    {showTheme&&<div className="command-section"><span>PREFERENCES</span>{(()=>{const idx=cursor++;const isSelected=selectedIndex===idx;return <button className={`command-item${isSelected?' selected':''}`} onClick={()=>setTheme(theme==='dark'?'light':'dark')} onMouseEnter={()=>setSelectedIndex(idx)}><span className="command-item-icon">{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>}</span><span>{themeLabel}</span><kbd>{theme==='dark'?'LIGHT':'DARK'}</kbd></button>})()}</div>}
+    </div>
     <div className="command-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> select</span><span><kbd>esc</kbd> close</span></div>
   </div></div>;
 }
@@ -1067,7 +878,7 @@ function AdminHome(){
     <Card className="announcement-card"><CardHeading title="Workplace announcement" subtitle="Send a useful note to every active employee."/><div className="announcement-launch"><div className="announcement-launch-icon"><Megaphone size={18}/></div><div><b>Share something that matters</b><small>Holiday reminders, office updates or team notes.</small></div><button className="button button-soft button-small" onClick={()=>setAnnouncementOpen(true)}>New announcement</button></div></Card>
     <div className="admin-lower-grid"><Card className="activity-card"><CardHeading title="Recent activity" subtitle="Latest meaningful changes across the workspace." action={user.capabilities?.includes('audit_trail')?<Link className="tiny-arrow" to="/admin/audit" aria-label="Open audit trail"><ArrowUpRight size={17}/></Link>:undefined}/>{!adminSections.activity?<div className="admin-data-unavailable"><CircleAlert size={15}/><span>Recent activity is unavailable.</span><button type="button" className="text-button" onClick={()=>void load()}>Retry</button></div>:activity.length?<div className="activity-feed">{activity.map((item)=><div className="activity-item" key={item.id}><span className="activity-dot"/><div><b>{String(item.action||"Activity").replaceAll("_"," ")}</b><small>{item.actor_name||"System"} · {formatTime(item.created_at)}</small></div><span>{formatDate(String(item.created_at).slice(0,10),{day:"numeric",month:"short"})}</span></div>)}</div>:<div className="queue-clear"><span><Check size={17}/></span><b>No recent activity</b><small>Workspace events will appear here.</small></div>}</Card><Card className="system-health-card"><CardHeading title="System health" subtitle="A quick signal that the workspace is ready."/><div className="health-grid"><div><span><i className="health-good"/> Database</span><b>{!adminSections.health?'Unavailable':health?.status==="ok"?"Healthy":"Unavailable"}</b><small>{health?.databaseLatencyMs?Math.round(health.databaseLatencyMs)+" ms latency":"—"}</small></div><div><span><i className="health-good"/> Storage</span><b>Configured</b><small>Private object storage</small></div><div><span><i className="health-good"/> Authentication</span><b>Ready</b><small>Google sign-in</small></div><div><span><i className="health-good"/> Office network</span><b>{!adminSections.health?'Unavailable':health?.officeNetwork?.configured?"Configured":"Needs setup"}</b><small>{!adminSections.health?'Could not verify':health?.officeNetwork?.configured?health.officeNetwork.configuredIpCount+" allowed source"+(health.officeNetwork.configuredIpCount===1?"":"s"):"Admin action needed"}</small></div></div></Card></div>
     <div className="section-head"><div><h2>Temporary exits</h2><p>Only employees who marked themselves as currently out appear here.</p></div></div><Card className="table-card"><div className="table-scroll"><table aria-label="Currently out employees"><thead><tr><th scope="col">PERSON</th><th scope="col">LEFT AT</th><th scope="col">NOTE</th><th scope="col">STATUS</th></tr></thead><tbody>{loading?<tr><td colSpan="4" className="table-message"><Spinner/></td></tr>:!adminSections.dashboard?<div className="table-message">Workplace data is unavailable. Retry to refresh.</div>:data?.temporaryExits?.length?data.temporaryExits.map((row)=><tr key={row.id}><td><div className="person-cell"><span className="avatar avatar-table">{initials(row.full_name)}</span><span><b>{row.full_name}</b><small>{row.employee_code}</small></span></div></td><td>{formatTime(row.left_at)}</td><td>{row.reason||'—'}</td><td><span className="status status-on-time">Currently out</span></td></tr>):<tr><td colSpan="4"><div className="table-message">No one is currently marked as out.</div></td></tr>}</tbody></table></div></Card>
-    <div className="section-head"><div><h2>Today’s attendance</h2><p>Check-in, check-out and worked time for every active employee.</p></div><Link className="text-link" to="/admin/attendance">Open attendance management <ArrowRight size={15}/></Link></div><Card className="table-card admin-dashboard-attendance"><div className="table-scroll"><table aria-label="Today team attendance overview"><thead><tr><th scope="col">PERSON</th><th scope="col">CHECK IN</th><th scope="col">CHECK OUT</th><th scope="col">WORKED</th><th scope="col">STATUS</th></tr></thead><tbody>{loading?<tr><td colSpan="5" className="table-message"><Spinner/></td></tr>:!adminSections.dashboard?<div className="table-message">Attendance data is unavailable. Retry to refresh.</div>:data?.recent?.length?data.recent.map((row)=><tr key={row.id}><td><div className="person-cell"><span className="avatar avatar-table">{initials(row.full_name)}</span><span><b>{row.full_name}</b><small>{row.employee_code} · {row.user_type==='INTERN'?'Intern':'Employee'}</small></span></div></td><td>{formatTime(row.check_in_at)}</td><td>{formatTime(row.check_out_at)}</td><td>{row.worked_minutes==null?(row.check_in_at?'In progress':'—'):formatMinutes(row.worked_minutes)}</td><td>{row.status?<StatusPill value={row.status}/>:<span className="status status-pending">Not checked in</span>}</td></tr>):<tr><td colSpan="5"><div className="table-message">No active employees are configured.</div></td></tr>}</tbody></table></div></Card>    {announcementOpen&&<Modal title="Publish an announcement" subtitle="It will appear in every active employee’s notifications." close={()=>setAnnouncementOpen(false)}><form className="form-stack" onSubmit={async(e)=>{e.preventDefault();setAnnouncementBusy(true);try{const result=await post('/admin/announcements',{title:announcementTitle,body:announcementBody});notify('Announcement sent to '+result.recipientCount+' active people.');setAnnouncementTitle('');setAnnouncementBody('');setAnnouncementOpen(false);await load();}catch(e){setError(e.message);}finally{setAnnouncementBusy(false);}}}><label className="form-field"><span>Headline</span><input aria-label="Headline" value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} maxLength="120" required placeholder="Example: Diwali office closure"/></label><label className="form-field"><span>Message</span><textarea aria-label="Message" value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} minLength="8" maxLength="1000" required placeholder="Share the important details…"/></label><div className="form-modal-actions"><Button type="button" variant="soft" onClick={()=>setAnnouncementOpen(false)}>Cancel</Button><Button type="submit" loading={announcementBusy} icon={Megaphone}>Publish announcement</Button></div></form></Modal>}
+    <div className="section-head"><div><h2>Today’s attendance</h2><p>Check-in, check-out and worked time for every active employee.</p></div><Link className="text-link" to="/admin/attendance">Open attendance management <ArrowRight size={15}/></Link></div><Card className="table-card admin-dashboard-attendance"><div className="table-scroll"><table aria-label="Today team attendance overview"><thead><tr><th scope="col">PERSON</th><th scope="col">CHECK IN</th><th scope="col">CHECK OUT</th><th scope="col">WORKED</th><th scope="col">STATUS</th></tr></thead><tbody>{loading?<tr><td colSpan="5" className="table-message"><Spinner/></td></tr>:!adminSections.dashboard?<div className="table-message">Attendance data is unavailable. Retry to refresh.</div>:data?.recent?.length?data.recent.map((row)=><tr key={row.id}><td><div className="person-cell"><span className="avatar avatar-table">{initials(row.full_name)}</span><span><b>{row.full_name}</b><small>{row.employee_code} · {row.user_type==='INTERN'?'Intern':'Employee'}</small></span></div></td><td>{formatTime(row.check_in_at)}</td><td>{formatTime(row.check_out_at)}</td><td>{row.worked_minutes==null?(row.check_in_at?'In progress':'—'):formatMinutes(row.worked_minutes)}</td><td>{row.status?<StatusPill value={row.status}/>:<span className="status status-pending">Not checked in</span>}</td></tr>):<tr><td colSpan="5"><div className="table-message">No active employees are configured.</div></td></tr>}</tbody></table></div></Card>    {announcementOpen&&<Modal title="Publish an announcement" subtitle="It will appear in every active employee’s notifications." close={()=>setAnnouncementOpen(false)}><ValidatedForm className="form-stack" onSubmit={async(e)=>{e.preventDefault();setAnnouncementBusy(true);try{const result=await post('/admin/announcements',{title:announcementTitle,body:announcementBody});notify('Announcement sent to '+result.recipientCount+' active people.');setAnnouncementTitle('');setAnnouncementBody('');setAnnouncementOpen(false);await load();}catch(e){setError(e.message);}finally{setAnnouncementBusy(false);}}}><label className="form-field"><span>Headline</span><input aria-label="Headline" value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} maxLength="120" required placeholder="Example: Diwali office closure"/></label><label className="form-field"><span>Message</span><textarea aria-label="Message" value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} minLength="8" maxLength="1000" required placeholder="Share the important details…"/></label><div className="form-modal-actions"><Button type="button" variant="soft" onClick={()=>setAnnouncementOpen(false)}>Cancel</Button><Button type="submit" loading={announcementBusy} icon={Megaphone}>Publish announcement</Button></div></ValidatedForm></Modal>}
   </div>;
 }
 
@@ -1214,12 +1025,12 @@ function StatusPillLabel(value){const labels={ON_TIME:'On time',LATE_ENTRY:'Late
 function CorrectionModal({close,onDone}){
   const [date,setDate]=useState(today);const [checkIn,setCheckIn]=useState('');const [checkOut,setCheckOut]=useState('');const [reason,setReason]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const submit=async(e)=>{e.preventDefault();setBusy(true);setError('');try{await post('/attendance/corrections',{date,requestedCheckIn:checkIn?new Date(checkIn).toISOString():undefined,requestedCheckOut:checkOut?new Date(checkOut).toISOString():undefined,reason});onDone();}catch(x){setError(x.message);}finally{setBusy(false);}};
-  return <Modal title="Request an attendance correction" subtitle="A short note helps the administrator review the day." close={close}><form className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}<label className="form-field"><span>Work date</span><input aria-label="Work date" type="date" value={date} max={today} onChange={(e)=>setDate(e.target.value)} required/></label><div className="form-two"><label className="form-field"><span>Correct check-in <small>(optional)</small></span><input type="datetime-local" value={checkIn} onChange={(e)=>setCheckIn(e.target.value)}/></label><label className="form-field"><span>Correct check-out <small>(optional)</small></span><input type="datetime-local" value={checkOut} onChange={(e)=>setCheckOut(e.target.value)}/></label></div><label className="form-field"><span>What happened?</span><textarea aria-label="What happened?" value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="For example: I missed the checkout because my phone battery ran out." minLength="8" maxLength="1000" required/></label><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close}>Cancel</Button><Button type="submit" loading={busy} icon={Send}>Send for review</Button></div></form></Modal>;
+  return <Modal title="Request an attendance correction" subtitle="A short note helps the administrator review the day." close={close}><ValidatedForm className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}<label className="form-field"><span>Work date</span><input aria-label="Work date" type="date" value={date} max={today} onChange={(e)=>setDate(e.target.value)} required/></label><div className="form-two"><label className="form-field"><span>Correct check-in <small>(optional)</small></span><input type="datetime-local" value={checkIn} onChange={(e)=>setCheckIn(e.target.value)}/></label><label className="form-field"><span>Correct check-out <small>(optional)</small></span><input type="datetime-local" value={checkOut} onChange={(e)=>setCheckOut(e.target.value)}/></label></div><label className="form-field"><span>What happened?</span><textarea aria-label="What happened?" value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="For example: I missed the checkout because my phone battery ran out." minLength="8" maxLength="1000" required/></label><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close}>Cancel</Button><Button type="submit" loading={busy} icon={Send}>Send for review</Button></div></ValidatedForm></Modal>;
 }
 function FlexModal({close,onDone}){
   const [date,setDate]=useState(today);const [startTime,setStart]=useState('10:00');const [reason,setReason]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const submit=async(e)=>{e.preventDefault();setBusy(true);setError('');try{await post('/attendance/flex-requests',{date,startTime,reason});onDone();}catch(x){setError(x.message);}finally{setBusy(false);}};
-  return <Modal title="Request a flexible start" subtitle="The policy allows 9:00–10:30 AM with manager approval." close={close}><form className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}<label className="form-field"><span>Date</span><input aria-label="Date" type="date" value={date} min={today} onChange={(e)=>setDate(e.target.value)} required/></label><label className="form-field"><span>Requested start</span><input aria-label="Requested start" type="time" min="09:00" max="10:30" value={startTime} onChange={(e)=>setStart(e.target.value)} required/></label><label className="form-field"><span>Context for your manager</span><textarea aria-label="Context for your manager" value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="Share any details that would be helpful." minLength="8" maxLength="1000" required/></label><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close}>Cancel</Button><Button type="submit" loading={busy} icon={Send}>Request approval</Button></div></form></Modal>;
+  return <Modal title="Request a flexible start" subtitle="The policy allows 9:00–10:30 AM with manager approval." close={close}><ValidatedForm className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}<label className="form-field"><span>Date</span><input aria-label="Date" type="date" value={date} min={today} onChange={(e)=>setDate(e.target.value)} required/></label><label className="form-field"><span>Requested start</span><input aria-label="Requested start" type="time" min="09:00" max="10:30" value={startTime} onChange={(e)=>setStart(e.target.value)} required/></label><label className="form-field"><span>Context for your manager</span><textarea aria-label="Context for your manager" value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="Share any details that would be helpful." minLength="8" maxLength="1000" required/></label><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close}>Cancel</Button><Button type="submit" loading={busy} icon={Send}>Request approval</Button></div></ValidatedForm></Modal>;
 }
 function Modal({title,subtitle,close,children}){
   const closeRef=useRef(null);
@@ -1339,7 +1150,7 @@ function EarnedLeaveEncashmentSection({ notify, refresh }) {
                   Available EL: <b>{eligibility.earnedBalance} days</b> · Max encashable now: <b>{eligibility.maxEncashableDays} days</b>
                 </span>
               </div>
-              <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '130px 1fr auto', gap: '12px', alignItems: 'end' }}>
+              <ValidatedForm onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '130px 1fr auto', gap: '12px', alignItems: 'end' }}>
                 <label className="form-field">
                   <span>Days to encash</span>
                   <input
@@ -1363,7 +1174,7 @@ function EarnedLeaveEncashmentSection({ notify, refresh }) {
                 <Button type="submit" loading={submitting} disabled={eligibility.maxEncashableDays < 1} icon={Send}>
                   Submit encashment
                 </Button>
-              </form>
+              </ValidatedForm>
             </div>
           ) : (
             <div style={{ padding: '16px', background: 'var(--canvas-subtle, #f8f9fa)', borderRadius: '10px', border: '1px solid var(--border-subtle, #e5e7eb)' }}>
@@ -1434,7 +1245,7 @@ function LeavePage(){
     {loadError&&<div className="employee-page-error" role="alert"><CircleAlert size={16}/><span>{loadError}</span><button type="button" className="button button-soft button-small" onClick={()=>void load()} disabled={loading||refreshing}><RefreshCw size={14} className={refreshing?'spin':''}/>{loading||refreshing?'Refreshing…':'Retry leave data'}</button></div>}
     <div className="leave-balance-grid">{loading?<Card className="balance-loading"><Spinner/></Card>:balanceCards.map((b,i)=><Card className={`leave-balance-tile leave-balance-${i}`} key={b.type}><div className="leave-tile-top"><span>{b.type==='CASUAL'?'Casual + sick':b.label}</span><span className="leave-tile-icon">{b.type==='CASUAL'?<Sun size={17}/>:b.type==='EARNED'?<BriefcaseBusiness size={17}/>:<CalendarHeart size={17}/>}</span></div><div className="leave-tile-value">{b.reviewRequired?'HR review':b.remaining}<small>{b.reviewRequired?'balance provisional':'days available'}</small></div><div className="leave-progress"><span style={{width:`${b.entitlement?Math.max(4,Math.min(100,(b.remaining/b.entitlement)*100)):0}%`}}/></div><div className="leave-tile-foot"><span>{b.used} used</span><span>{b.pending?`${b.pending} pending`:`${b.accrued} allocated`}</span></div><p className="leave-tile-note">{b.type==='CASUAL'?'Shared 8-day annual balance for casual and sick leave.':b.type==='EARNED'?(b.reviewRequired?'HR review required before using this provisional balance.':'Accrues 1 day/month after probation, up to 15 days/year.'):'For cultural, religious or personal days.'}</p></Card>)}</div>
     {upcomingLeave.length>0&&<section className="leave-upcoming-strip"><div className="leave-upcoming-heading"><span className="eyebrow">UP NEXT</span><b>Your approved time away</b><small>Planned days already cleared by your approver.</small></div><div className="leave-upcoming-list">{upcomingLeave.map((r)=><Link to="/leave" key={r.id} className="leave-upcoming-item"><span className="leave-upcoming-date"><b>{formatDate(r.start_date,{day:'2-digit'})}</b><small>{formatDate(r.start_date,{month:'short'}).toUpperCase()}</small></span><span><b>{{CASUAL:'Casual',SICK:'Sick',EARNED:'Earned',FLOATING:'Floating',LEARNING:'Learning'}[r.leave_type]||'Leave'}</b><small>{r.start_date===r.end_date?formatDate(r.start_date,{weekday:'short'}):formatDate(r.start_date,{day:'numeric',month:'short'})+' – '+formatDate(r.end_date,{day:'numeric',month:'short'})} · {r.days} day{Number(r.days)===1?'':'s'}</small></span><ArrowRight size={14}/></Link>)}</div></section>}
-    <div className="leave-layout"><Card className="leave-form-card"><CardHeading title="Request time off" subtitle="Share the dates and a little context."/><form className="form-stack leave-request-form" onSubmit={submit}>
+    <div className="leave-layout"><Card className="leave-form-card"><CardHeading title="Request time off" subtitle="Share the dates and a little context."/><ValidatedForm className="form-stack leave-request-form" onSubmit={submit}>
       <div className="leave-type-group"><div className="form-field"><span>Casual + sick</span><div className="leave-type-switch" role="group" aria-label="Casual and sick leave selection"><button type="button" className={type==='CASUAL'?'active':''} onClick={()=>setType('CASUAL')}>Casual</button><button type="button" className={type==='SICK'?'active':''} onClick={()=>setType('SICK')}>Sick</button></div><small className="field-help">Both use the same shared 8-day annual balance. Sick leave of 3+ consecutive calendar days requires a doctor’s note.</small></div><div className="form-field"><span>Other leave</span><div className="select-wrap"><select aria-label="Other leave type" value={type==='CASUAL'||type==='SICK'?'':type} onChange={(e)=>{if(e.target.value)setType(e.target.value);}}><option value="" disabled>Choose other leave type…</option><option value="EARNED">Earned leave</option><option value="FLOATING">Floating leave</option><option value="LEARNING">Learning time off (up to 2d/quarter)</option></select><ChevronDown size={15}/></div></div></div>
       <div className="form-two"><label className="form-field"><span>First day</span><input aria-label="First day" type="date" value={startDate} min={today} onChange={(e)=>setStart(e.target.value)} required/></label><label className="form-field"><span>Last day</span><input aria-label="Last day" type="date" value={endDate} min={startDate||today} onChange={(e)=>setEnd(e.target.value)} required/></label></div>
       <label className="form-field"><span>A short note</span><textarea aria-label="A short note" value={reason} onChange={(e)=>setReason(e.target.value)} placeholder={type==='LEARNING'?'Course title, provider, and learning summary…':'What would you like your approver to know?'} minLength="8" maxLength="1000" required/></label>
@@ -1450,7 +1261,7 @@ function LeavePage(){
         </div>
       </div>}
       <Button type="submit" loading={busy} icon={Send}>Send leave request</Button>
-    </form></Card>
+    </ValidatedForm></Card>
       <div className="leave-side"><Card className="policy-card"><div className="policy-card-icon"><ShieldCheck size={18}/></div><h3>Time away is time gained.</h3><p>We encourage advance notice where you can, and understand that emergencies happen.</p><div className="policy-rule"><b>01</b><span><strong>Casual + sick</strong><small>Shared 8 days/year. No note for up to 2 consecutive sick days.</small></span></div><div className="policy-rule"><b>02</b><span><strong>Earned leave</strong><small>15 days/year entitlement; accrues 1 day/month after probation.</small></span></div><div className="policy-rule"><b>03</b><span><strong>Floating days</strong><small>4 days each calendar year for meaningful observances.</small></span></div><div className="policy-rule"><b>04</b><span><strong>Learning time off</strong><small>Up to 2 days/quarter for training and certifications.</small></span></div></Card><Card className="leave-help-card"><span className="help-leaf"><Sun size={18}/></span><div><b>Plans change. That’s okay.</b><p>Pending requests can be withdrawn and sent again with new dates.</p></div></Card></div>
     </div>
     <div className="section-head"><div><h2>Your requests</h2><p>See what’s coming up and what’s been approved.</p></div><span className="history-count">{requests.length} {requests.length===1?'request':'requests'}</span></div><Card className="table-card"><div className="table-scroll"><table aria-label="Your leave request history"><thead><tr><th scope="col">LEAVE</th><th scope="col">DATES</th><th scope="col">DAYS</th><th scope="col">REQUESTED</th><th scope="col">STATUS</th><th scope="col">ACTIONS</th></tr></thead><tbody>{loading?<tr><td colSpan="6" className="table-message"><Spinner/></td></tr>:requests.length?requests.map((r)=><tr key={r.id}><td><b>{({CASUAL:'Casual leave',SICK:'Sick leave',EARNED:'Earned leave',FLOATING:'Floating leave',LEARNING:'Learning time off'})[r.leave_type]||r.leave_type}</b>{r.attachment_name&&<small className="table-subline"><FileText size={12}/> {r.attachment_name}</small>}</td><td>{formatDate(r.start_date,{day:'numeric',month:'short'})}{r.start_date!==r.end_date?` – ${formatDate(r.end_date,{day:'numeric',month:'short'})}`:''}</td><td>{r.days}</td><td>{formatDate(String(r.created_at).slice(0,10),{day:'numeric',month:'short'})}</td><td><StatusPill value={r.status}/></td><td>{r.status==='PENDING'&&<button className="table-action" disabled={withdrawBusy===r.id||busy} onClick={()=>withdraw(r.id)}>{withdrawBusy===r.id?'Withdrawing…':'Withdraw'}</button>}{r.reviewer_note&&<span className="table-note" title={r.reviewer_note}><CircleHelp size={14}/></span>}</td></tr>):<tr><td colSpan="6"><div className="table-message">No leave requests yet. When you’re ready, your first request starts above.</div></td></tr>}</tbody></table></div></Card>
@@ -1486,7 +1297,7 @@ function WfhPage(){
     {!loading&&!loadError&&data.enabled&&!data.approvedToday&&<div className="inline-alert alert-neutral wfh-not-approved-today" role="status"><House size={17}/><span>WFH access is enabled. You can check in remotely without GPS or office Wi-Fi; same-day attendance does not require a WFH request approval.</span></div>}
     {data.enabled&&!loadError&&!loading&&<div className="wfh-usage-grid"><div className="wfh-usage-main"><span className="eyebrow">THIS MONTH</span><b>{approvedThisMonth} <em>/ {data.monthlyCap}</em></b><small>approved remote days</small><div className="wfh-usage-bar"><i style={{width:(data.monthlyCap?Math.min(100,(approvedThisMonth/data.monthlyCap)*100):0)+'%'}}/></div></div><div><span className="eyebrow">AVAILABLE</span><b>{remainingWfhDays}</b><small>days remaining</small></div><div><span className="eyebrow">PENDING</span><b>{pendingWfhCount}</b><small>awaiting approval</small></div></div>}
     <section className="wfh-banner"><div className="wfh-banner-icon"><House size={21}/></div><div><span className="hero-kicker">FLEXIBILITY IS BUILT ON TRUST</span><h2>{loading?'Checking your remote-work access…':loadError?'Remote-work status is temporarily unavailable.':data.enabled?'A remote day, with a little planning.':'WFH isn’t enabled for your account yet.'}</h2><p>{loading?'We’re checking your current eligibility and request history.':loadError?'Retry the access check. We won’t treat a connection failure as a disabled account.':data.enabled?`WFH is available for you by approval, typically up to ${data.monthlyCap} days per month.`:'Ask an administrator if your role should be included in the current WFH arrangement.'}</p></div><div className="wfh-banner-art"><div/><House size={42}/><span/></div></section>
-    <div className="wfh-layout"><Card className="wfh-request-card"><CardHeading title="Plan a remote day" subtitle="Submit planned dates for manager review. Enabled employees can check in remotely without same-day approval."/>{loading?<div className="employee-page-loading" role="status"><Spinner/><span>Checking eligibility…</span></div>:loadError?<div className="employee-page-error-inline"><CircleAlert size={16}/><span>Remote-work access could not be verified.</span><button type="button" className="text-button" onClick={()=>void load()}>Retry</button></div>:data.enabled?<form className="form-stack" onSubmit={submit}><label className="form-field"><span>Remote work date</span><input aria-label="Remote work date" type="date" value={date} min={today} onChange={(e)=>setDate(e.target.value)} required/></label><div className="request-kind-toggle"><button type="button" className={kind==='PLANNED'?'kind-selected':''} onClick={()=>setKind('PLANNED')}><CalendarDays size={16}/><span><b>Planned</b><small>Ask at least 24 hours ahead</small></span></button><button type="button" className={kind==='EMERGENCY'?'kind-selected':''} onClick={()=>setKind('EMERGENCY')}><CircleAlert size={16}/><span><b>Unexpected</b><small>Same-day emergency request</small></span></button></div><label className="form-field"><span>Anything your manager should know?</span><textarea aria-label="Anything your manager should know?" value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="A little context helps with team coordination." minLength="8" maxLength="1000" required/></label><div className="wfh-policy-note"><ShieldCheck size={15}/><span>Remote work follows the same 9 AM–6 PM schedule. Performance is measured through delivery, not online presence.</span></div>{(date||reason)&&<div className="wfh-request-preview"><div className="wfh-request-preview-head"><span className="eyebrow">REQUEST PREVIEW</span><Check size={15}/></div><div className="wfh-request-preview-grid"><span><CalendarDays size={16}/><b>{date?formatDate(date,{weekday:"short",day:"numeric",month:"short",year:"numeric"}):"Choose a date"}</b></span><span><House size={16}/><b>{kind==="EMERGENCY"?"Unexpected":"Planned"}</b><small>{reason?reason.length+" characters added":"Add a little context"}</small></span></div></div>}<Button type="submit" loading={busy} disabled={loading||Boolean(loadError)} icon={Send}>Request WFH approval</Button></form>:<div className="wfh-disabled"><LockIcon/><h3>Not enabled for this account</h3><p>WFH currently applies to one employee and can be configured by an administrator.</p></div>}</Card>
+    <div className="wfh-layout"><Card className="wfh-request-card"><CardHeading title="Plan a remote day" subtitle="Submit planned dates for manager review. Enabled employees can check in remotely without same-day approval."/>{loading?<div className="employee-page-loading" role="status"><Spinner/><span>Checking eligibility…</span></div>:loadError?<div className="employee-page-error-inline"><CircleAlert size={16}/><span>Remote-work access could not be verified.</span><button type="button" className="text-button" onClick={()=>void load()}>Retry</button></div>:data.enabled?<ValidatedForm className="form-stack" onSubmit={submit}><label className="form-field"><span>Remote work date</span><input aria-label="Remote work date" type="date" value={date} min={today} onChange={(e)=>setDate(e.target.value)} required/></label><div className="request-kind-toggle"><button type="button" className={kind==='PLANNED'?'kind-selected':''} onClick={()=>setKind('PLANNED')}><CalendarDays size={16}/><span><b>Planned</b><small>Ask at least 24 hours ahead</small></span></button><button type="button" className={kind==='EMERGENCY'?'kind-selected':''} onClick={()=>setKind('EMERGENCY')}><CircleAlert size={16}/><span><b>Unexpected</b><small>Same-day emergency request</small></span></button></div><label className="form-field"><span>Anything your manager should know?</span><textarea aria-label="Anything your manager should know?" value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="A little context helps with team coordination." minLength="8" maxLength="1000" required/></label><div className="wfh-policy-note"><ShieldCheck size={15}/><span>Remote work follows the same 9 AM–6 PM schedule. Performance is measured through delivery, not online presence.</span></div>{(date||reason)&&<div className="wfh-request-preview"><div className="wfh-request-preview-head"><span className="eyebrow">REQUEST PREVIEW</span><Check size={15}/></div><div className="wfh-request-preview-grid"><span><CalendarDays size={16}/><b>{date?formatDate(date,{weekday:"short",day:"numeric",month:"short",year:"numeric"}):"Choose a date"}</b></span><span><House size={16}/><b>{kind==="EMERGENCY"?"Unexpected":"Planned"}</b><small>{reason?reason.length+" characters added":"Add a little context"}</small></span></div></div>}<Button type="submit" loading={busy} disabled={loading||Boolean(loadError)} icon={Send}>Request WFH approval</Button></ValidatedForm>:<div className="wfh-disabled"><LockIcon/><h3>Not enabled for this account</h3><p>WFH currently applies to one employee and can be configured by an administrator.</p></div>}</Card>
       <div className="wfh-side"><Card className="wfh-guidelines"><CardHeading title="Working remotely" subtitle="Simple expectations for a good day."/><div className="guideline-row"><span className="guideline-number">01</span><div><b>Keep your team aligned</b><p>Availability on Slack, email and calls during regular working hours.</p></div></div><div className="guideline-row"><span className="guideline-number">02</span><div><b>Protect company information</b><p>Use a private workspace and avoid unsecured public Wi-Fi.</p></div></div><div className="guideline-row"><span className="guideline-number">03</span><div><b>Trust over tracking</b><p>No spyware, screen recording, webcam watching or keyboard tracking.</p></div></div></Card><div className="wfh-quote">“We measure contribution through delivery, not online presence.”<small>REMOTE WORK POLICY</small></div></div></div>
     <div className="section-head"><div><h2>Your WFH requests</h2><p>Planned and emergency requests for this year.</p></div></div><Card className="table-card"><div className="table-scroll"><table aria-label="Your work from home requests"><thead><tr><th scope="col">DATE</th><th scope="col">REQUEST TYPE</th><th scope="col">CONTEXT</th><th scope="col">STATUS</th><th scope="col">NOTE</th><th scope="col">ACTION</th></tr></thead><tbody>{loading?<tr><td colSpan="6" className="table-message"><Spinner/></td></tr>:data.requests?.length?data.requests.map((r)=><tr key={r.id}><td><b>{formatDate(r.request_date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b></td><td>{r.request_kind==='EMERGENCY'?'Emergency':'Planned'}</td><td className="reason-cell">{r.reason}</td><td><StatusPill value={r.status}/></td><td>{r.reviewer_note||'—'}</td><td>{['PENDING','APPROVED'].includes(String(r.status).toUpperCase())&&String(r.request_date).slice(0,10)>=today?<Button size="small" variant="soft" loading={cancelBusy===r.id} disabled={Boolean(cancelBusy)} onClick={()=>void cancelRequest(r)}>Cancel</Button>:'—'}</td></tr>):<tr><td colSpan="6"><div className="table-message">No WFH requests yet.</div></td></tr>}</tbody></table></div></Card>
     <div className="mobile-request-list">
@@ -1617,7 +1428,7 @@ function HolidayModal({holiday,close,onDone}){
       setBusy(false);
     }
   };
-  return <Modal title={isEditing?"Edit company holiday":"Add a company holiday"} subtitle={isEditing?"Update observance name or classification.":"This date will be excluded from working-day leave calculations."} close={close}><form className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}<label className="form-field"><span>Date</span><input aria-label="Date" type="date" value={date} onChange={(e)=>setDate(e.target.value)} disabled={isEditing} required/></label><label className="form-field"><span>Holiday name</span><input aria-label="Holiday name" value={name} maxLength="160" onChange={(e)=>setName(e.target.value)} placeholder="For example: Diwali" required/></label><label className="form-field"><span>Holiday type</span><div className="select-wrap"><select aria-label="Holiday type" value={kind} onChange={(e)=>setKind(e.target.value)}><option value="FLOATING">Floating festival / observance · yellow</option><option value="FIXED">Fixed company holiday · red</option></select><ChevronDown size={15}/></div></label><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close} disabled={busy}>Cancel</Button><Button type="submit" loading={busy}>{isEditing?"Save changes":"Add holiday"}</Button></div></form></Modal>;
+  return <Modal title={isEditing?"Edit company holiday":"Add a company holiday"} subtitle={isEditing?"Update observance name or classification.":"This date will be excluded from working-day leave calculations."} close={close}><ValidatedForm className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}<label className="form-field"><span>Date</span><input aria-label="Date" type="date" value={date} onChange={(e)=>setDate(e.target.value)} disabled={isEditing} required/></label><label className="form-field"><span>Holiday name</span><input aria-label="Holiday name" value={name} maxLength="160" onChange={(e)=>setName(e.target.value)} placeholder="For example: Diwali" required/></label><label className="form-field"><span>Holiday type</span><div className="select-wrap"><select aria-label="Holiday type" value={kind} onChange={(e)=>setKind(e.target.value)}><option value="FLOATING">Floating festival / observance · yellow</option><option value="FIXED">Fixed company holiday · red</option></select><ChevronDown size={15}/></div></label><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close} disabled={busy}>Cancel</Button><Button type="submit" loading={busy}>{isEditing?"Save changes":"Add holiday"}</Button></div></ValidatedForm></Modal>;
 }
 function DeleteHolidayModal({holiday,close,onConfirm,busy}){
   const [error,setError]=useState('');
@@ -1630,7 +1441,7 @@ function DeleteHolidayModal({holiday,close,onConfirm,busy}){
       setError(e.message);
     }
   };
-  return <Modal title="Remove company holiday" subtitle="Remove this observance from the company calendar." close={close}><form className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}<div className="inline-alert alert-warning" role="alert" style={{display:'flex',gap:'8px',alignItems:'flex-start'}}><CircleAlert size={18} style={{flexShrink:0,marginTop:'2px'}}/><div><strong>Confirm removal:</strong><p style={{margin:'4px 0 0 0',fontSize:'13px'}}>Are you sure you want to remove <b>{holiday.name}</b> ({holiday.date})? This date will become a regular working day for leave calculations.</p></div></div><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close} disabled={busy}>Cancel</Button><Button type="submit" className="button-danger" loading={busy}>Remove holiday</Button></div></form></Modal>;
+  return <Modal title="Remove company holiday" subtitle="Remove this observance from the company calendar." close={close}><ValidatedForm className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}<div className="inline-alert alert-warning" role="alert" style={{display:'flex',gap:'8px',alignItems:'flex-start'}}><CircleAlert size={18} style={{flexShrink:0,marginTop:'2px'}}/><div><strong>Confirm removal:</strong><p style={{margin:'4px 0 0 0',fontSize:'13px'}}>Are you sure you want to remove <b>{holiday.name}</b> ({holiday.date})? This date will become a regular working day for leave calculations.</p></div></div><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close} disabled={busy}>Cancel</Button><Button type="submit" className="button-danger" loading={busy}>Remove holiday</Button></div></ValidatedForm></Modal>;
 }
 const AddHolidayModal=HolidayModal;
 
@@ -1650,7 +1461,7 @@ function NotificationsPage(){
     {prefsOpen&&<Card className="notification-preferences"><div><span className="eyebrow">PREFERENCES</span><b>Choose what appears in this browser</b><small>These settings only control display on this device.</small></div><div className="notification-preference-switches">{[["announcements","Announcements"],["requests","Requests"],["updates","Updates"]].map(([key,label])=><button type="button" className={prefs[key]!==false?"selected":""} key={key} onClick={()=>updatePreference(key)}><span className={prefs[key]!==false?"pref-check":"pref-empty"}>{prefs[key]!==false?<Check size={12}/>:null}</span>{label}</button>)}</div></Card>}
     {loadError&&<div className="employee-page-error" role="alert"><CircleAlert size={16}/><span>{loadError}</span><button type="button" className="button button-soft button-small" onClick={()=>void load()} disabled={loading||refreshing}><RefreshCw size={14}/>{loading||refreshing?'Refreshing…':'Retry notifications'}</button></div>}
     {actionError&&<div className="employee-page-error-inline" role="alert"><CircleAlert size={15}/><span>{actionError}</span></div>}
-    <Card className="notification-page-card" aria-busy={loading||refreshing}>{loading?<div className="employee-page-loading notification-loading" role="status"><Spinner/><span>Loading your notifications…</span></div>:visible.length?<div className="notification-page-list">{visible.map(item=><button type="button" key={item.id} className={`notification-page-item${item.read_at?'':' notification-page-item-unread'}`} onClick={()=>!item.read_at&&mark(item.id)} disabled={busyId===item.id}><span className="notification-page-icon"><Bell size={16}/></span><span className="notification-page-copy"><b>{item.title}</b><small>{item.body}</small><em>{formatDate(String(item.created_at).slice(0,10),{weekday:'short',day:'numeric',month:'short'})} · {formatTime(item.created_at)}</em></span><span className="notification-page-state">{item.read_at?'Read':'Unread'}</span></button>)}</div>:<EmptyState icon={Bell} title={loadError?'Could not load notifications.':filter==='UNREAD'?'You have no unread notifications.':'No notifications yet.'} body={loadError?'Retry to load your notifications.':'New approvals and workplace updates will appear here.'}/>}</Card>
+    <Card className="notification-page-card" aria-busy={loading||refreshing}>{loading?<div className="employee-page-loading notification-loading" role="status"><Spinner/><span>Loading your notifications…</span></div>:visible.length?<div className="notification-page-list">{visible.map(item=><button type="button" key={item.id} className={`notification-page-item${item.read_at?'':' notification-page-item-unread'}`} onClick={()=>!item.read_at&&mark(item.id)} disabled={busyId===item.id}><span className="notification-page-icon"><Bell size={16}/></span><span className="notification-page-copy"><b>{item.title}</b><small>{item.body}</small><em>{formatDate(String(item.created_at).slice(0,10),{weekday:'short',day:'numeric',month:'short'})} · {formatTime(item.created_at)}</em></span><span className="notification-page-state">{item.read_at?'Read':'Unread'}</span></button>)}</div>:<EmptyState level={2} icon={Bell} title={loadError?'Could not load notifications.':filter==='UNREAD'?'You have no unread notifications.':'No notifications yet.'} body={loadError?'Retry to load your notifications.':'New approvals and workplace updates will appear here.'}/>}</Card>
   </>;
 }
 function ApprovalsPage(){
@@ -1741,7 +1552,7 @@ function ApprovalsPage(){
       <div className="approval-command-metrics"><button onClick={()=>setFilter('ALL')} className={filter==='ALL'?'active':''}><b>{counts.all}</b><small>All</small></button><button onClick={()=>setFilter('LEAVE')} className={filter==='LEAVE'?'active':''}><b>{counts.leave}</b><small>Leave</small></button><button onClick={()=>setFilter('WFH')} className={filter==='WFH'?'active':''}><b>{counts.wfh}</b><small>WFH</small></button><button onClick={()=>setFilter('CORRECTION')} className={filter==='CORRECTION'?'active':''}><b>{counts.correction}</b><small>Attendance</small></button><button onClick={()=>setFilter('FLEX')} className={filter==='FLEX'?'active':''}><b>{counts.flex}</b><small>Flex</small></button></div>
     </div>
     <Card className="approval-workspace"><div className="approval-workspace-toolbar"><div className="search-box"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search people or request context…" aria-label="Search requests"/></div><span>{visible.length} visible</span></div>
-      {loading?<div className="approval-skeleton"><Spinner/></div>:loadFailed?<div className="admin-empty-recovery"><CircleAlert size={18}/><b>Review queue unavailable</b><span>We could not determine whether requests are waiting. Refresh to try again.</span><Button size="small" variant="soft" onClick={()=>void load()}>Retry queue</Button></div>:visible.length?<div className="approval-list">{visible.map((item)=><ApprovalCard key={item.type+'-'+item.id} item={item} onReview={(decision)=>openReview(item,decision)}/>)}</div>:<EmptyState icon={CheckCheck} title={filter==='ALL'&& !search?'You’re all caught up.':'Nothing matches this view.'} body={filter==='ALL'&&!search?'Every request has been reviewed. Your team will see you when something needs attention.':'Try another request type or search term.'}/>}
+      {loading?<div className="approval-skeleton"><Spinner/></div>:loadFailed?<div className="admin-empty-recovery"><CircleAlert size={18}/><b>Review queue unavailable</b><span>We could not determine whether requests are waiting. Refresh to try again.</span><Button size="small" variant="soft" onClick={()=>void load()}>Retry queue</Button></div>:visible.length?<div className="approval-list">{visible.map((item)=><ApprovalCard key={item.type+'-'+item.id} item={item} onReview={(decision)=>openReview(item,decision)}/>)}</div>:<EmptyState level={2} icon={CheckCheck} title={filter==='ALL'&& !search?'You’re all caught up.':'Nothing matches this view.'} body={filter==='ALL'&&!search?'Every request has been reviewed. Your team will see you when something needs attention.':'Try another request type or search term.'}/>}
     </Card>
     {reviewing&&<ReviewModal item={reviewing.item} initialDecision={reviewing.decision} busy={busy} modalError={modalError} close={closeReview} onReview={(decision,note,extra)=>review(reviewing.item,decision,note,extra)}/>}
   </>;
@@ -1913,7 +1724,7 @@ function LearningAllowanceSection({ notify }) {
           </div>
 
           {showForm && (
-            <form onSubmit={handleSubmit} className="form-stack" style={{ padding: '16px', background: 'var(--canvas-subtle, #f9fafb)', borderRadius: '8px', border: '1px solid var(--border-subtle, #eee)', marginBottom: '16px' }}>
+            <ValidatedForm onSubmit={handleSubmit} className="form-stack" style={{ padding: '16px', background: 'var(--canvas-subtle, #f9fafb)', borderRadius: '8px', border: '1px solid var(--border-subtle, #eee)', marginBottom: '16px' }}>
               <h3 style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>Submit L&D Reimbursement Claim</h3>
               <div className="form-two">
                 <label className="form-field">
@@ -1975,7 +1786,7 @@ function LearningAllowanceSection({ notify }) {
                 <button type="button" className="button button-soft button-small" onClick={() => setShowForm(false)}>Cancel</button>
                 <Button type="submit" loading={submitting} size="small" icon={Send}>Submit claim</Button>
               </div>
-            </form>
+            </ValidatedForm>
           )}
 
           {data.claims && data.claims.length > 0 ? (
@@ -2272,7 +2083,7 @@ function ActiveDevicesCard({notify}){
                 padding:'12px 14px',
                 borderRadius:'8px',
                 border:'1px solid var(--ui-border,#e5e7eb)',
-                background:session.isCurrent?'var(--ui-surface-subtle,#f8faf9)':'var(--ui-surface,#ffffff)'
+                background:session.isCurrent?'var(--ui-surface-subtle,#fafafb)':'var(--ui-surface,#ffffff)'
               }}
             >
               <div style={{display:'flex',alignItems:'center',gap:'12px'}}>
@@ -2475,7 +2286,7 @@ function DeactivateConfirmModal({person,close,onConfirm,busy}){
     }
   };
 
-  return <Modal title="Deactivate employee account" subtitle={'Revoking access for '+(person?.full_name||'employee')} close={close}><form className="form-stack" onSubmit={handleSubmit}><div className="inline-alert alert-warning" role="alert" style={{display:'flex',gap:'8px',alignItems:'flex-start'}}><CircleAlert size={18} style={{flexShrink:0,marginTop:'2px'}}/><div><strong>Important safeguard:</strong><p style={{margin:'4px 0 0 0',fontSize:'12px'}}>Deactivating this account will immediately revoke all active sessions for <b>{person?.full_name}</b> ({person?.email}). They will no longer be able to log in or submit attendance and leave requests.</p></div></div>{error&&<InlineError>{error}</InlineError>}<label className="form-field"><span>To confirm, please type <strong>{person?.full_name}</strong> below:</span><input aria-label="Confirm employee full name" value={typedName} onChange={(e)=>{setTypedName(e.target.value);setError('');}} placeholder={person?.full_name} autoFocus required/></label><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close} disabled={busy}>Cancel</Button><Button type="submit" className="button-danger" disabled={!isMatch||busy} loading={busy}>Deactivate account</Button></div></form></Modal>;
+  return <Modal title="Deactivate employee account" subtitle={'Revoking access for '+(person?.full_name||'employee')} close={close}><ValidatedForm className="form-stack" onSubmit={handleSubmit}><div className="inline-alert alert-warning" role="alert" style={{display:'flex',gap:'8px',alignItems:'flex-start'}}><CircleAlert size={18} style={{flexShrink:0,marginTop:'2px'}}/><div><strong>Important safeguard:</strong><p style={{margin:'4px 0 0 0',fontSize:'12px'}}>Deactivating this account will immediately revoke all active sessions for <b>{person?.full_name}</b> ({person?.email}). They will no longer be able to log in or submit attendance and leave requests.</p></div></div>{error&&<InlineError>{error}</InlineError>}<label className="form-field"><span>To confirm, please type <strong>{person?.full_name}</strong> below:</span><input aria-label="Confirm employee full name" value={typedName} onChange={(e)=>{setTypedName(e.target.value);setError('');}} placeholder={person?.full_name} autoFocus required/></label><div className="form-modal-actions"><Button variant="soft" type="button" onClick={close} disabled={busy}>Cancel</Button><Button type="submit" className="button-danger" disabled={!isMatch||busy} loading={busy}>Deactivate account</Button></div></ValidatedForm></Modal>;
 }
 
 function PersonDrawer({person,close,onUpdate,onRoleChange,isSuperAdmin,currentUser,busyId}){
@@ -2531,16 +2342,16 @@ function AddPersonModal({close,onDone,isSuperAdmin}){
   const [values,setValues]=useState({employeeCode:'',fullName:'',email:'',userType:'EMPLOYEE',title:'Employee',position:'Employee',branch:'Pune',department:'General',phone:'',joinedOn:defaultJoined,wfhEnabled:false,probationEndDate:defaultProbation});
   const [error,setError]=useState('');const [busy,setBusy]=useState(false);const set=(key,value)=>setValues((v)=>({...v,[key]:value}));
   const submit=async(e)=>{e.preventDefault();setBusy(true);setError('');try{await post('/admin/users',{...values,probationEndDate:values.probationEndDate||null});onDone();}catch(e){setError(e.message);}finally{setBusy(false);}};
-  return <Modal title="Add someone to the team" subtitle="Provision their organization record and Google Sign-In access." close={close}><form className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}
-    <div className="form-two"><label className="form-field"><span>Employee ID</span><input aria-label="Employee ID" value={values.employeeCode} maxLength="24" onChange={(e)=>set('employeeCode',e.target.value)} placeholder="FX-0012" required/></label><label className="form-field"><span>Employee tier</span><div className="select-wrap"><select value={values.userType} onChange={(e)=>set('userType',e.target.value)}><option value="EMPLOYEE">Employee</option><option value="INTERN">Intern</option><option value="ADMIN">Administrator</option>{isSuperAdmin&&<option value="SUPER_ADMIN">Super Administrator</option>}</select><ChevronDown size={14}/></div></label></div>
-    <label className="form-field"><span>Full name</span><input aria-label="Full name" value={values.fullName} maxLength="120" onChange={(e)=>set('fullName',e.target.value)} required/></label>
-    <label className="form-field"><span>Google account email</span><input aria-label="Google account email" type="email" value={values.email} maxLength="254" onChange={(e)=>set('email',e.target.value)} placeholder="name@falchionxeniaa.com" required/></label>
-    <div className="form-three"><label className="form-field"><span>Branch</span><input aria-label="Branch" value={values.branch} onChange={(e)=>set('branch',e.target.value)} placeholder="Pune" required/></label><label className="form-field"><span>Department</span><input aria-label="Department" value={values.department} onChange={(e)=>set('department',e.target.value)} placeholder="General" required/></label><label className="form-field"><span>Position</span><input aria-label="Position" value={values.position} onChange={(e)=>{set('position',e.target.value);set('title',e.target.value)}} placeholder="Employee" required/></label></div>
-    <div className="form-two"><label className="form-field"><span>Mobile number</span><input aria-label="Mobile number" type="tel" value={values.phone} maxLength="32" onChange={(e)=>set('phone',e.target.value)} placeholder="+91 …"/></label><label className="form-field"><span>Joined on</span><input aria-label="Joined on" type="date" value={values.joinedOn} onChange={(e)=>{const next=e.target.value;set('joinedOn',next);const d=new Date(`${next}T12:00:00Z`);d.setUTCMonth(d.getUTCMonth()+4);set('probationEndDate',d.toISOString().slice(0,10));}} required/></label></div>
-    <label className="form-field"><span>Provision / probation ends <small>(4 months)</small></span><input type="date" value={values.probationEndDate} onChange={(e)=>set('probationEndDate',e.target.value)} required/></label>
+  return <Modal title="Add someone to the team" subtitle="Provision their organization record and Google Sign-In access." close={close}><ValidatedForm className="form-stack" onSubmit={submit}>{error&&<InlineError>{error}</InlineError>}
+    <div className="form-two"><label className="form-field"><span>Employee ID</span><input aria-label="Employee ID" name="employeeCode" autoComplete="off" value={values.employeeCode} maxLength="24" onChange={(e)=>set('employeeCode',e.target.value)} placeholder="FX-0012" required/></label><label className="form-field"><span>Employee tier</span><div className="select-wrap"><select value={values.userType} onChange={(e)=>set('userType',e.target.value)}><option value="EMPLOYEE">Employee</option><option value="INTERN">Intern</option><option value="ADMIN">Administrator</option>{isSuperAdmin&&<option value="SUPER_ADMIN">Super Administrator</option>}</select><ChevronDown size={14}/></div></label></div>
+    <label className="form-field"><span>Full name</span><input aria-label="Full name" name="fullName" autoComplete="off" value={values.fullName} maxLength="120" onChange={(e)=>set('fullName',e.target.value)} required/></label>
+    <label className="form-field"><span>Google account email</span><input aria-label="Google account email" name="email" autoComplete="off" type="email" value={values.email} maxLength="254" onChange={(e)=>set('email',e.target.value)} placeholder="name@falchionxeniaa.com" required/></label>
+    <div className="form-three"><label className="form-field"><span>Branch</span><input aria-label="Branch" name="branch" autoComplete="off" value={values.branch} onChange={(e)=>set('branch',e.target.value)} placeholder="Pune" required/></label><label className="form-field"><span>Department</span><input aria-label="Department" name="department" autoComplete="off" value={values.department} onChange={(e)=>set('department',e.target.value)} placeholder="General" required/></label><label className="form-field"><span>Position</span><input aria-label="Position" name="position" autoComplete="off" value={values.position} onChange={(e)=>{set('position',e.target.value);set('title',e.target.value)}} placeholder="Employee" required/></label></div>
+    <div className="form-two"><label className="form-field"><span>Mobile number</span><input aria-label="Mobile number" name="phone" autoComplete="off" type="tel" value={values.phone} maxLength="32" onChange={(e)=>set('phone',e.target.value)} placeholder="+91 …"/></label><label className="form-field"><span>Joined on</span><input aria-label="Joined on" name="joinedOn" autoComplete="off" type="date" value={values.joinedOn} onChange={(e)=>{const next=e.target.value;set('joinedOn',next);const d=new Date(`${next}T12:00:00Z`);d.setUTCMonth(d.getUTCMonth()+4);set('probationEndDate',d.toISOString().slice(0,10));}} required/></label></div>
+    <label className="form-field"><span>Provision / probation ends <small>(4 months)</small></span><input name="probationEndDate" autoComplete="off" type="date" value={values.probationEndDate} onChange={(e)=>set('probationEndDate',e.target.value)} required/></label>
     <label className="checkbox-line"><input type="checkbox" checked={values.wfhEnabled} onChange={(e)=>set('wfhEnabled',e.target.checked)}/><span>Enable WFH request access</span></label>
     <div className="form-modal-actions"><Button type="button" variant="soft" onClick={close}>Cancel</Button><Button type="submit" loading={busy} icon={Plus}>Create account</Button></div>
-  </form></Modal>;
+  </ValidatedForm></Modal>;
 }
 
 function AdminAttendancePage(){
@@ -2711,13 +2522,13 @@ function SettingsPage(){
       <div className="settings-main">
         <Card className="settings-card">
           <CardHeading title="Pune HQ attendance" subtitle="GPS check-in requires both the office geofence and approved office network; the network can also serve as the fallback when GPS is inaccurate."/>
-          <form className="form-stack" onSubmit={save}>
+          <ValidatedForm className="form-stack" onSubmit={save}>
             <label className="form-field"><span>Office name</span><input aria-label="Office name" value={form.office_name||''} maxLength="120" onChange={(e)=>set('office_name',e.target.value)} required/></label>
             <div className="form-two"><label className="form-field"><span>Latitude</span><input aria-label="Latitude" type="number" step="0.000001" min="-90" max="90" value={form.office_latitude??''} onChange={(e)=>set('office_latitude',e.target.value)} required/></label><label className="form-field"><span>Longitude</span><input aria-label="Longitude" type="number" step="0.000001" min="-180" max="180" value={form.office_longitude??''} onChange={(e)=>set('office_longitude',e.target.value)} required/></label></div>
             <div className="form-two"><label className="form-field"><span>Geofence radius <small>(metres)</small></span><input type="number" min="20" max="1000" value={form.geofence_meters??''} onChange={(e)=>set('geofence_meters',e.target.value)} required/></label><label className="form-field"><span>Maximum GPS accuracy <small>(metres)</small></span><input type="number" min="20" max="250" value={form.gps_max_accuracy_meters??''} onChange={(e)=>set('gps_max_accuracy_meters',e.target.value)} required/></label></div>
             <div className="locked-policy"><span><Clock3 size={16}/></span><div><b>Attendance rules</b><small>9:00 AM–6:00 PM · Monday–Saturday · late at 9:30 AM · fixed 30-minute lunch</small></div><span className="locked-badge"><ShieldCheck size={12}/> CURRENT POLICY</span></div>
             <Button type="submit" loading={busy}>Save office settings</Button>
-          </form>
+          </ValidatedForm>
         </Card>
 
         <Card className="settings-card">

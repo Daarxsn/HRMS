@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+
+import ValidatedForm from './ValidatedForm';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Activity, ArrowRight, BriefcaseBusiness, CalendarClock, Check, CircleAlert, FileText, Laptop, LockKeyhole, Plus, RefreshCw, ShieldCheck, UserPlus, Users, X, GraduationCap, ShieldAlert, Award, Filter, ChevronRight, Eye, CheckCircle2 } from 'lucide-react';
 import { get, post, patch, formatDate, assetUrl } from './api';
@@ -917,7 +919,7 @@ export function GrievancePage() {
               <button className="button button-soft" type="button" onClick={() => setSubmittedRef(null)}>Submit another report</button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="form-stack">
+            <ValidatedForm onSubmit={handleSubmit} className="form-stack">
               {submitError && <div className="inline-error" role="alert">{submitError}</div>}
 
               <label className="enterprise-field-label">
@@ -954,7 +956,7 @@ export function GrievancePage() {
               <button className="button button-primary" type="submit" disabled={submitting || !subject.trim() || description.trim().length < 10}>
                 {submitting ? 'Submitting securely…' : 'Submit Confidential Report'}
               </button>
-            </form>
+            </ValidatedForm>
           )}
         </section>
 
@@ -967,14 +969,14 @@ export function GrievancePage() {
             </div>
           </div>
 
-          <form onSubmit={handleTrack} className="form-stack" style={{ marginBottom: '20px' }}>
+          <ValidatedForm onSubmit={handleTrack} className="form-stack" style={{ marginBottom: '20px' }}>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <input className="input" placeholder="e.g. FX-GRIEV-XXXX-XXXX" value={trackCode} onChange={(e) => setTrackCode(e.target.value)} required />
+              <input className="input" name="reference" aria-label="Report reference code" autoComplete="off" spellCheck={false} placeholder="e.g. FX-GRIEV-XXXX-XXXX" value={trackCode} onChange={(e) => setTrackCode(e.target.value)} required />
               <button className="button button-primary" type="submit" disabled={tracking || !trackCode.trim()}>
                 {tracking ? 'Checking…' : 'Track'}
               </button>
             </div>
-          </form>
+          </ValidatedForm>
 
           {trackError && <div className="inline-error" role="alert">{trackError}</div>}
 
