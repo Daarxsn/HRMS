@@ -8418,3 +8418,10 @@ html[data-theme="dark"] .enterprise-page .enterprise-tabs {
 @media (min-width: 1100px) {
   .enterprise-page .enterprise-metrics { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 }
+
+/* Grievance page: report form beside the tracker. This was an inline two-column grid with no responsive rule, so at
+   phone width the form was squeezed to ~166px and its fields ran outside the card. Stack under 900px. */
+.grievance-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 900px) {
+  .grievance-layout { grid-template-columns: minmax(0, 1fr); }
+}

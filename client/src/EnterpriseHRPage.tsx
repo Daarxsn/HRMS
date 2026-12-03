@@ -918,7 +918,7 @@ export function GrievancePage() {
         </div>
       </section>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: '24px', alignItems: 'start' }}>
+      <div className="grievance-layout">
         {/* Submission Form */}
         <section className="card">
           <div className="card-heading">
