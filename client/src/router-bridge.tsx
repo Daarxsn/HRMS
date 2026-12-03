@@ -1,19 +1,43 @@
 'use client';
 import NextLink from 'next/link';
-import { useRouter as useNextRouter, usePathname, useSearchParams as useNextSearchParams, useParams as useNextParams } from 'next/navigation';
+import {
+  useRouter as useNextRouter,
+  usePathname,
+  useSearchParams as useNextSearchParams,
+  useParams as useNextParams,
+} from 'next/navigation';
 import React from 'react';
 
 export function Link({ to, href, children, ...props }: any) {
   const target = href || to || '#';
-  return <NextLink href={target} {...props}>{children}</NextLink>;
+  return (
+    <NextLink href={target} {...props}>
+      {children}
+    </NextLink>
+  );
 }
 
 export function NavLink({ to, href, className, children, end, ...props }: any) {
   const target = href || to || '#';
   const pathname = usePathname();
-  const isActive = end ? pathname === target : (pathname === target || (target !== '/' && target !== '/admin' && pathname?.startsWith(target)));
-  const resolvedClass = typeof className === 'function' ? className({ isActive }) : `${className || ''}${isActive ? ' active' : ''}`;
-  return <NextLink href={target} className={resolvedClass} aria-current={isActive ? 'page' : undefined} {...props}>{children}</NextLink>;
+  const isActive = end
+    ? pathname === target
+    : pathname === target ||
+      (target !== '/' && target !== '/admin' && pathname?.startsWith(target));
+  const resolvedClass =
+    typeof className === 'function'
+      ? className({ isActive })
+      : `${className || ''}${isActive ? ' active' : ''}`;
+  return (
+    <NextLink
+      href={target}
+      className={resolvedClass}
+      aria-current={isActive ? 'page' : undefined}
+      {...props}
+    >
+      {children}
+    </NextLink>
+  );
 }
 
 export function useNavigate() {
@@ -44,7 +68,13 @@ export function Routes({ children }: { children?: React.ReactNode }) {
   return <>{children}</>;
 }
 
-export function Route({ element, children }: { element?: React.ReactNode; children?: React.ReactNode }) {
+export function Route({
+  element,
+  children,
+}: {
+  element?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return <>{element || children || null}</>;
 }
 

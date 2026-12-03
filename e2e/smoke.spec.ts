@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 
-async function signInDev(page: any, account: 'employee' | 'admin' | 'superadmin' | 'standard_admin' | 'intern') {
+async function signInDev(
+  page: any,
+  account: 'employee' | 'admin' | 'superadmin' | 'standard_admin' | 'intern',
+) {
   const emailMap: Record<string, string> = {
     superadmin: 'om.admin@example.test',
     admin: 'om.admin@example.test',
@@ -13,30 +16,54 @@ async function signInDev(page: any, account: 'employee' | 'admin' | 'superadmin'
   const response = await page.request.post(`${apiBase}/auth/demo`, { data: { email } });
   expect(response.ok()).toBeTruthy();
   await page.goto('/');
-  await page.locator('.loading-screen').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {});
+  await page
+    .locator('.loading-screen')
+    .waitFor({ state: 'detached', timeout: 15_000 })
+    .catch(() => {});
 }
 
-test('login reference composition is measured and captured on desktop', async ({ page }, testInfo) => {
-  testInfo.skip(testInfo.project.name !== 'chromium', 'Reference-sized screenshot is captured in desktop Chromium.');
+test('login reference composition is measured and captured on desktop', async ({
+  page,
+}, testInfo) => {
+  testInfo.skip(
+    testInfo.project.name !== 'chromium',
+    'Reference-sized screenshot is captured in desktop Chromium.',
+  );
   await page.setViewportSize({ width: 1536, height: 878 });
   await page.goto('/');
-  await page.locator('.loading-screen').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {});
-  await expect(page.getByRole('heading', { name: /THE WORKPLACE BUILDS PEOPLE\.|Good work/i })).toBeVisible();
+  await page
+    .locator('.loading-screen')
+    .waitFor({ state: 'detached', timeout: 15_000 })
+    .catch(() => {});
+  await expect(
+    page.getByRole('heading', { name: /THE WORKPLACE BUILDS PEOPLE\.|Good work/i }),
+  ).toBeVisible();
   await expect(page.getByRole('heading', { name: /Welcome back|Welcome in/i })).toBeVisible();
   await expect(page.locator('.login-feature')).toHaveCount(3);
   await expect(page.locator('.login-auth-card')).toBeVisible();
-  await expect(page.locator('.login-art-footer')).toContainText(/(CULTURE TODAY\. STRONGER TOMORROW\.|FAIRNESS IN EVERY SHIFT)/);
+  await expect(page.locator('.login-art-footer')).toContainText(
+    /(CULTURE TODAY\. STRONGER TOMORROW\.|FAIRNESS IN EVERY SHIFT)/,
+  );
   await expect(page.locator('.login-panel-inner .login-trust')).toHaveCount(0);
   const desktopTrustBox = await page.locator('.login-trust').boundingBox();
   const desktopFooterBox = await page.locator('.login-footer').boundingBox();
   expect(desktopTrustBox).not.toBeNull();
   expect(desktopFooterBox).not.toBeNull();
-  expect(desktopFooterBox!.y).toBeGreaterThanOrEqual(desktopTrustBox!.y + desktopTrustBox!.height - 1);
-  const desktopBackground = await page.locator('.login-art').evaluate((element) => getComputedStyle(element).backgroundImage);
+  expect(desktopFooterBox!.y).toBeGreaterThanOrEqual(
+    desktopTrustBox!.y + desktopTrustBox!.height - 1,
+  );
+  const desktopBackground = await page
+    .locator('.login-art')
+    .evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(desktopBackground).toContain('login-architectural-scene.webp');
   await expect(page.locator('.fx-architectural-scene')).toHaveCount(0);
   await expect(page.locator('.art-orbit')).toHaveCount(0);
-  expect(await page.locator('.login-feature').first().evaluate(el => getComputedStyle(el, '::after').content)).toBe('none');
+  expect(
+    await page
+      .locator('.login-feature')
+      .first()
+      .evaluate((el) => getComputedStyle(el, '::after').content),
+  ).toBe('none');
   const geometry = await page.locator('.login-page').evaluate((root) => {
     const page = root.getBoundingClientRect();
     const art = root.querySelector('.login-art')!.getBoundingClientRect();
@@ -48,7 +75,7 @@ test('login reference composition is measured and captured on desktop', async ({
       art: { x: art.x, width: art.width, height: art.height },
       panel: { x: panel.x, width: panel.width, height: panel.height },
       card: { x: card.x, y: card.y, width: card.width, height: card.height },
-      overflowX: document.documentElement.scrollWidth > window.innerWidth
+      overflowX: document.documentElement.scrollWidth > window.innerWidth,
     };
   });
   expect(geometry.art.width / geometry.page.width).toBeGreaterThan(0.57);
@@ -58,19 +85,29 @@ test('login reference composition is measured and captured on desktop', async ({
   expect(geometry.overflowX).toBe(false);
   await testInfo.attach('login-reference-desktop-1536x878.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
-    contentType: 'image/png'
+    contentType: 'image/png',
   });
   await testInfo.attach('login-reference-desktop-geometry.json', {
     body: Buffer.from(JSON.stringify(geometry, null, 2)),
-    contentType: 'application/json'
+    contentType: 'application/json',
   });
 });
 
-test('login reference composition is captured and readable on mobile', async ({ page }, testInfo) => {
-  testInfo.skip(testInfo.project.name !== 'mobile-chromium', 'Mobile reference screenshot is captured in mobile Chromium.');
+test('login reference composition is captured and readable on mobile', async ({
+  page,
+}, testInfo) => {
+  testInfo.skip(
+    testInfo.project.name !== 'mobile-chromium',
+    'Mobile reference screenshot is captured in mobile Chromium.',
+  );
   await page.goto('/');
-  await page.locator('.loading-screen').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {});
-  await expect(page.getByRole('heading', { name: /THE WORKPLACE BUILDS PEOPLE\.|Good work/i })).toBeVisible();
+  await page
+    .locator('.loading-screen')
+    .waitFor({ state: 'detached', timeout: 15_000 })
+    .catch(() => {});
+  await expect(
+    page.getByRole('heading', { name: /THE WORKPLACE BUILDS PEOPLE\.|Good work/i }),
+  ).toBeVisible();
   await expect(page.getByRole('heading', { name: /Welcome back|Welcome in/i })).toBeVisible();
   await expect(page.locator('.login-feature')).toHaveCount(3);
   await expect(page.locator('.login-auth-card')).toBeVisible();
@@ -80,7 +117,9 @@ test('login reference composition is captured and readable on mobile', async ({ 
   expect(mobileTrustBox).not.toBeNull();
   expect(mobileFooterBox).not.toBeNull();
   expect(mobileFooterBox!.y).toBeGreaterThanOrEqual(mobileTrustBox!.y + mobileTrustBox!.height - 1);
-  const mobileBackground = await page.locator('.login-art').evaluate((element) => getComputedStyle(element).backgroundImage);
+  const mobileBackground = await page
+    .locator('.login-art')
+    .evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(mobileBackground).toContain('login-architectural-scene.webp');
   await expect(page.locator('.fx-architectural-scene')).toHaveCount(0);
   await expect(page.locator('.art-orbit')).toHaveCount(0);
@@ -89,18 +128,18 @@ test('login reference composition is captured and readable on mobile', async ({ 
     documentWidth: document.documentElement.scrollWidth,
     documentHeight: document.documentElement.scrollHeight,
     artHeight: document.querySelector('.login-art')!.getBoundingClientRect().height,
-    panelHeight: document.querySelector('.login-panel')!.getBoundingClientRect().height
+    panelHeight: document.querySelector('.login-panel')!.getBoundingClientRect().height,
   }));
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
   expect(layout.artHeight).toBeGreaterThan(500);
   expect(layout.panelHeight).toBeGreaterThan(500);
   await testInfo.attach('login-reference-mobile.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
-    contentType: 'image/png'
+    contentType: 'image/png',
   });
   await testInfo.attach('login-reference-mobile-geometry.json', {
     body: Buffer.from(JSON.stringify(layout, null, 2)),
-    contentType: 'application/json'
+    contentType: 'application/json',
   });
 });
 
@@ -109,7 +148,7 @@ function todayInIndia() {
     timeZone: 'Asia/Kolkata',
     year: 'numeric',
     month: '2-digit',
-    day: '2-digit'
+    day: '2-digit',
   }).format(new Date());
 }
 
@@ -121,7 +160,7 @@ async function stubNoHolidayCalendar(page: any) {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ holidays: [] })
+      body: JSON.stringify({ holidays: [] }),
     });
   });
 }
@@ -133,64 +172,93 @@ test('employee can sign in and reach the action center', async ({ page }) => {
 });
 
 test('administrator overview is readable and captured on desktop', async ({ page }, testInfo) => {
-  testInfo.skip(testInfo.project.name !== 'chromium', 'Admin overview reference screenshot is captured on desktop Chromium.');
+  testInfo.skip(
+    testInfo.project.name !== 'chromium',
+    'Admin overview reference screenshot is captured on desktop Chromium.',
+  );
   await page.setViewportSize({ width: 1536, height: 1000 });
   await signInDev(page, 'admin');
   await expect(page.locator('.admin-overview-page')).toBeVisible();
   await expect(page.getByText('Workplace pulse')).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Your workplace, in one calm view\.|Office holiday|Workplace metrics are temporarily unavailable/i })).toBeVisible();
+  await expect(
+    page.getByRole('heading', {
+      name: /Your workplace, in one calm view\.|Office holiday|Workplace metrics are temporarily unavailable/i,
+    }),
+  ).toBeVisible();
   await expect(page.locator('.admin-overview-page .stat-card')).toHaveCount(4);
   await expect(page.locator('.admin-overview-page .admin-hero')).toBeVisible();
-  const heroTextColor = await page.locator('.admin-overview-page .admin-hero').evaluate((hero) => getComputedStyle(hero).color);
-  const heroHeadingColor = await page.locator('.admin-overview-page .admin-hero-copy h2').evaluate((heading) => getComputedStyle(heading).color);
+  const heroTextColor = await page
+    .locator('.admin-overview-page .admin-hero')
+    .evaluate((hero) => getComputedStyle(hero).color);
+  const heroHeadingColor = await page
+    .locator('.admin-overview-page .admin-hero-copy h2')
+    .evaluate((heading) => getComputedStyle(heading).color);
   expect(heroTextColor).toBe('rgb(248, 247, 241)');
   expect(heroHeadingColor).toBe('rgb(248, 247, 241)');
   // The sidebar is the only primary navigation: the header carries no page menus (audit T-09).
   await expect(page.locator('.top-nav-clusters, .mega-dropdown')).toHaveCount(0);
-  await expect(page.locator('.sidebar').getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
+  await expect(
+    page.locator('.sidebar').getByRole('link', { name: 'Reports', exact: true }),
+  ).toBeVisible();
   const layout = await page.locator('.admin-overview-page').evaluate((root) => {
     const hero = root.querySelector('.admin-hero')!.getBoundingClientRect();
     const stats = root.querySelector('.stat-grid')!.getBoundingClientRect();
-    return { viewportWidth: window.innerWidth, documentWidth: document.documentElement.scrollWidth, heroWidth: hero.width, statsWidth: stats.width };
+    return {
+      viewportWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      heroWidth: hero.width,
+      statsWidth: stats.width,
+    };
   });
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
   expect(layout.heroWidth).toBeGreaterThan(900);
   expect(layout.statsWidth).toBeGreaterThan(900);
   await testInfo.attach('admin-overview-desktop-1536x1000.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
-    contentType: 'image/png'
+    contentType: 'image/png',
   });
 });
 
 test('administrator overview is readable on mobile', async ({ page }, testInfo) => {
-  testInfo.skip(testInfo.project.name !== 'mobile-chromium', 'Admin overview responsive checks run on mobile Chromium.');
+  testInfo.skip(
+    testInfo.project.name !== 'mobile-chromium',
+    'Admin overview responsive checks run on mobile Chromium.',
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await signInDev(page, 'admin');
   await expect(page.locator('.admin-overview-page')).toBeVisible();
   await expect(page.getByText('Workplace pulse')).toBeVisible();
   await expect(page.locator('.admin-overview-page .stat-card')).toHaveCount(4);
   await expect(page.locator('.admin-overview-page .admin-mobile-command-strip')).toBeVisible();
-  const mobileHeroTextColor = await page.locator('.admin-overview-page .admin-hero').evaluate((hero) => getComputedStyle(hero).color);
+  const mobileHeroTextColor = await page
+    .locator('.admin-overview-page .admin-hero')
+    .evaluate((hero) => getComputedStyle(hero).color);
   expect(mobileHeroTextColor).toBe('rgb(248, 247, 241)');
   const layout = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
-    statColumns: getComputedStyle(document.querySelector('.admin-overview-page .stat-grid')!).gridTemplateColumns
+    statColumns: getComputedStyle(document.querySelector('.admin-overview-page .stat-grid')!)
+      .gridTemplateColumns,
   }));
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
   expect(layout.statColumns.split(' ').length).toBe(2);
   await testInfo.attach('admin-overview-mobile.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
-    contentType: 'image/png'
+    contentType: 'image/png',
   });
 });
 
 test('mobile navigation opens and remains usable', async ({ page }, testInfo) => {
-  testInfo.skip(testInfo.project.name !== 'mobile-chromium', 'Mobile navigation is only rendered at mobile viewport widths.');
+  testInfo.skip(
+    testInfo.project.name !== 'mobile-chromium',
+    'Mobile navigation is only rendered at mobile viewport widths.',
+  );
   await signInDev(page, 'employee');
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await expect(page.getByRole('button', { name: 'Close menu' })).toBeVisible();
-  await expect(page.locator('nav.main-nav').getByRole('link', { name: 'Attendance', exact: true })).toBeVisible();
+  await expect(
+    page.locator('nav.main-nav').getByRole('link', { name: 'Attendance', exact: true }),
+  ).toBeVisible();
 });
 
 async function openSidebarLink(page: any, name: string) {
@@ -208,19 +276,24 @@ async function openSidebarLink(page: any, name: string) {
     return;
   }
 
-  const isAdmin = page.url().includes('/admin') || (await page.locator('.admin-overview-page').isVisible().catch(() => false));
+  const isAdmin =
+    page.url().includes('/admin') ||
+    (await page
+      .locator('.admin-overview-page')
+      .isVisible()
+      .catch(() => false));
   const routeMap: Record<string, string> = {
     'My profile': '/profile',
     'Holiday calendar': isAdmin ? '/admin/calendar' : '/calendar',
     'Policy center': '/policies',
-    'Attendance': isAdmin ? '/admin/attendance' : '/attendance',
+    Attendance: isAdmin ? '/admin/attendance' : '/attendance',
     'Leave & time off': '/leave',
     'Out of office': '/out',
-    'Notifications': '/notifications',
+    Notifications: '/notifications',
     'My documents': '/documents',
-    'People': '/admin/team',
-    'Requests': '/admin/approvals',
-    'Reports': '/admin/reports',
+    People: '/admin/team',
+    Requests: '/admin/approvals',
+    Reports: '/admin/reports',
     'Office settings': '/admin/settings',
     'Audit trail': '/admin/audit',
   };
@@ -241,19 +314,21 @@ test('profile and calendar surfaces remain readable when switching themes', asyn
   await expect(profileCell).toHaveCSS('background-color', 'rgb(27, 27, 27)');
   const darkProfile = await profileCell.evaluate((el) => ({
     background: getComputedStyle(el).backgroundColor,
-    color: getComputedStyle(el.querySelector('b') || el).color
+    color: getComputedStyle(el.querySelector('b') || el).color,
   }));
   expect(darkProfile.background).toBe('rgb(27, 27, 27)');
   expect(darkProfile.color).toBe('rgb(255, 255, 255)');
 
   await openSidebarLink(page, 'Holiday calendar');
-  const calendarCell = page.locator('.calendar-day:not(.calendar-day-empty):not(.calendar-today)').first();
+  const calendarCell = page
+    .locator('.calendar-day:not(.calendar-day-empty):not(.calendar-today)')
+    .first();
   await expect(calendarCell).toBeVisible();
   await expect(calendarCell).toHaveCSS('background-color', 'rgb(27, 27, 27)');
   await expect(calendarCell.locator('b')).toHaveCSS('color', 'rgb(199, 199, 199)');
   const darkCalendar = await calendarCell.evaluate((el) => ({
     background: getComputedStyle(el).backgroundColor,
-    color: getComputedStyle(el.querySelector('b') || el).color
+    color: getComputedStyle(el.querySelector('b') || el).color,
   }));
   expect(darkCalendar.background).toBe('rgb(27, 27, 27)');
   expect(darkCalendar.color).toBe('rgb(199, 199, 199)');
@@ -265,7 +340,7 @@ test('profile and calendar surfaces remain readable when switching themes', asyn
   await expect(calendarCell.locator('b')).toHaveCSS('color', 'rgb(85, 85, 85)');
   const lightCalendar = await calendarCell.evaluate((el) => ({
     background: getComputedStyle(el).backgroundColor,
-    color: getComputedStyle(el.querySelector('b') || el).color
+    color: getComputedStyle(el.querySelector('b') || el).color,
   }));
   expect(lightCalendar.background).toBe('rgb(255, 255, 255)');
   expect(lightCalendar.color).toBe('rgb(85, 85, 85)');
@@ -277,17 +352,17 @@ test('profile and calendar surfaces remain readable when switching themes', asyn
   await expect(lightProfileCell.locator('b')).toHaveCSS('color', 'rgb(17, 17, 17)');
   const lightProfile = await lightProfileCell.evaluate((el) => ({
     background: getComputedStyle(el).backgroundColor,
-    color: getComputedStyle(el.querySelector('b') || el).color
+    color: getComputedStyle(el.querySelector('b') || el).color,
   }));
   expect(lightProfile.background).toBe('rgb(255, 255, 255)');
   expect(lightProfile.color).toBe('rgb(17, 17, 17)');
 });
 
-
 test('policy center loads with a useful empty or published state', async ({ page }) => {
   await signInDev(page, 'employee');
-  const responsePromise = page.waitForResponse((response) =>
-    response.url().includes('/api/enterprise/policies') && response.request().method() === 'GET'
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/enterprise/policies') && response.request().method() === 'GET',
   );
   await openSidebarLink(page, 'Policy center');
   const response = await responsePromise;
@@ -297,7 +372,6 @@ test('policy center loads with a useful empty or published state', async ({ page
   await expect(page.locator('.employee-policy-error')).toHaveCount(0);
   await expect(page.locator('.employee-policy-card, .employee-policy-empty')).not.toHaveCount(0);
 });
-
 
 test('employee portal pages remain navigable and display useful states', async ({ page }) => {
   await signInDev(page, 'employee');
@@ -333,7 +407,7 @@ test('WFH access outage offers retry instead of claiming access is disabled', as
     await route.fulfill({
       status: 503,
       contentType: 'application/json',
-      body: JSON.stringify({ error: 'Test service unavailable', requestId: 'phase3-wfh-test' })
+      body: JSON.stringify({ error: 'Test service unavailable', requestId: 'phase3-wfh-test' }),
     });
   });
 
@@ -344,24 +418,33 @@ test('WFH access outage offers retry instead of claiming access is disabled', as
   await expect(page.getByRole('heading', { name: 'Not enabled for this account' })).toHaveCount(0);
 });
 
-
-test('GPS check-in falls back to approved office Wi-Fi when laptop location is unavailable', async ({ page }) => {
+test('GPS check-in falls back to approved office Wi-Fi when laptop location is unavailable', async ({
+  page,
+}) => {
   await stubNoHolidayCalendar(page);
-  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ records: [] })
-  }));
+  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [] }),
+    }),
+  );
   await page.addInitScript(() => {
     const geolocation = {
-      watchPosition(_success: unknown, error: (failure: { code: number; message: string }) => void) {
+      watchPosition(
+        _success: unknown,
+        error: (failure: { code: number; message: string }) => void,
+      ) {
         window.setTimeout(() => error({ code: 2, message: 'Position unavailable' }), 25);
         return 1;
       },
       clearWatch() {},
-      getCurrentPosition(_success: unknown, error: (failure: { code: number; message: string }) => void) {
+      getCurrentPosition(
+        _success: unknown,
+        error: (failure: { code: number; message: string }) => void,
+      ) {
         window.setTimeout(() => error({ code: 2, message: 'Position unavailable' }), 25);
-      }
+      },
     };
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geolocation });
   });
@@ -373,38 +456,54 @@ test('GPS check-in falls back to approved office Wi-Fi when laptop location is u
     await route.fulfill({
       status: 201,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: true, status: 'ON_TIME', method: 'WIFI', attendanceId: 'e2e-wifi-fallback' })
+      body: JSON.stringify({
+        ok: true,
+        status: 'ON_TIME',
+        method: 'WIFI',
+        attendanceId: 'e2e-wifi-fallback',
+      }),
     });
   });
   await signInDev(page, 'employee');
-  await page.locator('.overview-attendance-card').getByRole('button', { name: /At the office\? Check in with office verification/ })
+  await page
+    .locator('.overview-attendance-card')
+    .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method).toBe('WIFI');
   await expect(page.getByText(/Check-in recorded using approved office Wi-Fi/i)).toBeVisible();
   await expect(page.getByText(/open Site settings.*set Location to Allow/i)).toHaveCount(0);
 });
 
-
-
-test('denied GPS permission falls back to approved office Wi-Fi with a clear recovery status', async ({ page }) => {
+test('denied GPS permission falls back to approved office Wi-Fi with a clear recovery status', async ({
+  page,
+}) => {
   await stubNoHolidayCalendar(page);
-  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ records: [] })
-  }));
+  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [] }),
+    }),
+  );
   await page.addInitScript(() => {
     const fail = (error: (failure: { code: number; message: string }) => void) => {
       window.setTimeout(() => error({ code: 1, message: 'Permission denied' }), 20);
     };
     const geolocation = {
-      watchPosition(_success: unknown, error: (failure: { code: number; message: string }) => void) {
-        fail(error); return 1;
+      watchPosition(
+        _success: unknown,
+        error: (failure: { code: number; message: string }) => void,
+      ) {
+        fail(error);
+        return 1;
       },
       clearWatch() {},
-      getCurrentPosition(_success: unknown, error: (failure: { code: number; message: string }) => void) {
+      getCurrentPosition(
+        _success: unknown,
+        error: (failure: { code: number; message: string }) => void,
+      ) {
         fail(error);
-      }
+      },
     };
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geolocation });
   });
@@ -415,35 +514,62 @@ test('denied GPS permission falls back to approved office Wi-Fi with a clear rec
     await route.fulfill({
       status: 201,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: true, status: 'ON_TIME', method: 'WIFI', attendanceId: 'e2e-denied-gps' })
+      body: JSON.stringify({
+        ok: true,
+        status: 'ON_TIME',
+        method: 'WIFI',
+        attendanceId: 'e2e-denied-gps',
+      }),
     });
   });
   await signInDev(page, 'employee');
-  await page.locator('.overview-attendance-card').getByRole('button', { name: /At the office\? Check in with office verification/ })
+  await page
+    .locator('.overview-attendance-card')
+    .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method).toBe('WIFI');
   await expect(page.getByText(/Check-in recorded using approved office Wi-Fi/i)).toBeVisible();
 });
 
-test('slow but accurate GPS acquisition completes check-in without Wi-Fi fallback', async ({ page }) => {
+test('slow but accurate GPS acquisition completes check-in without Wi-Fi fallback', async ({
+  page,
+}) => {
   await stubNoHolidayCalendar(page);
-  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ records: [] })
-  }));
+  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [] }),
+    }),
+  );
   await page.addInitScript(() => {
-    const succeed = (success: (position: { coords: { latitude: number; longitude: number; accuracy: number } }) => void) => {
-      window.setTimeout(() => success({ coords: { latitude: 18.506633, longitude: 73.857692, accuracy: 15 } }), 1400);
+    const succeed = (
+      success: (position: {
+        coords: { latitude: number; longitude: number; accuracy: number };
+      }) => void,
+    ) => {
+      window.setTimeout(
+        () => success({ coords: { latitude: 18.506633, longitude: 73.857692, accuracy: 15 } }),
+        1400,
+      );
     };
     const geolocation = {
-      watchPosition(success: (position: { coords: { latitude: number; longitude: number; accuracy: number } }) => void) {
-        succeed(success); return 1;
+      watchPosition(
+        success: (position: {
+          coords: { latitude: number; longitude: number; accuracy: number };
+        }) => void,
+      ) {
+        succeed(success);
+        return 1;
       },
       clearWatch() {},
-      getCurrentPosition(success: (position: { coords: { latitude: number; longitude: number; accuracy: number } }) => void) {
+      getCurrentPosition(
+        success: (position: {
+          coords: { latitude: number; longitude: number; accuracy: number };
+        }) => void,
+      ) {
         succeed(success);
-      }
+      },
     };
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geolocation });
   });
@@ -454,11 +580,18 @@ test('slow but accurate GPS acquisition completes check-in without Wi-Fi fallbac
     await route.fulfill({
       status: 201,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: true, status: 'ON_TIME', method: 'GPS', attendanceId: 'e2e-slow-gps' })
+      body: JSON.stringify({
+        ok: true,
+        status: 'ON_TIME',
+        method: 'GPS',
+        attendanceId: 'e2e-slow-gps',
+      }),
     });
   });
   await signInDev(page, 'employee');
-  await page.locator('.overview-attendance-card').getByRole('button', { name: /At the office\? Check in with office verification/ })
+  await page
+    .locator('.overview-attendance-card')
+    .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method, { timeout: 7000 }).toBe('GPS');
   await expect(page.getByText('Check-in recorded.')).toBeVisible();
@@ -466,146 +599,246 @@ test('slow but accurate GPS acquisition completes check-in without Wi-Fi fallbac
 
 test('inaccurate indoor GPS falls back to the approved office network', async ({ page }) => {
   await stubNoHolidayCalendar(page);
-  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) => route.fulfill({
-    status:200,
-    contentType:'application/json',
-    body:JSON.stringify({records:[]})
-  }));
+  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [] }),
+    }),
+  );
   await page.addInitScript(() => {
-    const provideInaccuratePosition=(success:(position:{coords:{latitude:number;longitude:number;accuracy:number}})=>void)=>{
-      window.setTimeout(()=>success({coords:{latitude:18.506633,longitude:73.857692,accuracy:350}}),40);
+    const provideInaccuratePosition = (
+      success: (position: {
+        coords: { latitude: number; longitude: number; accuracy: number };
+      }) => void,
+    ) => {
+      window.setTimeout(
+        () => success({ coords: { latitude: 18.506633, longitude: 73.857692, accuracy: 350 } }),
+        40,
+      );
     };
-    const geolocation={
-      watchPosition(success:(position:{coords:{latitude:number;longitude:number;accuracy:number}})=>void){provideInaccuratePosition(success);return 1;},
-      clearWatch(){},
-      getCurrentPosition(success:(position:{coords:{latitude:number;longitude:number;accuracy:number}})=>void){provideInaccuratePosition(success);}
-    };
-    Object.defineProperty(navigator,'geolocation',{configurable:true,value:geolocation});
-  });
-  let attendancePostBody:Record<string,unknown>|null=null;
-  await page.route('**/api/attendance/check-in',async(route)=>{
-    attendancePostBody=route.request().postDataJSON();
-    await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({ok:true,status:'ON_TIME',method:'WIFI',attendanceId:'e2e-inaccurate-gps'})});
-  });
-  await signInDev(page,'employee');
-  await page.locator('.overview-attendance-card').getByRole('button',{name:/At the office\? Check in with office verification/})
-    .evaluate((button:HTMLButtonElement)=>button.click());
-  await expect.poll(()=>attendancePostBody?.method,{timeout:8000}).toBe('WIFI');
-  await expect(page.getByText(/Check-in recorded using approved office Wi-Fi/i)).toBeVisible();
-});
-
-test('GPS acquisition timeout falls back to Wi-Fi instead of leaving the employee waiting indefinitely', async ({ page }) => {
-  await stubNoHolidayCalendar(page);
-  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ records: [] })
-  }));
-  await page.addInitScript(() => {
     const geolocation = {
-      watchPosition() { return 1; },
+      watchPosition(
+        success: (position: {
+          coords: { latitude: number; longitude: number; accuracy: number };
+        }) => void,
+      ) {
+        provideInaccuratePosition(success);
+        return 1;
+      },
       clearWatch() {},
-      getCurrentPosition() {}
+      getCurrentPosition(
+        success: (position: {
+          coords: { latitude: number; longitude: number; accuracy: number };
+        }) => void,
+      ) {
+        provideInaccuratePosition(success);
+      },
     };
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geolocation });
   });
-
   let attendancePostBody: Record<string, unknown> | null = null;
   await page.route('**/api/attendance/check-in', async (route) => {
     attendancePostBody = route.request().postDataJSON();
     await route.fulfill({
       status: 201,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: true, status: 'ON_TIME', method: 'WIFI', attendanceId: 'e2e-gps-timeout' })
+      body: JSON.stringify({
+        ok: true,
+        status: 'ON_TIME',
+        method: 'WIFI',
+        attendanceId: 'e2e-inaccurate-gps',
+      }),
     });
   });
   await signInDev(page, 'employee');
-  await page.locator('.overview-attendance-card').getByRole('button', { name: /At the office\? Check in with office verification/ })
+  await page
+    .locator('.overview-attendance-card')
+    .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method, { timeout: 8000 }).toBe('WIFI');
   await expect(page.getByText(/Check-in recorded using approved office Wi-Fi/i)).toBeVisible();
 });
 
-test('WFH-enabled employee can check in from the overview without a daily approval or GPS', async ({ page }) => {
+test('GPS acquisition timeout falls back to Wi-Fi instead of leaving the employee waiting indefinitely', async ({
+  page,
+}) => {
   await stubNoHolidayCalendar(page);
+  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [] }),
+    }),
+  );
   await page.addInitScript(() => {
     const geolocation = {
-      watchPosition(_success: unknown, error: (failure: { code: number; message: string }) => void) {
-        window.setTimeout(() => error({ code: 2, message: 'Position unavailable' }), 0);
+      watchPosition() {
         return 1;
       },
       clearWatch() {},
-      getCurrentPosition(_success: unknown, error: (failure: { code: number; message: string }) => void) {
-        window.setTimeout(() => error({ code: 2, message: 'Position unavailable' }), 0);
-      }
+      getCurrentPosition() {},
     };
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geolocation });
   });
-  await page.route('**/api/wfh', async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ enabled: true, approvedToday: false, today: todayInIndia(), monthlyCap: 4, requests: [] })
-  }));
-  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ records: [] })
-  }));
+
   let attendancePostBody: Record<string, unknown> | null = null;
   await page.route('**/api/attendance/check-in', async (route) => {
     attendancePostBody = route.request().postDataJSON();
     await route.fulfill({
       status: 201,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: true, status: 'ON_TIME', method: 'WFH', attendanceId: 'e2e-approved-wfh-home' })
+      body: JSON.stringify({
+        ok: true,
+        status: 'ON_TIME',
+        method: 'WIFI',
+        attendanceId: 'e2e-gps-timeout',
+      }),
     });
   });
   await signInDev(page, 'employee');
-  await expect(page.locator('.overview-attendance-card').getByRole('button', { name: 'Check in remotely' })).toBeVisible();
-  await page.locator('.overview-attendance-card').getByRole('button', { name: 'Check in remotely' })
+  await page
+    .locator('.overview-attendance-card')
+    .getByRole('button', { name: /At the office\? Check in with office verification/ })
+    .evaluate((button: HTMLButtonElement) => button.click());
+  await expect.poll(() => attendancePostBody?.method, { timeout: 8000 }).toBe('WIFI');
+  await expect(page.getByText(/Check-in recorded using approved office Wi-Fi/i)).toBeVisible();
+});
+
+test('WFH-enabled employee can check in from the overview without a daily approval or GPS', async ({
+  page,
+}) => {
+  await stubNoHolidayCalendar(page);
+  await page.addInitScript(() => {
+    const geolocation = {
+      watchPosition(
+        _success: unknown,
+        error: (failure: { code: number; message: string }) => void,
+      ) {
+        window.setTimeout(() => error({ code: 2, message: 'Position unavailable' }), 0);
+        return 1;
+      },
+      clearWatch() {},
+      getCurrentPosition(
+        _success: unknown,
+        error: (failure: { code: number; message: string }) => void,
+      ) {
+        window.setTimeout(() => error({ code: 2, message: 'Position unavailable' }), 0);
+      },
+    };
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geolocation });
+  });
+  await page.route('**/api/wfh', async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        enabled: true,
+        approvedToday: false,
+        today: todayInIndia(),
+        monthlyCap: 4,
+        requests: [],
+      }),
+    }),
+  );
+  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [] }),
+    }),
+  );
+  let attendancePostBody: Record<string, unknown> | null = null;
+  await page.route('**/api/attendance/check-in', async (route) => {
+    attendancePostBody = route.request().postDataJSON();
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        status: 'ON_TIME',
+        method: 'WFH',
+        attendanceId: 'e2e-approved-wfh-home',
+      }),
+    });
+  });
+  await signInDev(page, 'employee');
+  await expect(
+    page.locator('.overview-attendance-card').getByRole('button', { name: 'Check in remotely' }),
+  ).toBeVisible();
+  await page
+    .locator('.overview-attendance-card')
+    .getByRole('button', { name: 'Check in remotely' })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method).toBe('WFH');
   await expect(page.getByText('Remote check-in recorded.')).toBeVisible();
 });
 
-test('WFH-enabled employee can check in from Attendance without a daily approval or GPS', async ({ page }) => {
+test('WFH-enabled employee can check in from Attendance without a daily approval or GPS', async ({
+  page,
+}) => {
   await stubNoHolidayCalendar(page);
   await page.addInitScript(() => {
     const geolocation = {
-      watchPosition(_success: unknown, error: (failure: { code: number; message: string }) => void) {
+      watchPosition(
+        _success: unknown,
+        error: (failure: { code: number; message: string }) => void,
+      ) {
         window.setTimeout(() => error({ code: 2, message: 'Position unavailable' }), 0);
         return 1;
       },
       clearWatch() {},
-      getCurrentPosition(_success: unknown, error: (failure: { code: number; message: string }) => void) {
+      getCurrentPosition(
+        _success: unknown,
+        error: (failure: { code: number; message: string }) => void,
+      ) {
         window.setTimeout(() => error({ code: 2, message: 'Position unavailable' }), 0);
-      }
+      },
     };
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geolocation });
   });
-  await page.route('**/api/wfh', async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ enabled: true, approvedToday: false, today: todayInIndia(), monthlyCap: 4, requests: [] })
-  }));
-  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ records: [] })
-  }));
+  await page.route('**/api/wfh', async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        enabled: true,
+        approvedToday: false,
+        today: todayInIndia(),
+        monthlyCap: 4,
+        requests: [],
+      }),
+    }),
+  );
+  await page.route(/\/api\/attendance(?:\?.*)?$/, async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [] }),
+    }),
+  );
   let attendancePostBody: Record<string, unknown> | null = null;
   await page.route('**/api/attendance/check-in', async (route) => {
     attendancePostBody = route.request().postDataJSON();
     await route.fulfill({
       status: 201,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: true, status: 'ON_TIME', method: 'WFH', attendanceId: 'e2e-approved-wfh-attendance' })
+      body: JSON.stringify({
+        ok: true,
+        status: 'ON_TIME',
+        method: 'WFH',
+        attendanceId: 'e2e-approved-wfh-attendance',
+      }),
     });
   });
   await signInDev(page, 'employee');
   await page.goto('/attendance');
-  await expect(page.locator('.attendance-overview-card').getByRole('button', { name: 'Check in remotely' })).toBeVisible();
-  await page.locator('.attendance-overview-card').getByRole('button', { name: 'Check in remotely' })
+  await expect(
+    page.locator('.attendance-overview-card').getByRole('button', { name: 'Check in remotely' }),
+  ).toBeVisible();
+  await page
+    .locator('.attendance-overview-card')
+    .getByRole('button', { name: 'Check in remotely' })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method).toBe('WFH');
   await expect(page.getByText('Remote check-in recorded.')).toBeVisible();
@@ -615,41 +848,62 @@ test('employee documents page uses the real authenticated API', async ({ page })
   await signInDev(page, 'employee');
   await openSidebarLink(page, 'My documents');
   await expect(page.getByRole('heading', { name: 'My documents', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Personal documents', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Personal documents', exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('No documents available yet')).toBeVisible();
 });
 
 test('employee check-in and checkout exercise the real attendance API', async ({ page }) => {
   await stubNoHolidayCalendar(page);
   await page.context().grantPermissions(['geolocation']);
-  await page.context().setGeolocation({ latitude:18.506633, longitude:73.857692, accuracy:10 });
+  await page.context().setGeolocation({ latitude: 18.506633, longitude: 73.857692, accuracy: 10 });
   await signInDev(page, 'employee');
   const apiBase = process.env.PLAYWRIGHT_API_URL || 'http://127.0.0.1:3001/api';
   const date = new Intl.DateTimeFormat('en-CA', {
-    timeZone:'Asia/Kolkata', year:'numeric', month:'2-digit', day:'2-digit'
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
   }).format(new Date());
   const readToday = async () => {
     const response = await page.request.get(`${apiBase}/attendance?from=${date}&to=${date}`);
     expect(response.ok()).toBeTruthy();
     const data = await response.json();
-    return (data.records||[]).find((row:any)=>row.attendance_date===date);
+    return (data.records || []).find((row: any) => row.attendance_date === date);
   };
   let record = await readToday();
   if (!record?.check_in_at) {
-    await page.getByRole('button', { name:/Check in/i }).first().click();
-    await expect(page.getByText(/Remote check-in recorded\.|Check-in recorded\.|Check-in recorded using approved office Wi-Fi\./)).toBeVisible();
+    await page
+      .getByRole('button', { name: /Check in/i })
+      .first()
+      .click();
+    await expect(
+      page.getByText(
+        /Remote check-in recorded\.|Check-in recorded\.|Check-in recorded using approved office Wi-Fi\./,
+      ),
+    ).toBeVisible();
     record = await readToday();
   }
   expect(record?.check_in_at).toBeTruthy();
   if (!record?.check_out_at) {
-    await page.getByRole('button', { name:/Check out/i }).first().click();
-    await expect(page.getByText(/Remote check-out recorded\.|Check-out recorded\.|Check-out recorded using approved office Wi-Fi\./)).toBeVisible();
+    await page
+      .getByRole('button', { name: /Check out/i })
+      .first()
+      .click();
+    await expect(
+      page.getByText(
+        /Remote check-out recorded\.|Check-out recorded\.|Check-out recorded using approved office Wi-Fi\./,
+      ),
+    ).toBeVisible();
     record = await readToday();
   }
   expect(record?.check_out_at).toBeTruthy();
 });
 
-test('administrator operational pages load and keep the main actions accessible', async ({ page }) => {
+test('administrator operational pages load and keep the main actions accessible', async ({
+  page,
+}) => {
   await signInDev(page, 'admin');
   await expect(page.getByText('Workplace pulse')).toBeVisible();
 
@@ -678,7 +932,9 @@ test('administrator operational pages load and keep the main actions accessible'
   await expect(page.locator('.audit-table-card')).toBeVisible();
 });
 
-test('employee can submit leave application and administrator can review and approve it', async ({ page }, testInfo) => {
+test('employee can submit leave application and administrator can review and approve it', async ({
+  page,
+}, testInfo) => {
   // 1. Employee signs in and submits leave application
   await signInDev(page, 'employee');
   await openSidebarLink(page, 'Leave & time off');
@@ -690,7 +946,7 @@ test('employee can submit leave application and administrator can review and app
   const offsetWeeks = testInfo.project.name === 'mobile-chromium' ? 35 : 14;
   targetDate.setDate(targetDate.getDate() + offsetWeeks);
   const day = targetDate.getDay();
-  const diffToMonday = (day === 0 ? 1 : (8 - day) % 7);
+  const diffToMonday = day === 0 ? 1 : (8 - day) % 7;
   targetDate.setDate(targetDate.getDate() + diffToMonday);
   const startStr = targetDate.toISOString().slice(0, 10);
 
@@ -701,7 +957,9 @@ test('employee can submit leave application and administrator can review and app
   // Fill and submit leave request
   await page.locator('input[aria-label="First day"]').fill(startStr);
   await page.locator('input[aria-label="Last day"]').fill(endStr);
-  await page.locator('textarea[aria-label="A short note"]').fill('Automated E2E leave workflow verification note');
+  await page
+    .locator('textarea[aria-label="A short note"]')
+    .fill('Automated E2E leave workflow verification note');
   await page.getByRole('button', { name: 'Send leave request' }).click();
 
   // Notification confirms submission
@@ -743,16 +1001,22 @@ test('session persists across page reloads without forcing re-authentication', a
   await expect(page.getByText('Personal details')).toBeVisible();
 });
 
-test('Super Admin has full access to settings and audit while Standard Admin is restricted', async ({ page }) => {
+test('Super Admin has full access to settings and audit while Standard Admin is restricted', async ({
+  page,
+}) => {
   // 1. Super Admin access verification
   await signInDev(page, 'superadmin');
   await expect(page.getByText('Workplace pulse')).toBeVisible();
-  await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText('Super Admin');
+  await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText(
+    'Super Admin',
+  );
 
   // Privileged settings and audit trail accessible for Super Admin
   const openNavSuper = page.getByRole('button', { name: 'Open navigation' });
   if (await openNavSuper.isVisible()) await openNavSuper.click();
-  await expect(page.locator('.sidebar').getByRole('link', { name: 'Office settings' })).toBeVisible();
+  await expect(
+    page.locator('.sidebar').getByRole('link', { name: 'Office settings' }),
+  ).toBeVisible();
   await expect(page.locator('.sidebar').getByRole('link', { name: 'Audit trail' })).toBeVisible();
 
   // Navigating to office settings succeeds
@@ -762,12 +1026,16 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
   // 2. Standard Admin access verification
   await signInDev(page, 'standard_admin');
   await expect(page.getByText('Workplace pulse')).toBeVisible();
-  await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText('Administrator');
+  await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText(
+    'Administrator',
+  );
 
   // Privileged administrative links hidden for Standard Admin
   const openNavStd = page.getByRole('button', { name: 'Open navigation' });
   if (await openNavStd.isVisible()) await openNavStd.click();
-  await expect(page.locator('.sidebar').getByRole('link', { name: 'Office settings' })).toHaveCount(0);
+  await expect(page.locator('.sidebar').getByRole('link', { name: 'Office settings' })).toHaveCount(
+    0,
+  );
   await expect(page.locator('.sidebar').getByRole('link', { name: 'Audit trail' })).toHaveCount(0);
 
   // Direct URL navigation to office settings is blocked

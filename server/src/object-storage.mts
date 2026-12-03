@@ -12,30 +12,45 @@ export type ObjectStorageReadiness = {
 const usesVercelBlob = () => process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
 
 export function getObjectStorageReadiness(): ObjectStorageReadiness {
-  if (!usesVercelBlob()) return {
-    status: 'PASS',
-    provider: 'local-private-filesystem',
-    detail: 'Local private document storage is available for this non-production runtime.'
-  };
-  if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) return {
-    status: 'FAIL',
-    provider: 'vercel-blob-private',
-    detail: 'The Vercel private Blob read/write credential is not configured.'
-  };
+  if (!usesVercelBlob())
+    return {
+      status: 'PASS',
+      provider: 'local-private-filesystem',
+      detail: 'Local private document storage is available for this non-production runtime.',
+    };
+  if (!process.env.BLOB_READ_WRITE_TOKEN?.trim())
+    return {
+      status: 'FAIL',
+      provider: 'vercel-blob-private',
+      detail: 'The Vercel private Blob read/write credential is not configured.',
+    };
   return {
     status: 'PASS',
     provider: 'vercel-blob-private',
-    detail: 'The private Blob read/write credential is configured; connectivity is confirmed only by a successful object operation.'
+    detail:
+      'The private Blob read/write credential is configured; connectivity is confirmed only by a successful object operation.',
   };
 }
 
 function validateObjectKey(key: string): string {
-  if (typeof key !== 'string' || !key.trim() || key.includes('\0') || key.includes('\\') ||
-      key.startsWith('/') || path.posix.isAbsolute(key)) {
-    throw Object.assign(new Error('Invalid private object key.'), { status: 400, code: 'INVALID_OBJECT_KEY' });
+  if (
+    typeof key !== 'string' ||
+    !key.trim() ||
+    key.includes('\0') ||
+    key.includes('\\') ||
+    key.startsWith('/') ||
+    path.posix.isAbsolute(key)
+  ) {
+    throw Object.assign(new Error('Invalid private object key.'), {
+      status: 400,
+      code: 'INVALID_OBJECT_KEY',
+    });
   }
   if (key.split('/').some((part) => !part || part === '.' || part === '..')) {
-    throw Object.assign(new Error('Invalid private object key.'), { status: 400, code: 'INVALID_OBJECT_KEY' });
+    throw Object.assign(new Error('Invalid private object key.'), {
+      status: 400,
+      code: 'INVALID_OBJECT_KEY',
+    });
   }
   return key;
 }
@@ -43,33 +58,48 @@ function validateObjectKey(key: string): string {
 function localObjectPath(key: string): string {
   const resolved = path.resolve(localRoot, ...validateObjectKey(key).split('/'));
   if (!resolved.startsWith(localRoot + path.sep)) {
-    throw Object.assign(new Error('Invalid private object key.'), { status: 400, code: 'INVALID_OBJECT_KEY' });
+    throw Object.assign(new Error('Invalid private object key.'), {
+      status: 400,
+      code: 'INVALID_OBJECT_KEY',
+    });
   }
   return resolved;
 }
 
 function assertRemoteStorageConfigured() {
   if (getObjectStorageReadiness().status !== 'PASS') {
-    throw Object.assign(new Error('Private document storage is not configured.'), { status: 503, code: 'OBJECT_STORAGE_NOT_CONFIGURED' });
+    throw Object.assign(new Error('Private document storage is not configured.'), {
+      status: 503,
+      code: 'OBJECT_STORAGE_NOT_CONFIGURED',
+    });
   }
 }
 
 function providerError(operation: 'read' | 'write' | 'delete', error: unknown) {
   const rawCode = (error as { code?: unknown } | null)?.code;
-  console.error(JSON.stringify({
-    type: 'object_storage_operation_failed',
-    operation,
-    error_code: typeof rawCode === 'string' && /^[A-Z0-9_]{1,80}$/i.test(rawCode) ? rawCode : 'provider_error'
-  }));
+  console.error(
+    JSON.stringify({
+      type: 'object_storage_operation_failed',
+      operation,
+      error_code:
+        typeof rawCode === 'string' && /^[A-Z0-9_]{1,80}$/i.test(rawCode)
+          ? rawCode
+          : 'provider_error',
+    }),
+  );
   return Object.assign(new Error('Private document storage is temporarily unavailable.'), {
-    status: 503, code: 'OBJECT_STORAGE_UNAVAILABLE'
+    status: 503,
+    code: 'OBJECT_STORAGE_UNAVAILABLE',
   });
 }
 
 export async function saveObject(key: string, buffer: Buffer, contentType: string) {
   const safeKey = validateObjectKey(key);
   if (!Buffer.isBuffer(buffer) || typeof contentType !== 'string' || !contentType.trim()) {
-    throw Object.assign(new Error('A valid file buffer and content type are required.'), { status: 400, code: 'INVALID_OBJECT_CONTENT' });
+    throw Object.assign(new Error('A valid file buffer and content type are required.'), {
+      status: 400,
+      code: 'INVALID_OBJECT_CONTENT',
+    });
   }
   if (usesVercelBlob()) {
     assertRemoteStorageConfigured();
@@ -86,7 +116,9 @@ export async function saveObject(key: string, buffer: Buffer, contentType: strin
     await fs.writeFile(location, buffer, { mode: 0o600, flag: 'wx' });
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'EEXIST') {
-      throw Object.assign(new Error('A private object with this key already exists.'), { status: 409 });
+      throw Object.assign(new Error('A private object with this key already exists.'), {
+        status: 409,
+      });
     }
     throw providerError('write', error);
   }
@@ -122,7 +154,7 @@ export async function readObject(key: string) {
       return {
         kind: 'stream' as const,
         stream: Readable.fromWeb(result.stream as any),
-        contentType: result.blob.contentType
+        contentType: result.blob.contentType,
       };
     } catch (error) {
       if ((error as { status?: number } | null)?.status === 404) throw error;

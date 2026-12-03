@@ -10,7 +10,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      const isSuperAdmin = Boolean(user.isSuperAdmin || user.role === 'SUPER_ADMIN' || user.user_type === 'SUPER_ADMIN');
+      const isSuperAdmin = Boolean(
+        user.isSuperAdmin || user.role === 'SUPER_ADMIN' || user.user_type === 'SUPER_ADMIN',
+      );
       const isAdmin = user.platform === 'ADMIN' || user.role === 'ADMIN' || isSuperAdmin;
       router.replace(isAdmin ? '/admin' : '/');
     }

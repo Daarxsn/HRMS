@@ -12,7 +12,9 @@ export default function Page() {
   const segments = (useParams() as { subTab?: string[] } | null)?.subTab;
   if (segments && segments.length > 1) notFound();
 
-  const isSuperAdmin = Boolean(user?.isSuperAdmin || user?.role === 'SUPER_ADMIN' || user?.user_type === 'SUPER_ADMIN');
+  const isSuperAdmin = Boolean(
+    user?.isSuperAdmin || user?.role === 'SUPER_ADMIN' || user?.user_type === 'SUPER_ADMIN',
+  );
   const isAdmin = user?.platform === 'ADMIN' || user?.role === 'ADMIN' || isSuperAdmin;
 
   return isAdmin ? <EnterpriseHRPage /> : <NoAccess />;

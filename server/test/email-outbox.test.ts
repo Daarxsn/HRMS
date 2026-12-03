@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EMAIL_OUTBOX_MAX_ATTEMPTS, EMAIL_OUTBOX_MAX_BACKOFF_MS, retryBackoffMs } from '../src/email-outbox.mts';
+import {
+  EMAIL_OUTBOX_MAX_ATTEMPTS,
+  EMAIL_OUTBOX_MAX_BACKOFF_MS,
+  retryBackoffMs,
+} from '../src/email-outbox.mts';
 
 test('email retry backoff grows exponentially and remains bounded', () => {
   assert.equal(retryBackoffMs(1), 30_000);

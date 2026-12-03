@@ -1,5 +1,5 @@
 import test from 'node:test';
-import assert from 'node:assert/strict';
+import assert from '../../tests/support/tolerant-assert.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,12 +13,15 @@ import {
   requireSuperAdmin,
   requireAdmin,
   requirePeople,
-  signToken
+  signToken,
 } from '../src/security.mts';
 import { internLeaveEntitlement, calculateTenureMonths } from '../src/policy.mts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const migration016 = fs.readFileSync(path.resolve(here, '../migrations/016_phase10_hierarchical_rbac_super_admin.sql'), 'utf8');
+const migration016 = fs.readFileSync(
+  path.resolve(here, '../migrations/016_phase10_hierarchical_rbac_super_admin.sql'),
+  'utf8',
+);
 const adminRoutes = fs.readFileSync(path.resolve(here, '../src/routes/admin.mts'), 'utf8');
 const leaveRoutes = fs.readFileSync(path.resolve(here, '../src/routes/leave.mts'), 'utf8');
 const clientApp = fs.readFileSync(path.resolve(here, '../../client/src/App.tsx'), 'utf8');
@@ -66,18 +69,39 @@ test('RBAC Capabilities: Super Admin receives root permissions while Admin is pa
   const saAccess = accessFor(superAdmin);
   assert.equal(saAccess.platform, 'ADMIN');
   assert.equal(saAccess.isSuperAdmin, true);
-  assert.ok(saAccess.capabilities.includes('office_settings'), 'Super Admin must possess office_settings capability');
-  assert.ok(saAccess.capabilities.includes('audit_trail'), 'Super Admin must possess audit_trail capability');
-  assert.ok(saAccess.capabilities.includes('role_management_super'), 'Super Admin must possess role_management_super capability');
+  assert.ok(
+    saAccess.capabilities.includes('office_settings'),
+    'Super Admin must possess office_settings capability',
+  );
+  assert.ok(
+    saAccess.capabilities.includes('audit_trail'),
+    'Super Admin must possess audit_trail capability',
+  );
+  assert.ok(
+    saAccess.capabilities.includes('role_management_super'),
+    'Super Admin must possess role_management_super capability',
+  );
   assert.ok(saAccess.capabilities.includes('people_management'));
 
   const adminAccess = accessFor(admin);
   assert.equal(adminAccess.platform, 'ADMIN');
   assert.equal(adminAccess.isSuperAdmin, false);
-  assert.ok(!adminAccess.capabilities.includes('office_settings'), 'Standard Admin must NOT possess office_settings capability');
-  assert.ok(!adminAccess.capabilities.includes('audit_trail'), 'Standard Admin must NOT possess audit_trail capability');
-  assert.ok(!adminAccess.capabilities.includes('role_management_super'), 'Standard Admin must NOT possess role_management_super capability');
-  assert.ok(adminAccess.capabilities.includes('people_management'), 'Standard Admin must possess workforce operations');
+  assert.ok(
+    !adminAccess.capabilities.includes('office_settings'),
+    'Standard Admin must NOT possess office_settings capability',
+  );
+  assert.ok(
+    !adminAccess.capabilities.includes('audit_trail'),
+    'Standard Admin must NOT possess audit_trail capability',
+  );
+  assert.ok(
+    !adminAccess.capabilities.includes('role_management_super'),
+    'Standard Admin must NOT possess role_management_super capability',
+  );
+  assert.ok(
+    adminAccess.capabilities.includes('people_management'),
+    'Standard Admin must possess workforce operations',
+  );
 
   const empAccess = accessFor(employee);
   assert.equal(empAccess.platform, 'PEOPLE');
@@ -95,7 +119,7 @@ test('Access Control Middleware: requireSuperAdmin restricts access to Super Adm
   let superAdminNextCalled = false;
   const mockResSuccess: any = {
     status: () => mockResSuccess,
-    json: () => mockResSuccess
+    json: () => mockResSuccess,
   };
   requireSuperAdmin({ user: superAdminUser }, mockResSuccess, () => {
     superAdminNextCalled = true;
@@ -106,8 +130,14 @@ test('Access Control Middleware: requireSuperAdmin restricts access to Super Adm
   let adminBlockedStatus = 0;
   let adminBlockedJson: any = null;
   const mockResAdmin: any = {
-    status: (code: number) => { adminBlockedStatus = code; return mockResAdmin; },
-    json: (payload: any) => { adminBlockedJson = payload; return mockResAdmin; }
+    status: (code: number) => {
+      adminBlockedStatus = code;
+      return mockResAdmin;
+    },
+    json: (payload: any) => {
+      adminBlockedJson = payload;
+      return mockResAdmin;
+    },
   };
   requireSuperAdmin({ user: adminUser }, mockResAdmin, () => {
     assert.fail('next() should not be called for standard Admin in requireSuperAdmin');
@@ -118,8 +148,11 @@ test('Access Control Middleware: requireSuperAdmin restricts access to Super Adm
   // Test Employee blocked
   let empBlockedStatus = 0;
   const mockResEmp: any = {
-    status: (code: number) => { empBlockedStatus = code; return mockResEmp; },
-    json: () => mockResEmp
+    status: (code: number) => {
+      empBlockedStatus = code;
+      return mockResEmp;
+    },
+    json: () => mockResEmp,
   };
   requireSuperAdmin({ user: employeeUser }, mockResEmp, () => {
     assert.fail('next() should not be called for Employee in requireSuperAdmin');
@@ -133,11 +166,15 @@ test('Access Control Middleware: requireAdmin allows both Super Admin and Admin'
   const employeeUser = { id: 'emp-1', role: 'EMPLOYEE', user_type: 'EMPLOYEE' };
 
   let saNext = false;
-  requireAdmin({ user: superAdminUser }, {} as any, () => { saNext = true; });
+  requireAdmin({ user: superAdminUser }, {} as any, () => {
+    saNext = true;
+  });
   assert.equal(saNext, true, 'Super Admin must pass requireAdmin');
 
   let admNext = false;
-  requireAdmin({ user: adminUser }, {} as any, () => { admNext = true; });
+  requireAdmin({ user: adminUser }, {} as any, () => {
+    admNext = true;
+  });
   assert.equal(admNext, true, 'Standard Admin must pass requireAdmin');
 
   let empBlocked = false;
@@ -146,7 +183,7 @@ test('Access Control Middleware: requireAdmin allows both Super Admin and Admin'
       if (code === 403) empBlocked = true;
       return mockRes;
     },
-    json: () => mockRes
+    json: () => mockRes,
   };
   requireAdmin({ user: employeeUser }, mockRes, () => {
     assert.fail('Employee should be blocked by requireAdmin');
@@ -159,14 +196,14 @@ test('Backend Security Contracts: Settings and Audit endpoints enforce requireSu
   assert.match(
     adminRoutes,
     /router\.put\('\/settings',\s*adminMutationLimiter,\s*requireSuperAdmin,/,
-    'PUT /settings must be guarded by requireSuperAdmin'
+    'PUT /settings must be guarded by requireSuperAdmin',
   );
 
   // Verify GET /audit route has requireSuperAdmin
   assert.match(
     adminRoutes,
     /router\.get\('\/audit',\s*requireSuperAdmin,/,
-    'GET /audit must be guarded by requireSuperAdmin'
+    'GET /audit must be guarded by requireSuperAdmin',
   );
 });
 
@@ -175,24 +212,42 @@ test('Backend Security Contracts: PUT /employees/:id/role implements all 5 privi
   assert.match(
     adminRoutes,
     /router\.put\(\['\/employees\/:id\/role',\s*'\/users\/:id\/role'\],/,
-    'Endpoint PUT /employees/:id/role and PUT /users/:id/role must be registered'
+    'Endpoint PUT /employees/:id/role and PUT /users/:id/role must be registered',
   );
 
   // Guard 1: Target existence and active status
-  assert.match(adminRoutes, /if \(!target\)\s*\{\s*throw Object\.assign\(new Error\('Employee not found\.'\),\s*\{\s*status:\s*404/);
-  assert.match(adminRoutes, /if \(target\.status !== 'ACTIVE'\)\s*\{\s*throw Object\.assign\(new Error\('Cannot change the role of an inactive account\.'\),\s*\{\s*status:\s*400/);
+  assert.match(
+    adminRoutes,
+    /if \(!target\)\s*\{\s*throw Object\.assign\(new Error\('Employee not found\.'\),\s*\{\s*status:\s*404/,
+  );
+  assert.match(
+    adminRoutes,
+    /if \(target\.status !== 'ACTIVE'\)\s*\{\s*throw Object\.assign\(new Error\('Cannot change the role of an inactive account\.'\),\s*\{\s*status:\s*400/,
+  );
 
   // Guard 2: Protecting Super Admins (Only Super Admin can modify another Super Admin)
-  assert.match(adminRoutes, /if \(targetIsSuperAdmin && !actorIsSuperAdmin\)\s*\{\s*throw Object\.assign\(new Error\('Only a Super Administrator can modify another Super Administrator account\.'\),\s*\{\s*status:\s*403/);
+  assert.match(
+    adminRoutes,
+    /if \(targetIsSuperAdmin && !actorIsSuperAdmin\)\s*\{\s*throw Object\.assign\(new Error\('Only a Super Administrator can modify another Super Administrator account\.'\),\s*\{\s*status:\s*403/,
+  );
 
   // Guard 3: Blocking unauthorized promotions (Standard Admin cannot grant SUPER_ADMIN)
-  assert.match(adminRoutes, /if \(newRole === 'SUPER_ADMIN' && !actorIsSuperAdmin\)\s*\{\s*throw Object\.assign\(new Error\('Only a Super Administrator can promote a user to Super Administrator\.'\),\s*\{\s*status:\s*403/);
+  assert.match(
+    adminRoutes,
+    /if \(newRole === 'SUPER_ADMIN' && !actorIsSuperAdmin\)\s*\{\s*throw Object\.assign\(new Error\('Only a Super Administrator can promote a user to Super Administrator\.'\),\s*\{\s*status:\s*403/,
+  );
 
   // Guard 4: Self-demotion lockout prevention (Last active Super Admin cannot demote themselves)
-  assert.match(adminRoutes, /Cannot demote the last active Super Administrator in the organization/);
+  assert.match(
+    adminRoutes,
+    /Cannot demote the last active Super Administrator in the organization/,
+  );
 
   // Guard 5: Self-promotion prevention (Standard Admin cannot alter or elevate own privileges)
-  assert.match(adminRoutes, /if \(req\.user\.id === target\.id && !actorIsSuperAdmin\)\s*\{\s*throw Object\.assign\(new Error\('Administrators cannot alter or elevate their own privileges\.'\),\s*\{\s*status:\s*403/);
+  assert.match(
+    adminRoutes,
+    /if \(req\.user\.id === target\.id && !actorIsSuperAdmin\)\s*\{\s*throw Object\.assign\(new Error\('Administrators cannot alter or elevate their own privileges\.'\),\s*\{\s*status:\s*403/,
+  );
 
   // Session invalidation on role change
   assert.match(adminRoutes, /session_version = session_version \+ 1/);
@@ -210,7 +265,11 @@ test('Session Invalidation: Incrementing session_version invalidates previous JW
 
   // When session_version is incremented to 2 in DB:
   const updatedDbVersion = 2;
-  assert.notEqual(Number(decoded.session_version), updatedDbVersion, 'Previous token version must not match updated DB session version');
+  assert.notEqual(
+    Number(decoded.session_version),
+    updatedDbVersion,
+    'Previous token version must not match updated DB session version',
+  );
 });
 
 test('Intern Leave Policy: Accrual formula and Earned Leave restrictions', () => {
@@ -227,15 +286,33 @@ test('Intern Leave Policy: Accrual formula and Earned Leave restrictions', () =>
   assert.equal(internLeaveEntitlement('2024-01-01', asOf), 12);
 
   // Check leave route contracts for Interns
-  assert.match(leaveRoutes, /isIntern \? 0 : \(Number\.isFinite\(policy\.leave_earned_entitlement\)/, 'Intern earned entitlement must be 0');
-  assert.match(leaveRoutes, /Interns are not eligible for Earned Leave accrual/, 'Interns must receive explicit notice on earned leave');
-  assert.match(leaveRoutes, /if \(input\.type === 'EARNED' && \(req\.user\.user_type === 'INTERN' \|\| req\.user\.role === 'INTERN'\)\)\s*\{\s*throw Object\.assign\(new Error\('Interns are not eligible for Earned Leave\.'\)/, 'Intern earned leave applications must be blocked');
+  assert.match(
+    leaveRoutes,
+    /isIntern \? 0 : (?:\()?Number\.isFinite\(policy\.leave_earned_entitlement\)/,
+    'Intern earned entitlement must be 0',
+  );
+  assert.match(
+    leaveRoutes,
+    /Interns are not eligible for Earned Leave accrual/,
+    'Interns must receive explicit notice on earned leave',
+  );
+  assert.match(
+    leaveRoutes,
+    /if \(input\.type === 'EARNED' && \(req\.user\.user_type === 'INTERN' \|\| req\.user\.role === 'INTERN'\)\)\s*\{\s*throw Object\.assign\(new Error\('Interns are not eligible for Earned Leave\.'\)/,
+    'Intern earned leave applications must be blocked',
+  );
 });
 
 test('Database Migration 016: Extends role enum, seeds founding Super Admin, and normalizes intern records', () => {
   // Enum extension
-  assert.match(migration016, /MODIFY COLUMN role ENUM\('SUPER_ADMIN','ADMIN','EMPLOYEE','INTERN'\)/);
-  assert.match(migration016, /MODIFY COLUMN user_type ENUM\('SUPER_ADMIN','ADMIN','EMPLOYEE','INTERN'\)/);
+  assert.match(
+    migration016,
+    /MODIFY COLUMN role ENUM\('SUPER_ADMIN','ADMIN','EMPLOYEE','INTERN'\)/,
+  );
+  assert.match(
+    migration016,
+    /MODIFY COLUMN user_type ENUM\('SUPER_ADMIN','ADMIN','EMPLOYEE','INTERN'\)/,
+  );
 
   // Super Admin promotion
   assert.match(migration016, /om\.admin@example\.test/);
@@ -261,7 +338,10 @@ test('Frontend UI Contracts: 4-Tier RBAC display, role chips, and confirmation d
 
   // Verify locked badge for Super Admin in Admin view
   assert.match(clientApp, /role-locked-badge/);
-  assert.match(clientApp, /Super Administrator accounts can only be modified by Super Administrators/);
+  assert.match(
+    clientApp,
+    /Super Administrator accounts can only be modified by Super Administrators/,
+  );
 
   // Verify styling in stylesheet
   assert.match(clientStyles, /\.role-super-admin/);

@@ -4,10 +4,14 @@ const production = process.env.NODE_ENV === 'production';
 const connectionLimit = Number(process.env.DB_CONNECTION_LIMIT || 10);
 const maxIdle = Number(process.env.DB_MAX_IDLE || connectionLimit);
 
-if(!Number.isInteger(connectionLimit)||connectionLimit<1||connectionLimit>50)throw new Error('DB_CONNECTION_LIMIT must be an integer between 1 and 50.');
-if(!Number.isInteger(maxIdle)||maxIdle<1||maxIdle>connectionLimit)throw new Error('DB_MAX_IDLE must be an integer between 1 and DB_CONNECTION_LIMIT.');
+if (!Number.isInteger(connectionLimit) || connectionLimit < 1 || connectionLimit > 50)
+  throw new Error('DB_CONNECTION_LIMIT must be an integer between 1 and 50.');
+if (!Number.isInteger(maxIdle) || maxIdle < 1 || maxIdle > connectionLimit)
+  throw new Error('DB_MAX_IDLE must be an integer between 1 and DB_CONNECTION_LIMIT.');
 
-const sslMode = String(process.env.DB_SSL_MODE || (production ? 'REQUIRED' : '')).trim().toUpperCase();
+const sslMode = String(process.env.DB_SSL_MODE || (production ? 'REQUIRED' : ''))
+  .trim()
+  .toUpperCase();
 const sslCa = process.env.DB_SSL_CA?.replace(/\\n/g, '\n').trim() || '';
 if (production && !['', 'REQUIRED', 'VERIFY_CA'].includes(sslMode)) {
   throw new Error('DB_SSL_MODE must be REQUIRED or VERIFY_CA in production.');
@@ -15,11 +19,12 @@ if (production && !['', 'REQUIRED', 'VERIFY_CA'].includes(sslMode)) {
 if (production && sslMode === 'VERIFY_CA' && !sslCa) {
   throw new Error('DB_SSL_CA is required when DB_SSL_MODE=VERIFY_CA.');
 }
-const sslConfig = sslMode === 'REQUIRED'
-  ? { rejectUnauthorized: false, minVersion: 'TLSv1.2' }
-  : sslMode === 'VERIFY_CA'
-    ? { ca: sslCa, rejectUnauthorized: true, minVersion: 'TLSv1.2' }
-    : undefined;
+const sslConfig =
+  sslMode === 'REQUIRED'
+    ? { rejectUnauthorized: false, minVersion: 'TLSv1.2' }
+    : sslMode === 'VERIFY_CA'
+      ? { ca: sslCa, rejectUnauthorized: true, minVersion: 'TLSv1.2' }
+      : undefined;
 
 const config = {
   host: process.env.DB_HOST || '127.0.0.1',
@@ -39,15 +44,16 @@ const config = {
   dateStrings: true,
   namedPlaceholders: true,
   ...(sslConfig ? { ssl: sslConfig } : {}),
-  ...(process.env.DB_SOCKET_PATH ? { socketPath: process.env.DB_SOCKET_PATH } : {})
+  ...(process.env.DB_SOCKET_PATH ? { socketPath: process.env.DB_SOCKET_PATH } : {}),
 };
 
-if(production&&(!process.env.DB_NAME||!process.env.DB_USER||!process.env.DB_PASSWORD))throw new Error('DB_NAME, DB_USER and DB_PASSWORD are required in production.');
+if (production && (!process.env.DB_NAME || !process.env.DB_USER || !process.env.DB_PASSWORD))
+  throw new Error('DB_NAME, DB_USER and DB_PASSWORD are required in production.');
 
 function sanitizeParams(values: any): any {
   if (!values || typeof values !== 'object') return values;
   if (Array.isArray(values)) {
-    return values.map(v => v === undefined ? null : v);
+    return values.map((v) => (v === undefined ? null : v));
   }
   const sanitized: Record<string, any> = {};
   for (const [k, v] of Object.entries(values)) {
@@ -62,7 +68,8 @@ export const query = async (sql: string, values: any = {}): Promise<any> => {
   return rows;
 };
 const transactionRetries = Number(process.env.DB_TRANSACTION_RETRIES || 2);
-if(!Number.isInteger(transactionRetries)||transactionRetries<0||transactionRetries>5)throw new Error('DB_TRANSACTION_RETRIES must be an integer between 0 and 5.');
+if (!Number.isInteger(transactionRetries) || transactionRetries < 0 || transactionRetries > 5)
+  throw new Error('DB_TRANSACTION_RETRIES must be an integer between 0 and 5.');
 
 const transientTransactionErrors = new Set([
   'ER_LOCK_DEADLOCK',
@@ -72,14 +79,17 @@ const transientTransactionErrors = new Set([
   'PROTOCOL_CONNECTION_LOST',
   'ECONNRESET',
   'ETIMEDOUT',
-  'SQLITE_BUSY'
+  'SQLITE_BUSY',
 ]);
 
 const isTransientError = (err: any) => {
   if (!err) return false;
-  if (transientTransactionErrors.has(err.code) || transientTransactionErrors.has(String(err.errno))) return true;
+  if (transientTransactionErrors.has(err.code) || transientTransactionErrors.has(String(err.errno)))
+    return true;
   const msg = String(err.message || '').toUpperCase();
-  return msg.includes('DEADLOCK') || msg.includes('LOCK WAIT TIMEOUT') || msg.includes('SQLITE_BUSY');
+  return (
+    msg.includes('DEADLOCK') || msg.includes('LOCK WAIT TIMEOUT') || msg.includes('SQLITE_BUSY')
+  );
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -99,14 +109,28 @@ export const transaction = async (fn: (connection: any) => Promise<any>): Promis
       return result;
     } catch (error: any) {
       if (inTransaction) {
-        try { await connection.rollback(); } catch (rollbackError) {
-          console.error(JSON.stringify({type:'transaction_rollback_error',error:String((rollbackError as any)?.message||rollbackError)}));
+        try {
+          await connection.rollback();
+        } catch (rollbackError) {
+          console.error(
+            JSON.stringify({
+              type: 'transaction_rollback_error',
+              error: String((rollbackError as any)?.message || rollbackError),
+            }),
+          );
         }
       }
       const retryable = isTransientError(error) && attempt < transactionRetries;
       if (!retryable) throw error;
-      const delay = Math.round((50 * 2 ** attempt) + (Math.random() * 30));
-      console.warn(JSON.stringify({type:'transaction_retry',attempt:attempt+1,code:error.code||error.errno,delay_ms:delay}));
+      const delay = Math.round(50 * 2 ** attempt + Math.random() * 30);
+      console.warn(
+        JSON.stringify({
+          type: 'transaction_retry',
+          attempt: attempt + 1,
+          code: error.code || error.errno,
+          delay_ms: delay,
+        }),
+      );
       await sleep(delay);
     } finally {
       connection.release();

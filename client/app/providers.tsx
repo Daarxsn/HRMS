@@ -3,14 +3,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { get, post, todayLocal } from '../src/api';
-import {
-  AppContext,
-  Shell,
-  LoginScreen,
-  IconLogo,
-  Toast,
-  AppErrorBoundary
-} from '../src/App';
+import { AppContext, Shell, LoginScreen, IconLogo, Toast, AppErrorBoundary } from '../src/App';
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<any>(null);
@@ -44,7 +37,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+    if (
+      typeof window !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      process.env.NODE_ENV === 'production'
+    ) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(() => {
           // Progressive shell caching; failures never block the app.
@@ -124,8 +121,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     const onSessionExpired = () => {
       setUser(null);
       try {
-        if (typeof window !== 'undefined' && window.location.pathname !== '/' && window.location.pathname !== '/login') {
-          sessionStorage.setItem('fx_hrms_return_url', window.location.pathname + window.location.search);
+        if (
+          typeof window !== 'undefined' &&
+          window.location.pathname !== '/' &&
+          window.location.pathname !== '/login'
+        ) {
+          sessionStorage.setItem(
+            'fx_hrms_return_url',
+            window.location.pathname + window.location.search,
+          );
         }
       } catch {}
       setToast({ message: 'Your session has expired. Please sign in again.', type: 'error' });
@@ -135,9 +139,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!loading && !user && typeof window !== 'undefined' && window.location.pathname !== '/' && window.location.pathname !== '/login') {
+    if (
+      !loading &&
+      !user &&
+      typeof window !== 'undefined' &&
+      window.location.pathname !== '/' &&
+      window.location.pathname !== '/login'
+    ) {
       try {
-        sessionStorage.setItem('fx_hrms_return_url', window.location.pathname + window.location.search);
+        sessionStorage.setItem(
+          'fx_hrms_return_url',
+          window.location.pathname + window.location.search,
+        );
       } catch {}
     }
   }, [loading, user]);
@@ -155,7 +168,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       today: currentDate,
       currentDate,
     }),
-    [user, notifications, theme, currentDate]
+    [user, notifications, theme, currentDate],
   );
 
   const retryBoot = () => {
@@ -165,7 +178,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   };
 
   const googleClientId =
-    (typeof process !== 'undefined' && (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID)) || '';
+    (typeof process !== 'undefined' &&
+      (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID)) ||
+    '';
 
   const content = loading ? (
     <div className="loading-screen">

@@ -7,7 +7,10 @@ async function signInDev(page: any, account: 'employee' | 'superadmin' | 'admin'
   const response = await page.request.post(`${apiBase}/auth/demo`, { data: { email } });
   expect(response.ok()).toBeTruthy();
   await page.goto('/');
-  await page.locator('.loading-screen').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {});
+  await page
+    .locator('.loading-screen')
+    .waitFor({ state: 'detached', timeout: 15_000 })
+    .catch(() => {});
 }
 
 function createAxeScanner(page: any) {
@@ -17,10 +20,14 @@ function createAxeScanner(page: any) {
 }
 
 test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', () => {
-
-  test('login page meets WCAG 2.1 AA accessibility standards in light and dark mode', async ({ page }) => {
+  test('login page meets WCAG 2.1 AA accessibility standards in light and dark mode', async ({
+    page,
+  }) => {
     await page.goto('/login');
-    await page.locator('.loading-screen').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {});
+    await page
+      .locator('.loading-screen')
+      .waitFor({ state: 'detached', timeout: 15_000 })
+      .catch(() => {});
     await expect(page.getByRole('heading', { name: /Welcome (back|in)/i })).toBeVisible();
 
     // Scan Light Mode
@@ -52,11 +59,17 @@ test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', (
     expect(scan.violations).toEqual([]);
   });
 
-  test('leave request form, balance cards, and history meet WCAG 2.1 AA standards', async ({ page }) => {
+  test('leave request form, balance cards, and history meet WCAG 2.1 AA standards', async ({
+    page,
+  }) => {
     await signInDev(page, 'employee');
     await page.goto('/leave');
-    await expect(page.getByRole('heading', { name: 'Leave & time off', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Request time off', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Leave & time off', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Request time off', exact: true }),
+    ).toBeVisible();
 
     const scan = await createAxeScanner(page).analyze();
     expect(scan.violations).toEqual([]);
@@ -123,7 +136,9 @@ test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', (
     expect(scan.violations).toEqual([]);
   });
 
-  test('admin office settings and policy governance meet WCAG 2.1 AA standards', async ({ page }) => {
+  test('admin office settings and policy governance meet WCAG 2.1 AA standards', async ({
+    page,
+  }) => {
     await signInDev(page, 'superadmin');
     await page.goto('/admin/settings');
     await expect(page.getByRole('heading', { name: 'Office settings', exact: true })).toBeVisible();
@@ -140,5 +155,4 @@ test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', (
     const scan = await createAxeScanner(page).analyze();
     expect(scan.violations).toEqual([]);
   });
-
 });

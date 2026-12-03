@@ -11,22 +11,29 @@ type Bad = { el: HTMLInputElement; id: string; message: string };
 // Visible text of a wrapping <label>, without the field itself or an error already portaled into it.
 const textOf = (label: HTMLElement) => {
   const copy = label.cloneNode(true) as HTMLElement;
-  copy.querySelectorAll('.field-error, input, select, textarea, small, button').forEach((n) => n.remove());
+  copy
+    .querySelectorAll('.field-error, input, select, textarea, small, button')
+    .forEach((n) => n.remove());
   return copy.textContent || '';
 };
 
 const labelOf = (el: HTMLInputElement) =>
-  (el.getAttribute('aria-label') ||
+  (
+    el.getAttribute('aria-label') ||
     el.labels?.[0]?.querySelector('span:not(.field-error)')?.textContent ||
     (el.labels?.[0] ? textOf(el.labels[0]) : '') ||
     el.name ||
-    'This field')
+    'This field'
+  )
     .replace(/\s*\(.*?\)\s*$/, '')
     .trim();
 
 // A required text field holding only spaces passes the native check but is empty for every handler.
 const isBlank = (el: HTMLInputElement) =>
-  el.required && typeof el.value === 'string' && !(['file', 'checkbox', 'radio'] as string[]).includes(el.type) && !el.value.trim();
+  el.required &&
+  typeof el.value === 'string' &&
+  !(['file', 'checkbox', 'radio'] as string[]).includes(el.type) &&
+  !el.value.trim();
 const isBad = (el: HTMLInputElement) => el.willValidate && (!el.validity.valid || isBlank(el));
 
 function messageFor(el: HTMLInputElement) {
@@ -38,7 +45,8 @@ function messageFor(el: HTMLInputElement) {
     return `${label} is required.`;
   }
   if (v.tooShort) return `${label} must be at least ${el.minLength} characters.`;
-  if (v.typeMismatch) return el.type === 'email' ? 'Enter a valid email address.' : `Enter a valid ${el.type}.`;
+  if (v.typeMismatch)
+    return el.type === 'email' ? 'Enter a valid email address.' : `Enter a valid ${el.type}.`;
   return el.validationMessage;
 }
 
@@ -84,7 +92,9 @@ export default function ValidatedForm({ onSubmit, children, ...props }: any) {
       {errors.length > 0 && (
         <div className="form-error-summary" role="alert">
           <CircleAlert size={16} />
-          {errors.length === 1 ? '1 field needs your attention.' : `${errors.length} fields need your attention.`}
+          {errors.length === 1
+            ? '1 field needs your attention.'
+            : `${errors.length} fields need your attention.`}
         </div>
       )}
       {children}
@@ -94,8 +104,8 @@ export default function ValidatedForm({ onSubmit, children, ...props }: any) {
             {message}
           </span>,
           el.closest('label') || el.parentElement!,
-          id
-        )
+          id,
+        ),
       )}
     </form>
   );

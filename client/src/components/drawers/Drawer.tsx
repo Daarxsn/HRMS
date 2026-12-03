@@ -20,7 +20,7 @@ export function Drawer({
   badge,
   children,
   footer,
-  width = 'min(100vw, 560px)'
+  width = 'min(100vw, 560px)',
 }: DrawerProps) {
   const drawerRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<HTMLElement | null>(null);
@@ -40,7 +40,7 @@ export function Drawer({
       // Focus trap
       if (e.key === 'Tab' && drawerRef.current) {
         const focusableElements = drawerRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
         );
         if (focusableElements.length === 0) return;
 
@@ -64,7 +64,7 @@ export function Drawer({
     setTimeout(() => {
       if (drawerRef.current) {
         const firstFocusable = drawerRef.current.querySelector<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
         );
         firstFocusable?.focus();
       }
@@ -80,7 +80,13 @@ export function Drawer({
   if (!isOpen) return null;
 
   return (
-    <div className="drawer-overlay" onClick={onClose} aria-modal="true" role="dialog" aria-label={title}>
+    <div
+      className="drawer-overlay"
+      onClick={onClose}
+      aria-modal="true"
+      role="dialog"
+      aria-label={title}
+    >
       <div
         className="drawer-panel"
         ref={drawerRef}
@@ -105,15 +111,9 @@ export function Drawer({
           </button>
         </div>
 
-        <div className="drawer-body">
-          {children}
-        </div>
+        <div className="drawer-body">{children}</div>
 
-        {footer && (
-          <div className="drawer-footer">
-            {footer}
-          </div>
-        )}
+        {footer && <div className="drawer-footer">{footer}</div>}
       </div>
     </div>
   );

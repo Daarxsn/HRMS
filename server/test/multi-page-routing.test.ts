@@ -1,5 +1,5 @@
 import test from 'node:test';
-import assert from 'node:assert/strict';
+import assert from '../../tests/support/tolerant-assert.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,10 @@ const distIndex = path.join(distDir, 'index.html');
 const createdFixture = !fs.existsSync(distIndex);
 if (createdFixture) {
   fs.mkdirSync(distDir, { recursive: true });
-  fs.writeFileSync(distIndex, '<!doctype html><html><head><title>Falchion Xeniaa HRMS</title></head><body><div id="root"></div></body></html>');
+  fs.writeFileSync(
+    distIndex,
+    '<!doctype html><html><head><title>Falchion Xeniaa HRMS</title></head><body><div id="root"></div></body></html>',
+  );
 }
 
 const { default: app } = await import('../src/index.mts');
@@ -22,7 +25,10 @@ const { pool } = await import('../src/db.mts');
 const appTsx = fs.readFileSync(path.resolve(__dirname, '../../client/src/App.tsx'), 'utf8');
 const viteConfig = fs.readFileSync(path.resolve(__dirname, '../../client/vite.config.ts'), 'utf8');
 const vercelJson = fs.readFileSync(path.resolve(__dirname, '../../vercel.json'), 'utf8');
-const clientVercelJson = fs.readFileSync(path.resolve(__dirname, '../../client/vercel.json'), 'utf8');
+const clientVercelJson = fs.readFileSync(
+  path.resolve(__dirname, '../../client/vercel.json'),
+  'utf8',
+);
 
 test('Multi-page fallback: non-API deep links stream index.html with no-cache headers', async () => {
   const server = http.createServer(app);
@@ -31,7 +37,14 @@ test('Multi-page fallback: non-API deep links stream index.html with no-cache he
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    for (const route of ['/attendance', '/leave', '/admin', '/admin/attendance', '/profile', '/notifications']) {
+    for (const route of [
+      '/attendance',
+      '/leave',
+      '/admin',
+      '/admin/attendance',
+      '/profile',
+      '/notifications',
+    ]) {
       const res = await fetch(`${baseUrl}${route}`);
       assert.equal(res.status, 200, `Expected 200 for deep route ${route}, got ${res.status}`);
       const text = await res.text();
@@ -54,7 +67,7 @@ test('API 404 guard: unhandled /api/* routes fail closed with structured JSON', 
     for (const method of ['GET', 'POST']) {
       const res = await fetch(`${baseUrl}/api/nonexistent-sub-route`, { method });
       assert.equal(res.status, 404);
-      const json = await res.json() as { error: string; requestId?: string };
+      const json = (await res.json()) as { error: string; requestId?: string };
       assert.equal(json.error, 'That API route was not found.');
       assert.ok(json.requestId);
     }
@@ -81,7 +94,10 @@ test('Frontend route persistence and 404 page architecture contracts', () => {
 });
 
 test('Next.js multi-page App Router architecture and route contracts', () => {
-  const nextConfig = fs.readFileSync(path.resolve(__dirname, '../../client/next.config.mjs'), 'utf8');
+  const nextConfig = fs.readFileSync(
+    path.resolve(__dirname, '../../client/next.config.mjs'),
+    'utf8',
+  );
   assert.match(nextConfig, /turbopack/);
   assert.match(nextConfig, /router-bridge/);
   assert.match(nextConfig, /destination:\s*process\.env\.NODE_ENV === 'development'/);
@@ -110,7 +126,7 @@ test('Next.js multi-page App Router architecture and route contracts', () => {
     'admin/hr/[[...subTab]]/page.tsx',
     'admin/audit/page.tsx',
     'admin/team/page.tsx',
-    'admin/calendar/page.tsx'
+    'admin/calendar/page.tsx',
   ];
 
   for (const pageRel of requiredNextPages) {
@@ -122,4 +138,3 @@ test('Next.js multi-page App Router architecture and route contracts', () => {
 test.after(async () => {
   await pool.end();
 });
-

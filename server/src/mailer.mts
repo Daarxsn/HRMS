@@ -30,7 +30,7 @@ const getConfig = () => ({
   from: String(process.env.SMTP_FROM || process.env.SMTP_USER || '').trim(),
   secure: String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true',
   required: String(process.env.SMTP_REQUIRED || 'false').toLowerCase() === 'true',
-  timeoutMs: Math.max(3000, Number(process.env.SMTP_TIMEOUT_MS || 15000))
+  timeoutMs: Math.max(3000, Number(process.env.SMTP_TIMEOUT_MS || 15000)),
 });
 
 export const smtpConfigured = () => {
@@ -42,16 +42,24 @@ export const smtpConfigured = () => {
     config.port <= 65535 &&
     config.user &&
     config.password &&
-    config.from
+    config.from,
   );
 };
 
 const emailAddress = (value: string) => value.replace(/[\r\n<>]/g, '').trim();
 
 function escapeHtml(value: unknown) {
-  return String(value ?? '').replace(/[&<>'"]/g, (char) => ({
-    '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'
-  }[char]));
+  return String(value ?? '').replace(
+    /[&<>'"]/g,
+    (char) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        "'": '&#39;',
+        '"': '&quot;',
+      })[char],
+  );
 }
 
 class SmtpClient {
@@ -64,7 +72,9 @@ class SmtpClient {
     this.socket = socket;
     socket.setEncoding('utf8');
     socket.on('data', (chunk) => this.consume(String(chunk)));
-    socket.on('error', (error) => this.fail(error instanceof Error ? error : new Error(String(error))));
+    socket.on('error', (error) =>
+      this.fail(error instanceof Error ? error : new Error(String(error))),
+    );
     socket.on('close', () => {
       if (!this.closed) this.fail(new Error('SMTP connection closed unexpectedly.'));
     });
@@ -114,7 +124,7 @@ class SmtpClient {
           const index = this.pending.indexOf(entry);
           if (index >= 0) this.pending.splice(index, 1);
           reject(new Error('SMTP server response timed out.'));
-        }, this.timeoutMs)
+        }, this.timeoutMs),
       };
       this.pending.push(entry);
     });
@@ -174,7 +184,7 @@ const openSocket = async (config): Promise<SmtpClient> => {
         port: config.port,
         servername: config.host,
         minVersion: 'TLSv1.2',
-        rejectUnauthorized: true
+        rejectUnauthorized: true,
       })
     : net.createConnection({ host: config.host, port: config.port });
 
@@ -209,7 +219,7 @@ const startTls = async (client: SmtpClient, config): Promise<SmtpClient> => {
     socket: rawSocket,
     servername: config.host,
     minVersion: 'TLSv1.2',
-    rejectUnauthorized: true
+    rejectUnauthorized: true,
   });
   await new Promise<void>((resolve, reject) => {
     upgraded.once('secureConnect', resolve);
@@ -225,17 +235,30 @@ const dotStuff = (body) => body.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..')
 
 export const buildMessage = (message: EmailMessage, senderOverride: string | null = null) => {
   const from = emailAddress(senderOverride || getConfig().from);
-  const fromName = message.fromName ? String(message.fromName).replace(/[\r\n"]/g, '').trim().slice(0, 120) : '';
+  const fromName = message.fromName
+    ? String(message.fromName)
+        .replace(/[\r\n"]/g, '')
+        .trim()
+        .slice(0, 120)
+    : '';
   const fromHeader = fromName ? '"' + fromName + '" <' + from + '>' : from;
-  const to = (message.to || []).flatMap((item) => String(item).split(',')).map(emailAddress).filter(Boolean);
-  const cc = (message.cc || []).flatMap((item) => String(item).split(',')).map(emailAddress).filter(Boolean);
+  const to = (message.to || [])
+    .flatMap((item) => String(item).split(','))
+    .map(emailAddress)
+    .filter(Boolean);
+  const cc = (message.cc || [])
+    .flatMap((item) => String(item).split(','))
+    .map(emailAddress)
+    .filter(Boolean);
   return [
     'From: ' + fromHeader,
     'To: ' + to.join(', '),
     ...(cc.length ? ['Cc: ' + cc.join(', ')] : []),
     ...(message.replyTo ? ['Reply-To: ' + emailAddress(message.replyTo)] : []),
     'Subject: ' + message.subject.replace(/[\r\n]/g, ' '),
-    ...(message.messageId ? ['Message-ID: <' + String(message.messageId).replace(/[\r\n<>]/g, '') + '>'] : []),
+    ...(message.messageId
+      ? ['Message-ID: <' + String(message.messageId).replace(/[\r\n<>]/g, '') + '>']
+      : []),
     'MIME-Version: 1.0',
     'Content-Type: multipart/alternative; boundary="=FXHRMS"',
     '',
@@ -252,19 +275,27 @@ export const buildMessage = (message: EmailMessage, senderOverride: string | nul
     dotStuff(message.html),
     '',
     '--=FXHRMS--',
-    ''
+    '',
   ].join('\r\n');
 };
 
-export async function sendEmail(message: EmailMessage): Promise<{ sent: boolean; skipped: boolean }> {
+export async function sendEmail(
+  message: EmailMessage,
+): Promise<{ sent: boolean; skipped: boolean }> {
   if (!smtpConfigured()) {
     if (getConfig().required) throw new Error('SMTP is required but not fully configured.');
     return { sent: false, skipped: true };
   }
 
   const config = getConfig();
-  const toRecipients = (message.to || []).flatMap((item) => String(item).split(',')).map(emailAddress).filter(Boolean);
-  const ccRecipients = (message.cc || []).flatMap((item) => String(item).split(',')).map(emailAddress).filter(Boolean);
+  const toRecipients = (message.to || [])
+    .flatMap((item) => String(item).split(','))
+    .map(emailAddress)
+    .filter(Boolean);
+  const ccRecipients = (message.cc || [])
+    .flatMap((item) => String(item).split(','))
+    .map(emailAddress)
+    .filter(Boolean);
   const recipients = [...new Set([...toRecipients, ...ccRecipients])];
   if (!recipients.length) throw new Error('No SMTP recipients were provided.');
 
@@ -272,7 +303,8 @@ export async function sendEmail(message: EmailMessage): Promise<{ sent: boolean;
   try {
     const ehlo = await client.command('EHLO falchionxeniaa-hrms', [250]);
     if (!config.secure) {
-      if (!ehlo.lines.some((line) => /^STARTTLS(?: |$)/i.test(line.trim()))) throw new Error('SMTP server does not advertise STARTTLS.');
+      if (!ehlo.lines.some((line) => /^STARTTLS(?: |$)/i.test(line.trim())))
+        throw new Error('SMTP server does not advertise STARTTLS.');
       client = await startTls(client, config);
     }
 
@@ -286,27 +318,34 @@ export async function sendEmail(message: EmailMessage): Promise<{ sent: boolean;
     await client.command('DATA', [354]);
     client.write(buildMessage(message) + '\r\n.\r\n');
     const accepted = await client.readResponse();
-    if (![250].includes(accepted.code)) throw new Error('SMTP message was not accepted (' + accepted.code + ').');
+    if (![250].includes(accepted.code))
+      throw new Error('SMTP message was not accepted (' + accepted.code + ').');
     await client.command('QUIT', [221]);
     return { sent: true, skipped: false };
   } finally {
-    try { await client.close(); } catch {}
+    try {
+      await client.close();
+    } catch {}
   }
 }
 
 export { escapeHtml, escapeHtml as htmlEscape };
 
 export const getHrNotificationEmail = () => {
-  const value = String(process.env.HR_NOTIFICATION_EMAIL || 'falchionxeniaa@gmail.com').trim().toLowerCase();
+  const value = String(process.env.HR_NOTIFICATION_EMAIL || 'falchionxeniaa@gmail.com')
+    .trim()
+    .toLowerCase();
   if (!value) return null;
   return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value) ? value : null;
 };
 
-export async function sendHrNotificationEmail(message: Omit<EmailMessage, 'to'>): Promise<{ sent: boolean; skipped: boolean; recipient: string | null }> {
+export async function sendHrNotificationEmail(
+  message: Omit<EmailMessage, 'to'>,
+): Promise<{ sent: boolean; skipped: boolean; recipient: string | null }> {
   const recipient = getHrNotificationEmail();
-  if (!recipient) return { sent:false, skipped:true, recipient:null };
-  const result = await sendEmail({ ...message, to:[recipient] });
-  return { sent:result.sent, skipped:result.skipped, recipient };
+  if (!recipient) return { sent: false, skipped: true, recipient: null };
+  const result = await sendEmail({ ...message, to: [recipient] });
+  return { sent: result.sent, skipped: result.skipped, recipient };
 }
 
 export type BrandedEmailOptions = {
@@ -326,34 +365,42 @@ export type BrandedEmailOptions = {
 };
 
 export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
-  const badgeStyle = options.statusBadge ? {
-    success: 'background:#DCFCE7;color:#166534;border:1px solid #BBF7D0;',
-    danger: 'background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;',
-    pending: 'background:#FEF9C3;color:#854D0E;border:1px solid #FEF08A;',
-    neutral: 'background:#F4F4F5;color:#3F3F46;border:1px solid #E4E4E7;'
-  }[options.statusBadge.variant] : '';
+  const badgeStyle = options.statusBadge
+    ? {
+        success: 'background:#DCFCE7;color:#166534;border:1px solid #BBF7D0;',
+        danger: 'background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;',
+        pending: 'background:#FEF9C3;color:#854D0E;border:1px solid #FEF08A;',
+        neutral: 'background:#F4F4F5;color:#3F3F46;border:1px solid #E4E4E7;',
+      }[options.statusBadge.variant]
+    : '';
 
-  const detailsRows = options.details.map((d, index) => {
-    const bg = index % 2 === 0 ? '#FFFFFF' : '#FAFAFA';
-    return `<tr>
+  const detailsRows = options.details
+    .map((d, index) => {
+      const bg = index % 2 === 0 ? '#FFFFFF' : '#FAFAFA';
+      return `<tr>
       <td style="padding:10px 14px;font-size:13px;color:#71717A;width:38%;border-bottom:1px solid #F4F4F5;background:${bg};font-weight:600">${escapeHtml(d.label)}</td>
       <td style="padding:10px 14px;font-size:13px;color:#18181B;border-bottom:1px solid #F4F4F5;background:${bg};font-weight:600">${escapeHtml(d.value)}</td>
     </tr>`;
-  }).join('');
+    })
+    .join('');
 
-  const actionBlock = options.action ? `
+  const actionBlock = options.action
+    ? `
     <div style="margin:24px 0 12px;text-align:left">
       <a href="${escapeHtml(options.action.url)}" style="display:inline-block;background:#DAAF51;color:#111111;text-decoration:none;font-weight:800;font-size:13px;letter-spacing:0.04em;padding:12px 24px;border-radius:6px;box-shadow:0 2px 4px rgba(0,0,0,0.1)">
         ${escapeHtml(options.action.label)} &rarr;
       </a>
-    </div>` : '';
+    </div>`
+    : '';
 
-  const statusBadgeHtml = options.statusBadge ? `
+  const statusBadgeHtml = options.statusBadge
+    ? `
     <div style="margin-top:12px">
       <span style="display:inline-block;padding:4px 10px;font-size:11px;font-weight:800;letter-spacing:0.06em;border-radius:999px;text-transform:uppercase;${badgeStyle}">
         ${escapeHtml(options.statusBadge.label)}
       </span>
-    </div>` : '';
+    </div>`
+    : '';
 
   return `<!doctype html>
 <html lang="en">
@@ -423,7 +470,7 @@ export function renderBrandedEmailText(options: BrandedEmailOptions): string {
     options.statusBadge ? `Status: ${options.statusBadge.label}` : '',
     '------------------------------------------------------------',
     ...options.details.map((d) => `${d.label}: ${d.value}`),
-    '------------------------------------------------------------'
+    '------------------------------------------------------------',
   ];
   if (options.action) {
     lines.push('', `${options.action.label}: ${options.action.url}`);
@@ -434,7 +481,7 @@ export function renderBrandedEmailText(options: BrandedEmailOptions): string {
   lines.push(
     '',
     'Falchion Xeniaa HRMS · People Operations',
-    'Replies to this email route directly to the designated contact via Reply-To.'
+    'Replies to this email route directly to the designated contact via Reply-To.',
   );
   return lines.filter(Boolean).join('\n');
 }
