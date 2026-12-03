@@ -1,0 +1,25 @@
+# Build output and generated files
+node_modules
+.next
+dist
+dist-verify
+client/dist
+coverage
+test-results
+playwright-report
+package-lock.json
+*.tsbuildinfo
+next-env.d.ts
+
+# Applied migrations are checksummed (SHA-256); never rewrite them.
+server/migrations
+server/private-uploads
+
+# Not part of the first formatting pass: styles are asserted as text by contract tests and move to CSS modules later.
+*.css
+*.md
+*.json
+*.sql
+*.html
+*.yml
+*.yaml
