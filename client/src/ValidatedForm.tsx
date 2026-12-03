@@ -13,10 +13,15 @@ const labelOf = (el: HTMLInputElement) =>
     .replace(/\s*\(.*?\)\s*$/, '')
     .trim();
 
+// A required text field holding only spaces passes the native check but is empty for every handler.
+const isBlank = (el: HTMLInputElement) =>
+  el.required && typeof el.value === 'string' && !(['file', 'checkbox', 'radio'] as string[]).includes(el.type) && !el.value.trim();
+const isBad = (el: HTMLInputElement) => el.willValidate && (!el.validity.valid || isBlank(el));
+
 function messageFor(el: HTMLInputElement) {
   const v = el.validity;
   const label = labelOf(el);
-  if (v.valueMissing) {
+  if (v.valueMissing || isBlank(el)) {
     if (el.type === 'checkbox') return `Tick “${label}” to continue.`;
     if (el.tagName === 'SELECT') return `Choose an option for ${label.toLowerCase()}.`;
     return `${label} is required.`;
@@ -31,7 +36,7 @@ export default function ValidatedForm({ onSubmit, children, ...props }: any) {
   const [errors, setErrors] = useState<Bad[]>([]);
 
   const handle = (e: React.FormEvent<HTMLFormElement>) => {
-    const bad = [...(ref.current!.elements as any as HTMLInputElement[])].filter((el) => el.willValidate && !el.validity.valid);
+    const bad = [...(ref.current!.elements as any as HTMLInputElement[])].filter(isBad);
     if (!bad.length) {
       setErrors([]);
       return onSubmit?.(e);
@@ -47,7 +52,7 @@ export default function ValidatedForm({ onSubmit, children, ...props }: any) {
       el.setAttribute('aria-invalid', 'true');
       el.setAttribute('aria-describedby', prev ? `${prev} ${id}` : id);
       const recheck = () => {
-        if (el.validity.valid) setErrors((cur) => cur.filter((x) => x.el !== el));
+        if (!isBad(el)) setErrors((cur) => cur.filter((x) => x.el !== el));
       };
       el.addEventListener('input', recheck);
       el.addEventListener('change', recheck);

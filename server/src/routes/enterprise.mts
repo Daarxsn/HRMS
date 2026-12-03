@@ -16,6 +16,8 @@ const router = Router();
 router.use(requireAuth);
 // Central protection applies to every current and future /admin enterprise endpoint.
 router.use('/admin', requireAdmin);
+// Writes and the HR document download are limited per admin. Plain reads are not: the HR page loads several of
+// them on every visit, and they already sit under the global /api limiter (same convention as routes/admin.mts).
 const adminLimiter = rateLimit({ windowMs:15*60*1000, limit:160, standardHeaders:true, legacyHeaders:false, keyGenerator:(req)=>`enterprise:${req.user.id}` });
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -78,7 +80,7 @@ router.post('/policies/:id/acknowledge', asyncRoute(async(req,res)=>{
   await audit({actorId:req.user.id,action:'POLICY_ACKNOWLEDGED',entityType:'company_policy',entityId:req.params.id,details:{title:rows[0].title,userAgent},ipAddress:req.ip});
   res.json({ok:true});
 }));
-router.get('/admin/policies/:id/acknowledgements', adminLimiter, asyncRoute(async(req,res)=>{
+router.get('/admin/policies/:id/acknowledgements', asyncRoute(async(req,res)=>{
   adminOnly(req);
   const rows=await query(`SELECT a.id,a.acknowledged_at,a.ip_address,a.user_agent,
     e.id AS employee_id,e.full_name,e.employee_code,e.email,e.department
@@ -89,7 +91,7 @@ router.get('/admin/policies/:id/acknowledgements', adminLimiter, asyncRoute(asyn
   res.json({acknowledgements:rows});
 }));
 
-router.get('/admin/overview',adminLimiter,asyncRoute(async(req,res)=>{
+router.get('/admin/overview', asyncRoute(async(req,res)=>{
   adminOnly(req);
   const [headcount,departments,attendance,attendanceTrendRows,leave,onboarding,assets,policies,separations,upcoming,missingDocs]=await Promise.all([
     query(`SELECT COUNT(*) total,SUM(status='ACTIVE') active,SUM(role='ADMIN' AND status='ACTIVE') admins FROM employees`),
@@ -112,7 +114,7 @@ router.get('/admin/overview',adminLimiter,asyncRoute(async(req,res)=>{
   res.json({headcount:{total:Number(headcount[0]?.total||0),active:Number(headcount[0]?.active||0),admins:Number(headcount[0]?.admins||0)},departments:departments.map((x)=>({...x,total:Number(x.total)})),attendance30d:{present:Number(attendance[0]?.present||0),late:Number(attendance[0]?.late||0),absent:Number(attendance[0]?.absent||0)},attendanceTrend,leave:leaveSummary,onboarding:{summary:onboardingSummary,progressPercent:progress(onboarding).percent},assets:assetSummary,policies:policySummary,separations,upcomingProbation:upcoming,missingDocuments:missingDocs});
 }));
 
-router.get('/admin/employees/:id/lifecycle',adminLimiter,asyncRoute(async(req,res)=>{
+router.get('/admin/employees/:id/lifecycle', asyncRoute(async(req,res)=>{
   adminOnly(req); const id=req.params.id;
   const employeeRows=await query('SELECT id,employee_code,full_name,email,role,user_type,status,title,position,branch,department,phone,joined_on,probation_end_date,wfh_enabled,session_version FROM employees WHERE id=:id LIMIT 1',{id});
   const employee=employeeRows[0]; if(!employee) throw Object.assign(new Error('Employee not found.'),{status:404});
@@ -192,7 +194,7 @@ router.get('/admin/documents/:id',adminLimiter,asyncRoute(async(req,res)=>{
   }
 }));
 
-router.get('/admin/assets',adminLimiter,asyncRoute(async(req,res)=>{
+router.get('/admin/assets', asyncRoute(async(req,res)=>{
   adminOnly(req); const rows=await query('SELECT a.id,a.asset_tag,a.name,a.category,a.serial_number,a.status,a.assigned_employee_id,a.assigned_at,a.returned_at,a.notes,e.full_name,e.employee_code FROM company_assets a LEFT JOIN employees e ON e.id=a.assigned_employee_id ORDER BY FIELD(a.status,\'ASSIGNED\',\'REPAIR\',\'AVAILABLE\',\'RETIRED\'),a.name'); res.json({assets:rows});
 }));
 router.post('/admin/assets',adminLimiter,asyncRoute(async(req,res)=>{
@@ -216,7 +218,7 @@ router.patch('/admin/assets/:id',adminLimiter,asyncRoute(async(req,res)=>{
   res.json({ok:true});
 }));
 
-router.get('/admin/policies',adminLimiter,asyncRoute(async(req,res)=>{
+router.get('/admin/policies', asyncRoute(async(req,res)=>{
   adminOnly(req); const rows=await query('SELECT p.id,p.title,p.category,p.version,p.body,p.status,p.published_at,p.created_at,p.updated_at,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements,(SELECT COUNT(*) FROM employees e WHERE e.status=\'ACTIVE\' AND e.role=\'EMPLOYEE\') active_people FROM company_policies p ORDER BY p.updated_at DESC');
   res.json({policies:rows.map((p)=>({...p,acknowledgements:Number(p.acknowledgements),active_people:Number(p.active_people)}))});
 }));
@@ -245,7 +247,7 @@ router.patch('/admin/policies/:id',adminLimiter,asyncRoute(async(req,res)=>{
   await audit({actorId:req.user.id,action:'POLICY_UPDATED',entityType:'company_policy',entityId:req.params.id,details:{fields:Object.keys(input)},ipAddress:req.ip}); res.json({ok:true});
 }));
 
-router.get('/admin/separations',adminLimiter,asyncRoute(async(req,res)=>{
+router.get('/admin/separations', asyncRoute(async(req,res)=>{
   adminOnly(req); const rows=await query('SELECT s.id,s.employee_id,s.separation_type,s.reason,s.last_working_date,s.status,s.notes,s.completed_at,s.created_at,e.full_name,e.employee_code FROM separation_cases s JOIN employees e ON e.id=s.employee_id ORDER BY FIELD(s.status,\'OPEN\',\'IN_PROGRESS\',\'COMPLETED\',\'CANCELLED\'),s.last_working_date ASC'); res.json({separations:rows});
 }));
 router.post('/admin/separations',adminLimiter,asyncRoute(async(req,res)=>{
@@ -275,7 +277,7 @@ router.patch('/admin/separations/:id',adminLimiter,asyncRoute(async(req,res)=>{
   await audit({actorId:req.user.id,action:'SEPARATION_UPDATED',entityType:'separation_case',entityId:req.params.id,details:{status:input.status,previous_status:result.previousStatus},ipAddress:req.ip}); res.json({ok:true});
 }));
 
-router.get('/admin/security',adminLimiter,asyncRoute(async(req,res)=>{
+router.get('/admin/security', asyncRoute(async(req,res)=>{
   adminOnly(req); const [people,admins,recent]=await Promise.all([query('SELECT COUNT(*) total,SUM(status=\'ACTIVE\') active,SUM(status=\'INACTIVE\') inactive FROM employees'),query("SELECT COUNT(*) total FROM employees WHERE role='ADMIN' AND status='ACTIVE'"),query("SELECT action,COUNT(*) total,MAX(created_at) last_at FROM audit_logs WHERE created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY) GROUP BY action ORDER BY total DESC LIMIT 12")]);
   res.json({accountSummary:{total:Number(people[0]?.total||0),active:Number(people[0]?.active||0),inactive:Number(people[0]?.inactive||0),activeAdmins:Number(admins[0]?.total||0)},recentActions:recent.map((x)=>({...x,total:Number(x.total)}))});
 }));
@@ -285,7 +287,7 @@ router.post('/admin/security/revoke/:employeeId',adminLimiter,asyncRoute(async(r
   try { await query('UPDATE employee_sessions SET revoked_at=UTC_TIMESTAMP() WHERE employee_id=:id AND revoked_at IS NULL', { id:req.params.employeeId }); } catch {}
   await audit({actorId:req.user.id,action:'SESSION_REVOKED',entityType:'employee',entityId:req.params.employeeId,details:{reason:'administrator_revocation'},ipAddress:req.ip}); res.json({ok:true});
 }));
-router.get('/admin/readiness',adminLimiter,asyncRoute(async(req,res)=>{
+router.get('/admin/readiness', asyncRoute(async(req,res)=>{
   adminOnly(req); const checks=[]; const add=(key,status,detail)=>checks.push({key,status,detail});
   const checksMap=[['database','SELECT 1','Database is reachable.'],['employee_directory','SELECT COUNT(*) total FROM employees','Employee directory is queryable.'],['audit_trail','SELECT COUNT(*) total FROM audit_logs','Audit log is queryable.'],['hr_documents','SELECT COUNT(*) total FROM employee_documents','HR document storage metadata is queryable.'],['policy_center','SELECT COUNT(*) total FROM company_policies','Policy center is queryable.'],['asset_register','SELECT COUNT(*) total FROM company_assets','Asset register is queryable.']];
   for(const item of checksMap){try{await query(item[1]);add(item[0],'PASS',item[2]);}catch{add(item[0],'FAIL',item[2].replace('is queryable','is unavailable').replace('is reachable','connectivity check failed.'));}}
@@ -397,7 +399,7 @@ router.post('/learning/claims', asyncRoute(async(req,res)=>{
   res.status(201).json({ ok: true, id });
 }));
 
-router.get('/admin/learning/claims', adminLimiter, asyncRoute(async(req,res)=>{
+router.get('/admin/learning/claims', asyncRoute(async(req,res)=>{
   adminOnly(req);
   const statusFilter = req.query.status && ['PENDING','APPROVED','REJECTED'].includes(String(req.query.status)) ? String(req.query.status) : null;
   const rows = await query(
@@ -573,7 +575,7 @@ router.get('/grievances/track/:code', asyncRoute(async(req,res)=>{
   res.json({ grievance: row });
 }));
 
-router.get('/admin/grievances', adminLimiter, asyncRoute(async(req,res)=>{
+router.get('/admin/grievances', asyncRoute(async(req,res)=>{
   adminOnly(req);
   const rows = await query(
     `SELECT id, reference_code, category, subject, description, is_anonymous,

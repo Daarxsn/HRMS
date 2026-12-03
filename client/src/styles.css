@@ -8370,3 +8370,25 @@ html[data-theme] .inline-alert.alert-neutral {
     height: 44px;
   }
 }
+
+/* HR tab strip (audit T-39): soft edge shadow on the side where more tabs are hidden. The two "cover" gradients are
+   local to the scrolling content and hide the shadows once the strip is scrolled to that end. */
+html[data-theme] .enterprise-page .enterprise-tabs {
+  --tabs-edge: rgba(17, 17, 17, 0.16);
+  background-image:
+    linear-gradient(to right, var(--ui-surface), var(--ui-surface)),
+    linear-gradient(to left, var(--ui-surface), var(--ui-surface)),
+    linear-gradient(to right, var(--tabs-edge), rgba(0, 0, 0, 0)),
+    linear-gradient(to left, var(--tabs-edge), rgba(0, 0, 0, 0));
+  background-position: left center, right center, left center, right center;
+  background-repeat: no-repeat;
+  background-size: 24px 100%, 24px 100%, 18px 100%, 18px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+html[data-theme="dark"] .enterprise-page .enterprise-tabs {
+  --tabs-edge: rgba(255, 255, 255, 0.16);
+}
+
+/* HR add-task row now has a visible label above each field (audit T-38): keep the button level with the inputs. */
+.enterprise-page .enterprise-inline-form { align-items: end; }
+.enterprise-page .enterprise-inline-form .field-error { margin-top: 2px; }

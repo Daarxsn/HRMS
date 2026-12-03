@@ -52,6 +52,11 @@ assert.match(admin,/VERCEL_GIT_COMMIT_SHA/);
 assert.match(index,/production-unversioned/);
 assert.match(admin,/production-unversioned/);
 assert.match(index,/X-Request-ID/);
+
+// HR operations loads ~6 reads per visit; a per-admin cap on reads locked admins out with 429 after ~26 loads.
+assert.doesNotMatch(enterprise,/router\.get\('\/admin\/(overview|assets|policies|separations|security|readiness|learning\/claims|grievances)',\s*adminLimiter/,'HR read endpoints must not use the per-admin write limiter');
+assert.match(enterprise,/router\.get\('\/admin\/documents\/:id',adminLimiter/,'HR document download stays limited');
+assert.match(enterprise,/router\.post\('\/admin\/assets',adminLimiter/,'HR writes stay limited');
 assert.match(objectStorage, /@vercel/);
 assert.match(objectStorage,/access: 'private'/);
 assert.match(workplace,/saveObject/);
