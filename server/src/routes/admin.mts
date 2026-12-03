@@ -1120,7 +1120,7 @@ router.post(
             : existing[0]?.check_in_at
               ? new Date(existing[0].check_in_at)
               : null;
-        let checkOut =
+        const checkOut =
           input.checkOut !== undefined
             ? input.checkOut
               ? new Date(input.checkOut)

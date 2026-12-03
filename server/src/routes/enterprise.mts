@@ -713,7 +713,7 @@ router.patch(
       { id: req.params.id },
     );
     if (!rows[0]) throw Object.assign(new Error('Asset not found.'), { status: 404 });
-    let assigned =
+    const assigned =
       input.assignedEmployeeId === undefined
         ? rows[0].assigned_employee_id
         : input.assignedEmployeeId;

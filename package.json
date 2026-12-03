@@ -18,6 +18,7 @@
     "db:seed": "npm run seed --workspace server",
     "db:audit": "npm run db:audit --workspace server",
     "typecheck": "npm run typecheck --workspace client && npm run typecheck --workspace server",
+    "lint": "npm run lint --workspace client && npm run lint --workspace server",
     "format": "prettier --write client/src client/app client/test server/src server/test e2e tests",
     "format:check": "prettier --check client/src client/app client/test server/src server/test e2e tests"
   },
