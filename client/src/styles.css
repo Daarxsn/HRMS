@@ -8392,3 +8392,29 @@ html[data-theme="dark"] .enterprise-page .enterprise-tabs {
 /* HR add-task row now has a visible label above each field (audit T-38): keep the button level with the inputs. */
 .enterprise-page .enterprise-inline-form { align-items: end; }
 .enterprise-page .enterprise-inline-form .field-error { margin-top: 2px; }
+
+/* Cards on the HR and employee workplace pages (audit T-41): .card has no padding of its own anywhere in this stylesheet,
+   so headings and values sat flush against the border. :where() keeps specificity at 0, so a card that sets its own
+   padding (any selector) still wins. */
+:where(.enterprise-page .card) { padding: 22px; }
+@media (max-width: 720px) {
+  :where(.enterprise-page .card) { padding: 16px; }
+}
+
+/* HR overview: cards in one grid row no longer stretch to the tallest neighbour (a one-row "Organization shape" card
+   was rendering as a large empty panel next to the Readiness list). */
+.enterprise-page .enterprise-grid { align-items: start; }
+
+/* Readiness / activity lists: two columns on wide screens so the card is not three times the height of its neighbour. */
+@media (min-width: 1100px) {
+  .enterprise-page .readiness-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+}
+
+/* Metric tile labels: with the card padding in place the longest label ("Onboarding completion") no longer fit five-up and
+   was cut with an ellipsis. Slightly tighter, and wrap rather than truncate on narrower windows. */
+.enterprise-page .enterprise-metric span { font-size: 11.5px; letter-spacing: .085em; white-space: normal; line-height: 1.35; }
+
+/* Metric rows hold 4 or 5 tiles depending on the tab (Assets has 4); a fixed five-column grid left the right side empty. */
+@media (min-width: 1100px) {
+  .enterprise-page .enterprise-metrics { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+}
