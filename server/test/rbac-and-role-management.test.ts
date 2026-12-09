@@ -24,8 +24,22 @@ const migration016 = fs.readFileSync(
 );
 const adminRoutes = fs.readFileSync(path.resolve(here, '../src/routes/admin.mts'), 'utf8');
 const leaveRoutes = fs.readFileSync(path.resolve(here, '../src/routes/leave.mts'), 'utf8');
-const clientApp = fs.readFileSync(path.resolve(here, '../../client/src/App.tsx'), 'utf8');
-const clientStyles = fs.readFileSync(path.resolve(here, '../../client/src/styles.css'), 'utf8');
+// Client UI lives in K2-style Next.js App Router modules under client/src/{app,components,lib}.
+const readUiTree = (dir: string): string =>
+  fs
+    .readdirSync(dir, { withFileTypes: true })
+    .reduce((acc: string, e: { name: string; isDirectory(): boolean }) => {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) return acc + readUiTree(p);
+      return e.name.endsWith('.tsx') || e.name.endsWith('.ts')
+        ? acc + '\n' + fs.readFileSync(p, 'utf8')
+        : acc;
+    }, '');
+const clientApp = readUiTree(path.resolve(here, '../../client/src'));
+const clientStyles = fs.readFileSync(
+  path.resolve(here, '../../client/src/app/globals.css'),
+  'utf8',
+);
 
 test('Hierarchical RBAC: role classification and platform derivation', () => {
   const superAdmin = { id: 'sa-1', role: 'SUPER_ADMIN', user_type: 'SUPER_ADMIN' };
@@ -327,7 +341,7 @@ test('Database Migration 016: Extends role enum, seeds founding Super Admin, and
 
 test('Frontend UI Contracts: 4-Tier RBAC display, role chips, and confirmation dialog', () => {
   // Verify roleInfo helper
-  assert.match(clientApp, /function roleInfo\(personOrRole\)/);
+  assert.match(clientApp, /function roleInfo\(personOrRole(?::\s*any)?\)/);
   assert.match(clientApp, /role-super-admin/);
   assert.match(clientApp, /role-intern/);
 

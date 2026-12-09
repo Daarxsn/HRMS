@@ -1,0 +1,15 @@
+.attendanceOverviewCard {
+  position: relative;
+}
+
+.attendanceHealthCard {
+  width: 100%;
+}
+
+.attendanceHistoryExplorer {
+  width: 100%;
+}
+
+.attendanceSupportGrid {
+  width: 100%;
+}

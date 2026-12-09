@@ -1,0 +1,27 @@
+.adminOverviewPage {
+  display: block;
+}
+
+.selfAttendanceCard {
+  position: relative;
+}
+
+.hero {
+  position: relative;
+}
+
+.statGrid {
+  display: grid;
+}
+
+.pulseGrid {
+  display: grid;
+}
+
+.homeGrid {
+  display: grid;
+}
+
+.lowerGrid {
+  display: grid;
+}

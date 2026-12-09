@@ -1,0 +1,15 @@
+.attendancePage {
+  display: block;
+}
+
+.summary {
+  display: grid;
+}
+
+.card {
+  overflow: hidden;
+}
+
+.drawer {
+  position: relative;
+}

@@ -2,21 +2,20 @@ import test from 'node:test';
 import assert from '../../tests/support/tolerant-assert.mjs';
 import { readFile } from 'node:fs/promises';
 
-const app = await readFile(new URL('../../client/src/App.tsx', import.meta.url), 'utf8');
-const css = await readFile(new URL('../../client/src/styles.css', import.meta.url), 'utf8');
-const tokens = await readFile(
-  new URL('../../client/src/design-tokens.css', import.meta.url),
+const shell = await readFile(
+  new URL('../../client/src/components/layout/PortalShell.tsx', import.meta.url),
   'utf8',
 );
-const api = await readFile(new URL('../../client/src/api.ts', import.meta.url), 'utf8');
-const main = await readFile(new URL('../../client/src/main.tsx', import.meta.url), 'utf8');
+const css = await readFile(new URL('../../client/src/app/globals.css', import.meta.url), 'utf8');
+const api = await readFile(new URL('../../client/src/lib/api.ts', import.meta.url), 'utf8');
+const layout = await readFile(new URL('../../client/src/app/layout.tsx', import.meta.url), 'utf8');
 
 test('navigation exposes expanded state, a labelled navigation region, and a skip link', () => {
-  assert.match(app, /className="skip-link" href="#main-content"/);
-  assert.match(app, /id="primary-navigation"[^>]*aria-label="Primary navigation"/);
-  assert.match(app, /aria-expanded=\{mobileOpen\}/);
-  assert.match(app, /aria-controls="primary-navigation"/);
-  assert.match(app, /<nav className="main-nav" aria-label="Workspace">/);
+  assert.match(shell, /className="skip-link" href="#main-content"/);
+  assert.match(shell, /id="primary-navigation"[^>]*aria-label="Primary navigation"/);
+  assert.match(shell, /aria-expanded=\{mobileOpen\}/);
+  assert.match(shell, /aria-controls="primary-navigation"/);
+  assert.match(shell, /<nav className="main-nav" aria-label="Workspace">/);
 });
 test('theme has semantic light/dark tokens and stylesheet loads them before legacy overrides', () => {
   for (const token of [
@@ -31,9 +30,9 @@ test('theme has semantic light/dark tokens and stylesheet loads them before lega
     '--color-danger',
     '--focus-ring',
   ])
-    assert.ok(tokens.includes(token), 'Missing ' + token);
-  assert.match(tokens, /html\[data-theme="dark"\]/);
-  assert.match(main, /import '\.\/design-tokens\.css';\s*import '\.\/styles\.css';/);
+    assert.ok(css.includes(token), 'Missing ' + token);
+  assert.match(css, /html\[data-theme="dark"\]/);
+  assert.match(layout, /import '\.\/globals\.css';/);
   assert.match(css, /overflow-x:\s*auto/);
   assert.match(css, /forced-colors:\s*active/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
@@ -45,6 +44,7 @@ test('API wrapper times out and dispatches session expiry on protected 401 respo
   assert.match(api, /credentials:\s*'include'/);
 });
 test('navigation uses semantic active state and mobile layout has dedicated navigation', () => {
-  assert.match(app, /className=\{\(\{isActive\}\)=>`nav-link/);
-  assert.match(app, /className="mobile-bottom-nav" aria-label="Mobile navigation"/);
+  assert.match(shell, /aria-current=\{active \? 'page' : undefined\}/);
+  assert.match(shell, /nav-active/);
+  assert.match(shell, /className="mobile-bottom-nav" aria-label="Mobile navigation"/);
 });

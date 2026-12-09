@@ -24,7 +24,8 @@ const enterpriseRoutes = fs.readFileSync(
 );
 const adminRoutes = fs.readFileSync(path.resolve(here, '../src/routes/admin.mts'), 'utf8');
 const accountRoutes = fs.readFileSync(path.resolve(here, '../src/routes/account.mts'), 'utf8');
-const viteConfig = fs.readFileSync(path.resolve(here, '../../client/vite.config.ts'), 'utf8');
+const nextConfig = fs.readFileSync(path.resolve(here, '../../client/next.config.mjs'), 'utf8');
+const clientPkg = fs.readFileSync(path.resolve(here, '../../client/package.json'), 'utf8');
 
 test('Phase 9 Migration 015: Optimizes high-volume database queries with targeted composite indices (HRMS-DEF-036)', () => {
   // 1. Attendance indexing
@@ -193,16 +194,10 @@ test('Streaming Storage Memory Protection: All binary download endpoints stream 
   );
 });
 
-test('Client-Side Tree-Shaking: Vite Rollup options enforce pure tree-shaking and vendor splitting', () => {
+test('Client-Side Build Architecture: Next.js App Router handles code-splitting and route bundling', () => {
   assert.ok(
-    contains(viteConfig, 'treeshake: {'),
-    'Vite config must declare Rollup treeshake options',
+    contains(nextConfig, 'reactStrictMode: true'),
+    'Next.js config must enable reactStrictMode',
   );
-  assert.ok(
-    contains(viteConfig, 'moduleSideEffects: false'),
-    'Must declare moduleSideEffects: false',
-  );
-  assert.ok(contains(viteConfig, 'vendor-react'), 'Must split vendor-react chunk');
-  assert.ok(contains(viteConfig, 'vendor-icons'), 'Must split vendor-icons chunk');
-  assert.ok(contains(viteConfig, 'chunkSizeWarningLimit: 600'), 'Must define chunk size threshold');
+  assert.ok(contains(clientPkg, '"build": "next build"'), 'Client must build with next build');
 });

@@ -22,13 +22,19 @@ if (createdFixture) {
 
 const { default: app } = await import('../src/index.mts');
 const { pool } = await import('../src/db.mts');
-const appTsx = fs.readFileSync(path.resolve(__dirname, '../../client/src/App.tsx'), 'utf8');
-const viteConfig = fs.readFileSync(path.resolve(__dirname, '../../client/vite.config.ts'), 'utf8');
+const readClientTree = (dir: string): string =>
+  fs
+    .readdirSync(dir, { withFileTypes: true })
+    .reduce((acc: string, e: { name: string; isDirectory(): boolean }) => {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) return acc + readClientTree(p);
+      return e.name.endsWith('.tsx') || e.name.endsWith('.ts')
+        ? acc + '\n' + fs.readFileSync(p, 'utf8')
+        : acc;
+    }, '');
+const appTsx = readClientTree(path.resolve(__dirname, '../../client/src'));
+const clientPkg = fs.readFileSync(path.resolve(__dirname, '../../client/package.json'), 'utf8');
 const vercelJson = fs.readFileSync(path.resolve(__dirname, '../../vercel.json'), 'utf8');
-const clientVercelJson = fs.readFileSync(
-  path.resolve(__dirname, '../../client/vercel.json'),
-  'utf8',
-);
 
 test('Multi-page fallback: non-API deep links stream index.html with no-cache headers', async () => {
   const server = http.createServer(app);
@@ -77,20 +83,16 @@ test('API 404 guard: unhandled /api/* routes fail closed with structured JSON', 
 });
 
 test('Frontend route persistence and 404 page architecture contracts', () => {
-  assert.match(appTsx, /function NotFoundPage/);
+  assert.match(appTsx, /function NotFoundView/);
   assert.match(appTsx, /404 NOT FOUND/);
   assert.match(appTsx, /We couldn’t find that page/);
-  assert.match(appTsx, /path="\*"\s*element=\{<NotFoundPage/);
   assert.match(appTsx, /function PageSkeletonLoader/);
   assert.match(appTsx, /<Suspense fallback=\{<PageSkeletonLoader/);
   assert.match(appTsx, /function getSafeReturnUrl/);
   assert.match(appTsx, /fx_hrms_return_url/);
-  assert.match(viteConfig, /manualChunks/);
-  assert.match(viteConfig, /vendor-react/);
-  assert.match(viteConfig, /vendor-icons/);
+  assert.match(clientPkg, /"build":\s*"next build"/);
   assert.match(vercelJson, /"service":\s*"frontend"/);
   assert.match(vercelJson, /"framework":\s*"nextjs"/);
-  assert.match(clientVercelJson, /"destination":\s*"\/index\.html"/);
 });
 
 test('Next.js multi-page App Router architecture and route contracts', () => {
@@ -98,35 +100,39 @@ test('Next.js multi-page App Router architecture and route contracts', () => {
     path.resolve(__dirname, '../../client/next.config.mjs'),
     'utf8',
   );
-  assert.match(nextConfig, /turbopack/);
-  assert.match(nextConfig, /router-bridge/);
+  assert.match(nextConfig, /reactStrictMode:\s*true/);
   assert.match(nextConfig, /destination:\s*process\.env\.NODE_ENV === 'development'/);
 
-  const appDir = path.resolve(__dirname, '../../client/app');
+  const appDir = path.resolve(__dirname, '../../client/src/app');
   const requiredNextPages = [
-    'page.tsx',
     'layout.tsx',
     'providers.tsx',
+    'globals.css',
     'not-found.tsx',
-    'attendance/page.tsx',
-    'leave/page.tsx',
-    'wfh/page.tsx',
-    'out/page.tsx',
-    'calendar/page.tsx',
-    'profile/page.tsx',
-    'notifications/page.tsx',
-    'documents/page.tsx',
-    'policies/page.tsx',
-    'grievance/page.tsx',
-    'admin/page.tsx',
-    'admin/attendance/page.tsx',
-    'admin/approvals/page.tsx',
-    'admin/reports/page.tsx',
-    'admin/settings/page.tsx',
-    'admin/hr/[[...subTab]]/page.tsx',
-    'admin/audit/page.tsx',
-    'admin/team/page.tsx',
-    'admin/calendar/page.tsx',
+    '(auth)/login/page.tsx',
+    '(portal)/layout.tsx',
+    '(portal)/page.tsx',
+    '(portal)/attendance/page.tsx',
+    '(portal)/leave/page.tsx',
+    '(portal)/wfh/page.tsx',
+    '(portal)/out/page.tsx',
+    '(portal)/calendar/page.tsx',
+    '(portal)/profile/page.tsx',
+    '(portal)/notifications/page.tsx',
+    '(portal)/documents/page.tsx',
+    '(portal)/policies/page.tsx',
+    '(portal)/grievance/page.tsx',
+    '(admin)/layout.tsx',
+    '(admin)/admin/page.tsx',
+    '(admin)/admin/attendance/page.tsx',
+    '(admin)/admin/approvals/page.tsx',
+    '(admin)/admin/reports/page.tsx',
+    '(admin)/admin/settings/page.tsx',
+    '(admin)/admin/hr/[[...subTab]]/page.tsx',
+    '(admin)/admin/audit/page.tsx',
+    '(admin)/admin/team/page.tsx',
+    '(admin)/admin/team/[id]/page.tsx',
+    '(admin)/admin/calendar/page.tsx',
   ];
 
   for (const pageRel of requiredNextPages) {

@@ -1,0 +1,19 @@
+.grid {
+  display: grid;
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+}
+
+.actionRow {
+  display: flex;
+  gap: 6px;
+}
+
+.modalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

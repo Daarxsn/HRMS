@@ -1,0 +1,15 @@
+.reportsPage {
+  display: block;
+}
+
+.filterCard {
+  position: relative;
+}
+
+.executiveStrip {
+  display: grid;
+}
+
+.trendCard {
+  position: relative;
+}

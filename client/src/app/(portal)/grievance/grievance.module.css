@@ -1,0 +1,12 @@
+.page {
+  display: grid;
+}
+
+.layout {
+  display: grid;
+}
+
+.trackRow {
+  display: flex;
+  gap: 8px;
+}

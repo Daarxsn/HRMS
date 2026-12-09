@@ -1,0 +1,14 @@
+.grid {
+  display: grid;
+}
+
+.actionRow {
+  display: flex;
+  gap: 6px;
+}
+
+.modalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

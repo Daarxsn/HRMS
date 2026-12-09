@@ -29,7 +29,18 @@ const enterpriseRoutes = fs.readFileSync(
   path.resolve(here, '../src/routes/enterprise.mts'),
   'utf8',
 );
-const clientApp = fs.readFileSync(path.resolve(here, '../../client/src/App.tsx'), 'utf8');
+// Client UI lives in K2-style Next.js App Router modules under client/src/{app,components,lib}.
+const readUiTree = (dir: string): string =>
+  fs
+    .readdirSync(dir, { withFileTypes: true })
+    .reduce((acc: string, e: { name: string; isDirectory(): boolean }) => {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) return acc + readUiTree(p);
+      return e.name.endsWith('.tsx') || e.name.endsWith('.ts')
+        ? acc + '\n' + fs.readFileSync(p, 'utf8')
+        : acc;
+    }, '');
+const clientApp = readUiTree(path.resolve(here, '../../client/src'));
 
 test('Phase 8 Migration: 014 adds cc_json to email_outbox table safely', () => {
   assert.ok(contains(migration014, 'ALTER TABLE email_outbox'), 'Must alter email_outbox');
@@ -251,7 +262,7 @@ test('Routing Contracts: Enterprise L&D claims integrate dual dispatch and statu
 
 test('Frontend Deep Linking: ApprovalsPage inspects searchParams id and opens ReviewModal directly', () => {
   assert.ok(
-    contains(clientApp, "searchParams.get('id')"),
+    contains(clientApp, "searchParams?.get('id')") || contains(clientApp, "searchParams.get('id')"),
     'ApprovalsPage must check for id param in URL',
   );
   assert.ok(

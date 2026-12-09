@@ -1,0 +1,11 @@
+.grid {
+  display: grid;
+}
+
+.table {
+  width: 100%;
+}
+
+.detailGrid {
+  display: grid;
+}

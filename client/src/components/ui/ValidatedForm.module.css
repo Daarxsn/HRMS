@@ -1,0 +1,9 @@
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fieldError {
+  display: block;
+}

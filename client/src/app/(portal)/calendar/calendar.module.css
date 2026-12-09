@@ -1,0 +1,33 @@
+.mainStage {
+  width: 100%;
+}
+
+.holidaySection {
+  width: 100%;
+}
+
+.rowActions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.deleteButton {
+  color: var(--red, #e53e3e);
+}
+
+.deleteAlert {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.deleteAlertIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.deleteAlertCopy {
+  margin: 4px 0 0;
+  font-size: 13px;
+}

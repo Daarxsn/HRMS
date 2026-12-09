@@ -1,0 +1,68 @@
+.dayHero {
+  position: relative;
+}
+
+.mobileQuickActions {
+  width: 100%;
+}
+
+.overviewAttendanceCard {
+  position: relative;
+}
+
+.announcementBanner {
+  position: relative;
+}
+
+.actionCenter {
+  width: 100%;
+}
+
+.birthdayCard {
+  background: linear-gradient(135deg, rgba(218, 175, 81, 0.16) 0%, rgba(147, 19, 20, 0.08) 100%);
+  border: 1.5px solid var(--fx-gold, #DAAF51);
+  margin-bottom: 20px;
+  padding: 20px 24px;
+}
+
+.birthdayHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.birthdayInfo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.birthdayEmoji {
+  font-size: 32px;
+}
+
+.birthdayTitle {
+  font-size: 18px;
+  color: var(--fx-red, #931314);
+  display: block;
+}
+
+.birthdayCopy {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text, #333);
+}
+
+.birthdayBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(22, 163, 74, 0.15);
+  color: #16a34a;
+  font-weight: 700;
+  font-size: 13px;
+}

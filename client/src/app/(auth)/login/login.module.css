@@ -1,0 +1,34 @@
+.loginPage {
+  min-height: 100svh;
+  display: grid;
+}
+
+.loginArt {
+  position: relative;
+  overflow: hidden;
+}
+
+.loginPanel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.rememberToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  margin: 14px 0 8px;
+  font-size: 13px;
+  color: rgba(242, 241, 235, 0.85);
+  user-select: none;
+}
+
+.rememberCheckbox {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: var(--fx-gold, #daaf51);
+}

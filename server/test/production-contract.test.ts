@@ -50,7 +50,8 @@ const sessionMigration = fs.readFileSync(
 );
 const integration = fs.readFileSync(path.join(root, 'test/integration.ts'), 'utf8');
 const seed = fs.readFileSync(path.join(root, 'src/seed.ts'), 'utf8');
-const vite = fs.readFileSync(path.join(root, '../client/vite.config.ts'), 'utf8');
+const clientPkg = fs.readFileSync(path.join(root, '../client/package.json'), 'utf8');
+const nextConfig = fs.readFileSync(path.join(root, '../client/next.config.mjs'), 'utf8');
 const objectStorage = fs.readFileSync(path.join(root, 'src/object-storage.mts'), 'utf8');
 const vercel = fs.readFileSync(path.join(root, '../vercel.json'), 'utf8');
 const productionConfig = fs.readFileSync(path.join(root, 'src/production-config.mts'), 'utf8');
@@ -63,8 +64,19 @@ const productionSmoke = fs.readFileSync(
   path.join(root, '../.github/workflows/production-smoke.yml'),
   'utf8',
 );
-const app = fs.readFileSync(path.join(root, '../client/src/App.tsx'), 'utf8');
-const main = fs.readFileSync(path.join(root, '../client/src/main.tsx'), 'utf8');
+// Client UI lives in K2-style Next.js App Router modules under client/src/{app,components,lib}.
+const readUiTree = (dir: string): string =>
+  fs
+    .readdirSync(dir, { withFileTypes: true })
+    .reduce((acc: string, e: { name: string; isDirectory(): boolean }) => {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) return acc + readUiTree(p);
+      return e.name.endsWith('.tsx') || e.name.endsWith('.ts')
+        ? acc + '\n' + fs.readFileSync(p, 'utf8')
+        : acc;
+    }, '');
+const app = readUiTree(path.join(root, '../client/src'));
+const main = fs.readFileSync(path.join(root, '../client/src/app/providers.tsx'), 'utf8');
 const e2e = fs.readFileSync(path.join(root, '../e2e/smoke.spec.ts'), 'utf8');
 
 assert.match(index, /health\/live/);
@@ -234,8 +246,8 @@ assert.match(sessionMigration, /ADD COLUMN session_version/);
 assert.match(integration, /API integration smoke verification: PASS/);
 assert.match(seed, /NODE_ENV === 'production'/);
 assert.match(seed, /Database seeding is disabled in production/);
-assert.match(vite, /port: 3000/);
-assert.match(vite, /localhost:3001/);
+assert.match(clientPkg, /--port 3000/);
+assert.match(nextConfig, /127\.0\.0\.1:3001/);
 assert.match(playwright, /127\.0\.0\.1:3000/);
 assert.match(preflight, /Verify Secret Manager versions/);
 assert.match(preflight, /Verify private attachment bucket/);
@@ -347,7 +359,7 @@ assert.match(workplace, /Readable\.from\(object\.buffer\)\.pipe\(res\)/);
 assert.match(workplace, /router\.delete\('\/calendar\/:date'/);
 assert.match(workplace, /National statutory holidays cannot be deleted/);
 
-const clientApp = fs.readFileSync(path.join(root, '../client/src/App.tsx'), 'utf8');
+const clientApp = readUiTree(path.join(root, '../client/src'));
 assert.match(clientApp, /function DeactivateConfirmModal/);
 assert.match(clientApp, /function DeleteHolidayModal/);
 assert.doesNotMatch(clientApp, /window\.confirm\('Deactivate/);

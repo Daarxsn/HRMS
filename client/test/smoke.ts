@@ -3,33 +3,52 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
-const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const enterprise = fs.readFileSync(path.join(root, 'src/EnterpriseHRPage.tsx'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'src/styles.css'), 'utf8');
 
-const api = fs.readFileSync(path.join(root, 'src/api.ts'), 'utf8');
-const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+// Client UI lives in K2-style Next.js App Router modules under client/src/{app,components,lib}.
+function readAllByExt(dir: string, exts: string[]): string {
+  let out = '';
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) out += readAllByExt(p, exts);
+    else if (exts.some((ext) => entry.name.endsWith(ext))) out += '\n' + fs.readFileSync(p, 'utf8');
+  }
+  return out;
+}
+const app = readAllByExt(path.join(root, 'src'), ['.tsx', '.ts']);
+const enterprise =
+  readAllByExt(path.join(root, 'src/components/hr'), ['.tsx']) +
+  readAllByExt(path.join(root, 'src/app/(admin)/admin/hr'), ['.tsx']) +
+  readAllByExt(path.join(root, 'src/app/(portal)/documents'), ['.tsx']) +
+  readAllByExt(path.join(root, 'src/app/(portal)/policies'), ['.tsx']) +
+  readAllByExt(path.join(root, 'src/app/(portal)/grievance'), ['.tsx']);
+const css =
+  fs.readFileSync(path.join(root, 'src/app/globals.css'), 'utf8') +
+  readAllByExt(path.join(root, 'src'), ['.module.css']);
+
+const api = fs.readFileSync(path.join(root, 'src/lib/api.ts'), 'utf8');
+const layout = fs.readFileSync(path.join(root, 'src/app/layout.tsx'), 'utf8');
+const vercel = fs.readFileSync(path.join(root, '../vercel.json'), 'utf8');
 const manifest = fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8');
 const sw = fs.readFileSync(path.join(root, 'src/sw.ts'), 'utf8');
 
 const requiredRoutes = [
-  'path="/attendance"',
-  'path="/leave"',
-  'path="/wfh"',
-  'path="/out"',
-  'path="/documents"',
-  'path="/calendar"',
-  'path="/profile"',
-  'path="/team"',
-  'path="/admin-attendance"',
-  'path="/approvals"',
-  'path="/reports"',
-  'path="/settings"',
-  'path="/audit"',
+  'src/app/(portal)/attendance/page.tsx',
+  'src/app/(portal)/leave/page.tsx',
+  'src/app/(portal)/wfh/page.tsx',
+  'src/app/(portal)/out/page.tsx',
+  'src/app/(portal)/documents/page.tsx',
+  'src/app/(portal)/calendar/page.tsx',
+  'src/app/(portal)/profile/page.tsx',
+  'src/app/(admin)/admin/team/page.tsx',
+  'src/app/(admin)/admin/attendance/page.tsx',
+  'src/app/(admin)/admin/approvals/page.tsx',
+  'src/app/(admin)/admin/reports/page.tsx',
+  'src/app/(admin)/admin/settings/page.tsx',
+  'src/app/(admin)/admin/audit/page.tsx',
 ];
 
 for (const route of requiredRoutes) {
-  assert.ok(app.includes(route), `Missing frontend route contract: ${route}`);
+  assert.ok(fs.existsSync(path.join(root, route)), `Missing frontend route contract: ${route}`);
 }
 
 assert.ok(contains(app, 'AppErrorBoundary'), 'React error boundary contract missing');
@@ -89,7 +108,10 @@ assert.ok(
   contains(app, 'The last day cannot be before the first day.'),
   'Leave date range validation contract missing',
 );
-assert.ok(contains(app, 'path="/notifications"'), 'Employee notifications route contract missing');
+assert.ok(
+  fs.existsSync(path.join(root, 'src/app/(portal)/notifications/page.tsx')),
+  'Employee notifications route contract missing',
+);
 assert.ok(
   contains(app, "get('/account/notifications')"),
   'Employee notifications API integration contract missing',
@@ -114,10 +136,10 @@ assert.ok(
 );
 assert.ok(contains(manifest, '"display": "standalone"'), 'PWA standalone display contract missing');
 assert.ok(
-  !contains(index, 'http-equiv="Permissions-Policy"'),
+  !contains(layout, 'http-equiv="Permissions-Policy"'),
   'Permissions-Policy must be delivered as an HTTP response header, not an HTML meta tag',
 );
-assert.ok(contains(index, 'strict-origin-when-cross-origin'), 'Referrer policy contract missing');
+assert.ok(contains(vercel, 'strict-origin-when-cross-origin'), 'Referrer policy contract missing');
 
 for (const secretName of ['JWT_SECRET', 'DB_PASSWORD', 'GCS_PRIVATE_KEY']) {
   assert.ok(
@@ -209,7 +231,7 @@ assert.ok(
   'Theme regression coverage must include profile data grids',
 );
 assert.ok(
-  contains(app, "function Card({ children, className='', ...props })"),
+  contains(app, 'export function Card(') && contains(app, '...props'),
   'Shared cards must forward ids and accessibility attributes',
 );
 assert.ok(
@@ -273,7 +295,7 @@ assert.ok(
 );
 
 assert.ok(
-  contains(app, 'function locationFailureMessage(error, action='),
+  contains(app, 'export function locationFailureMessage('),
   'Geolocation errors need a shared, code-specific explanation',
 );
 assert.ok(
@@ -307,10 +329,8 @@ assert.ok(
   'Admin dashboard must not show a false clear queue on an API failure',
 );
 assert.ok(
-  contains(
-    app,
-    "try{return localStorage.getItem('hrms-people-view')||'cards';}catch{return 'cards';}",
-  ),
+  contains(app, "localStorage.getItem('hrms-people-view')") &&
+    contains(app, "if (saved === 'cards' || saved === 'table') setView(saved); } catch {}"),
   'People view must work when local storage is unavailable',
 );
 assert.ok(

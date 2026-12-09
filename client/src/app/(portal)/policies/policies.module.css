@@ -1,0 +1,14 @@
+.page {
+  display: grid;
+}
+
+.filterBar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0 20px;
+}
+
+.policyList {
+  display: grid;
+}
