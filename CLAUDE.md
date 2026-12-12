@@ -38,17 +38,22 @@ TypeScript runs natively — dev, tests, migrate and seed all use `node --experi
 
 ## Architecture
 
-### Client — Next.js canonical, Vite legacy (important)
+### Client — Next.js App Router
 
-The UI exists in two layers and this trips people up:
+The client (`client/`) is a single Next.js 16 App Router app (React 19). An earlier Vite SPA (a ~2800-line `App.tsx`, `react-router-dom`, and a `router-bridge.tsx` shim) was fully removed — ignore any older doc or code comment that still mentions `App.tsx`, `EnterpriseHRPage.tsx`, the `<Routes>` fallback tree, or a `react-router-dom` alias. There is no Vite build in `client/` anymore (`client/dist` is a stale legacy artifact; see the server note on the static fallback).
 
-- `client/src/App.tsx` (~2800 lines) + `client/src/EnterpriseHRPage.tsx` are the real application — the original Vite SPA, built with `react-router-dom` and a single `AppContext`. Nearly all UI, screens and logic live here.
-- `client/app/**` is a thin Next.js App Router shell. Each `page.tsx` is a small `'use client'` wrapper that imports screens from `../src/App` (e.g. `app/page.tsx` renders `AdminHome`/`EmployeeHome`). `app/providers.tsx` wires `AppContext`, Google OAuth, session boot and the `Shell`.
-- `client/src/router-bridge.tsx` shims `react-router-dom` (`Link`, `useNavigate`, `useLocation`, `useSearchParams`, …) onto `next/navigation`. `next.config.mjs` aliases `react-router-dom` → this file for both webpack and turbopack. So SPA code keeps its router imports while actually running on Next routing. When adding navigation, use the react-router-style API; it resolves to Next under the hood.
+- **Routing** is file-based under `client/src/app/**`, split into three route groups, each with its own `layout.tsx`:
+  - `(auth)` — just `/login`.
+  - `(portal)` — employee self-service (`attendance`, `leave`, `wfh`, `calendar`, `policies`, `profile`, `documents`, `grievance`, `notifications`, `out`, and the home `page.tsx`).
+  - `(admin)` — admin/HR (`admin`, `approvals`, `team`, `reports`, `audit`, `settings`, `admin-attendance`, plus a nested `admin/*` tree including `admin/hr/[[...subTab]]` and `admin/team/[id]`).
+  - The portal/admin layouts wrap pages in access gates (`PortalAuthGate`, `AdminGate`) from `src/components/layout`.
+- **App state** is one React context. `client/src/app/providers.tsx` (`AppProviders`) wires `GoogleOAuthProvider`, session boot, toast, notifications and theme, and provides `AppContext` (defined in `client/src/lib/app-context.tsx`). Screens read it with `useApp()`.
+- **API calls** go through `client/src/lib/api.ts` (`get`/`post`/… helpers against `/api/*`). Other shared logic sits in `src/lib/`: `auth-utils.ts`, `nav.ts`, `role-info.ts`, `location.ts`, `pdf-report.ts`.
+- **Components** are in `client/src/components/`: `ui/` (design-system primitives — `Button`, `Card`, `Drawer`, `EmptyState`, … each with a co-located `.module.css`), `layout/` (`PortalShell`, `CommandPalette`, `NotificationPopover`, the gates), and `hr/` (enterprise HR tabs — `HrAssetsTab`, `HrGrievancesTab`, `HrLearningTab`, `HrEncashmentsTab`, `EnterpriseShared`, …).
+- **Styling**: global tokens in `client/src/app/globals.css`; everything else is co-located CSS modules (`*.module.css`). There is no `styles.css`.
+- Navigate the Next way — `next/navigation` and `next/link` directly. Next dev serves on port 3000 and proxies `/api/*` to `INTERNAL_API_ORIGIN || http://127.0.0.1:3001` in development via `next.config.mjs` `rewrites`.
 
-Next.js (`client/package.json` `dev`/`build`/`start`) is the production frontend. The Vite config (`dev:vite`, `build:vite`) is legacy and not the deploy path — prefer Next commands.
-
-**Source-grep contract tests.** `server/test/ui-contract.test.ts`, `server/test/multi-page-routing.test.ts` and `client/test/smoke.ts` read `App.tsx`, `styles.css`, `api.ts`, `vite.config.ts` etc. as text and `assert` on literal strings (`path="/attendance"` route literals in the `<Routes>` fallback tree, ARIA attributes, UI copy such as "What needs your attention", API paths). Renaming a route, label or CSS token in `App.tsx` can fail these tests even though the app works — update the assertion in the same change. The `<Routes>` tree inside `Shell` is only the fallback when no `children` are passed; Next pages pass their screen as `children`, so a new page needs both a `client/app/<route>/page.tsx` and (to satisfy the contracts) a matching `<Route>` entry.
+**Source-grep contract tests.** `server/test/ui-contract.test.ts`, `server/test/multi-page-routing.test.ts` and `client/test/smoke.ts` read client source as text and `assert` on literal strings, all via `tests/support/tolerant-assert.mjs` (so pure formatting changes don't break them). `multi-page-routing.test.ts` asserts each route has its own `page.tsx`; `smoke.ts` recursively reads `client/src/{app,components,lib}` plus `globals.css` and the CSS modules, checking ARIA attributes, UI copy and API paths; `ui-contract.test.ts` reads `src/app/layout.tsx`, `src/lib/api.ts`, files under `src/app/**` and `vercel.json`. Renaming a route, moving a component, or editing UI copy / an API path can fail these even though the app works — update the assertion in the same change. A new page needs both its `client/src/app/<group>/<route>/page.tsx` and a matching literal in `multi-page-routing.test.ts`.
 
 ### Server — Express 5 + mysql2
 
