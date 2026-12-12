@@ -1,0 +1,145 @@
+.profilePage {
+  display: grid;
+  gap: 18px;
+  max-width: 1240px;
+}
+
+.sessionHeaderCopy {
+  flex: 1;
+}
+
+.sessionsLoading {
+  padding: 20px 0;
+}
+
+.sessionsError {
+  margin: 10px 0;
+}
+
+.sessionsList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.sessionItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border, #e5e7eb);
+  background: var(--ui-surface, #ffffff);
+}
+
+.sessionItemCurrent {
+  background: var(--ui-surface-subtle, #fafafb);
+}
+
+.sessionInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sessionIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--ui-text-muted, #6b7280);
+}
+
+.sessionIconCurrent {
+  background: rgba(30, 90, 64, 0.1);
+  color: var(--green-primary, #1e5a40);
+}
+
+.sessionTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sessionTitle {
+  font-size: 13px;
+  color: var(--ui-text, #253831);
+}
+
+.sessionCurrentPill {
+  font-size: 11px;
+  padding: 2px 8px;
+}
+
+.sessionSubMeta {
+  font-size: 11px;
+  color: var(--ui-text-muted, #6b7280);
+}
+
+.sessionMetaLine {
+  font-size: 11px;
+  color: var(--ui-text-muted, #6b7280);
+  display: block;
+  margin-top: 2px;
+}
+
+.revokeButton {
+  color: var(--red, #dc2626);
+  border-color: rgba(220, 38, 38, 0.2);
+}
+
+.learningCard {
+  margin-top: 20px;
+}
+
+.learningLoading {
+  padding: 24px;
+  text-align: center;
+}
+
+.learningProgress {
+  margin-bottom: 16px;
+}
+
+.learningGrid {
+  margin-bottom: 16px;
+}
+
+.learningRemaining {
+  color: var(--brand-gold, #daaf51);
+}
+
+.learningForm {
+  padding: 16px;
+  background: var(--canvas-subtle, #f9fafb);
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #eee);
+  margin-bottom: 16px;
+}
+
+.learningFormTitle {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.learningFormActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.rejectionNote {
+  color: var(--brand-red, #931314);
+  display: block;
+  margin-top: 2px;
+}
+
+.emptyClaimsText {
+  font-size: 13px;
+  color: var(--text-muted, #777);
+  margin: 8px 0 0;
+}

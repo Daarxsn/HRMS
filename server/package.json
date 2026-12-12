@@ -15,6 +15,7 @@
     "test:integration": "node --experimental-strip-types test/integration.ts",
     "test": "node --experimental-strip-types --test test/policy.test.ts test/production-contract.test.ts test/object-storage.test.ts test/security.test.ts test/email-outbox.test.ts test/ui-contract.test.ts test/multi-page-routing.test.ts test/benefits-and-policies.test.ts test/email-routing.test.ts test/performance-and-indexing.test.ts test/rbac-and-role-management.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src test",
     "test:migration-rehearsal": "node --experimental-strip-types test/migration-rehearsal.ts",
     "test:backup-restore": "node --experimental-strip-types test/backup-restore-rehearsal.ts",
     "bench:db-pool": "node --experimental-strip-types test/connection-pool-benchmark.ts",

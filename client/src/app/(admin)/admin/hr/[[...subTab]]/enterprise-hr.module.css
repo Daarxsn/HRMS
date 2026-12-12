@@ -1,0 +1,20 @@
+.page {
+  display: grid;
+}
+
+.hero {
+  display: flex;
+}
+
+.tabs {
+  display: flex;
+}
+
+.tabPanel {
+  display: grid;
+  gap: inherit;
+}
+
+.toast {
+  position: fixed;
+}

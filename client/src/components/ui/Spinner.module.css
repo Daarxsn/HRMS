@@ -1,0 +1,10 @@
+.spinner {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.large {
+  width: 30px;
+  height: 30px;
+  border-width: 3px;
+}

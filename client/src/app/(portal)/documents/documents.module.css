@@ -1,0 +1,7 @@
+.page {
+  display: grid;
+}
+
+.card {
+  min-width: 0;
+}

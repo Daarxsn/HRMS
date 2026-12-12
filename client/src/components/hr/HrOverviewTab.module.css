@@ -1,0 +1,11 @@
+.grid {
+  display: grid;
+}
+
+.wide {
+  min-width: 0;
+}
+
+.metrics {
+  min-width: 0;
+}

@@ -1,0 +1,17 @@
+.settingsPage {
+  display: block;
+}
+
+.layout {
+  display: grid;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+}

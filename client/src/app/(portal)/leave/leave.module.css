@@ -1,0 +1,76 @@
+.leaveBalanceGrid {
+  width: 100%;
+}
+
+.leaveUpcomingStrip {
+  width: 100%;
+}
+
+.leaveLayout {
+  width: 100%;
+}
+
+.leaveEncashmentCard {
+  margin-top: 24px;
+}
+
+.encashmentSpinnerWrap {
+  padding: 24px;
+  text-align: center;
+}
+
+.encashmentEligibleBox {
+  padding: 16px;
+  background: rgba(218, 175, 81, 0.08);
+  border-radius: 10px;
+  border: 1px solid var(--brand-gold, #DAAF51);
+}
+
+.encashmentEligibleHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.encashmentTenureLabel {
+  font-weight: 700;
+  color: var(--brand-dark, #111);
+}
+
+.encashmentBalanceMeta {
+  font-size: 13px;
+  color: #666;
+}
+
+.encashmentForm {
+  display: grid;
+  grid-template-columns: 130px 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.encashmentIneligibleBox {
+  padding: 16px;
+  background: var(--canvas-subtle, #f8f9fa);
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, #e5e7eb);
+}
+
+.encashmentIneligibleText {
+  margin: 0;
+  color: var(--text-muted, #666);
+  font-size: 13px;
+}
+
+.encashmentHistoryWrap {
+  margin-top: 16px;
+}
+
+.encashmentHistoryTitle {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}

@@ -1,0 +1,19 @@
+.teamPage {
+  display: block;
+}
+
+.heroStrip {
+  position: relative;
+}
+
+.tableCard {
+  overflow: hidden;
+}
+
+.cardGrid {
+  display: grid;
+}
+
+.drawer {
+  position: relative;
+}

@@ -4,17 +4,21 @@ const APP_SHELL = ['/', '/manifest.webmanifest', '/pwa-icon.svg'];
 
 worker.addEventListener('install', (event: any) => {
   event.waitUntil(
-    caches.open(CACHE)
+    caches
+      .open(CACHE)
       .then((cache: Cache) => cache.addAll(APP_SHELL))
-      .then(() => worker.skipWaiting())
+      .then(() => worker.skipWaiting()),
   );
 });
 
 worker.addEventListener('activate', (event: any) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys: string[]) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => worker.clients.claim())
+    caches
+      .keys()
+      .then((keys: string[]) =>
+        Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))),
+      )
+      .then(() => worker.clients.claim()),
   );
 });
 
@@ -32,7 +36,7 @@ worker.addEventListener('fetch', (event: any) => {
           caches.open(CACHE).then((cache: Cache) => cache.put(request, copy));
           return response;
         })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match('/')))
+        .catch(() => caches.match(request).then((cached) => cached || caches.match('/'))),
     );
     return;
   }
@@ -49,6 +53,6 @@ worker.addEventListener('fetch', (event: any) => {
         })
         .catch(() => cached);
       return cached || network;
-    })
+    }),
   );
 });

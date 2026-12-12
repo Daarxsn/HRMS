@@ -9,7 +9,7 @@ const migrationCandidates = [
   path.join(here, '../migrations'),
   path.join(here, '../../migrations'),
   path.resolve(process.cwd(), 'migrations'),
-  path.resolve(process.cwd(), 'server/migrations')
+  path.resolve(process.cwd(), 'server/migrations'),
 ];
 
 function splitSqlStatements(sql: string): string[] {
@@ -54,7 +54,12 @@ export async function runAutoMigrations(): Promise<{ applied: string[]; skipped:
   }
 
   if (!migrationDir) {
-    console.warn(JSON.stringify({ type: 'auto_migration_warning', message: 'Migration directory could not be located; auto-migration skipped.' }));
+    console.warn(
+      JSON.stringify({
+        type: 'auto_migration_warning',
+        message: 'Migration directory could not be located; auto-migration skipped.',
+      }),
+    );
     return { applied: [], skipped: 0 };
   }
 
@@ -64,10 +69,17 @@ export async function runAutoMigrations(): Promise<{ applied: string[]; skipped:
 
   try {
     connection = await pool.getConnection();
-    const [lockRows]: any = await connection.query('SELECT GET_LOCK(?, 10) AS acquired', [lockName]);
+    const [lockRows]: any = await connection.query('SELECT GET_LOCK(?, 10) AS acquired', [
+      lockName,
+    ]);
     lockAcquired = Number(lockRows[0]?.acquired) === 1;
     if (!lockAcquired) {
-      console.warn(JSON.stringify({ type: 'auto_migration_lock', message: 'Could not acquire migration lock within 10s; skipping startup migration.' }));
+      console.warn(
+        JSON.stringify({
+          type: 'auto_migration_lock',
+          message: 'Could not acquire migration lock within 10s; skipping startup migration.',
+        }),
+      );
       return { applied: [], skipped: 0 };
     }
 
@@ -96,21 +108,33 @@ export async function runAutoMigrations(): Promise<{ applied: string[]; skipped:
           await connection.query(statement);
         } catch (stmtErr: any) {
           // Allow idempotent execution if table, column, or key already exists
-          if (stmtErr?.code === 'ER_DUP_FIELDNAME' || stmtErr?.code === 'ER_TABLE_EXISTS_ERROR' || stmtErr?.code === 'ER_DUP_KEYNAME') {
+          if (
+            stmtErr?.code === 'ER_DUP_FIELDNAME' ||
+            stmtErr?.code === 'ER_TABLE_EXISTS_ERROR' ||
+            stmtErr?.code === 'ER_DUP_KEYNAME'
+          ) {
             continue;
           }
           throw stmtErr;
         }
       }
 
-      await connection.execute('INSERT INTO schema_migrations (version, checksum) VALUES (?, ?)', [file, checksum]);
+      await connection.execute('INSERT INTO schema_migrations (version, checksum) VALUES (?, ?)', [
+        file,
+        checksum,
+      ]);
       applied.push(file);
       console.log(JSON.stringify({ type: 'auto_migration_applied', file }));
     }
 
     return { applied, skipped: files.length - applied.length };
   } catch (error: any) {
-    console.error(JSON.stringify({ type: 'auto_migration_error', error: String(error?.stack || error?.message || error) }));
+    console.error(
+      JSON.stringify({
+        type: 'auto_migration_error',
+        error: String(error?.stack || error?.message || error),
+      }),
+    );
     return { applied: [], skipped: 0 };
   } finally {
     if (connection) {

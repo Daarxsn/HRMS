@@ -1,0 +1,16 @@
+.summary {
+  display: grid;
+}
+
+.toolbar {
+  display: flex;
+}
+
+.card {
+  overflow: hidden;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+}

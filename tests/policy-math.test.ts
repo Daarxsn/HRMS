@@ -17,7 +17,7 @@ import {
   isScheduledWorkday,
   isAttendanceAllowed,
   parseOfficeNetworkIps,
-  isOfficeNetworkIpAllowed
+  isOfficeNetworkIpAllowed,
 } from './server/src/policy.mts';
 
 describe('Policy Math & Attendance Status', () => {
@@ -107,7 +107,7 @@ describe('Leave Accrual & Tenure Policy Mathematics', () => {
       '2025-04-01',
       'INACTIVE',
       '2026-06-15',
-      15
+      15,
     );
     expect(res.reviewRequired).toBe(false);
     expect(res.accrualAsOf).toBe('2026-06-15');
@@ -119,7 +119,7 @@ describe('Leave Accrual & Tenure Policy Mathematics', () => {
       '2025-04-01',
       'INACTIVE',
       null,
-      15
+      15,
     );
     expect(unreviewed.reviewRequired).toBe(true);
   });

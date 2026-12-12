@@ -1,0 +1,4 @@
+# Mechanical reformat, no behaviour change. GitHub honours this file automatically.
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Prettier reformat of all source
+e8466982e915551753d825ad426af2dd2a005ba5

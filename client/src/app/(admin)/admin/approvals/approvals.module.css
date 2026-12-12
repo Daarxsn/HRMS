@@ -1,0 +1,15 @@
+.approvalsPage {
+  display: block;
+}
+
+.commandBar {
+  display: grid;
+}
+
+.workspace {
+  overflow: hidden;
+}
+
+.list {
+  display: grid;
+}

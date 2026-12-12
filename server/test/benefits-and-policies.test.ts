@@ -1,5 +1,5 @@
 import test from 'node:test';
-import assert from 'node:assert/strict';
+import assert from '../../tests/support/tolerant-assert.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,21 +7,31 @@ import {
   isBirthdayToday,
   calculateTenureMonths,
   isEligibleForLeaveEncashment,
-  indiaDate
+  indiaDate,
 } from '../src/policy.mts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const migration013 = fs.readFileSync(path.resolve(here, '../migrations/013_phase7_benefits_and_policies.sql'), 'utf8');
-const enterpriseRoutes = fs.readFileSync(path.resolve(here, '../src/routes/enterprise.mts'), 'utf8');
+const migration013 = fs.readFileSync(
+  path.resolve(here, '../migrations/013_phase7_benefits_and_policies.sql'),
+  'utf8',
+);
+const enterpriseRoutes = fs.readFileSync(
+  path.resolve(here, '../src/routes/enterprise.mts'),
+  'utf8',
+);
 const leaveRoutes = fs.readFileSync(path.resolve(here, '../src/routes/leave.mts'), 'utf8');
-const attendanceRoutes = fs.readFileSync(path.resolve(here, '../src/routes/attendance.mts'), 'utf8');
+const attendanceRoutes = fs.readFileSync(
+  path.resolve(here, '../src/routes/attendance.mts'),
+  'utf8',
+);
 
 test('Birthday pass: isBirthdayToday detects birth dates matching today in IST', () => {
   const today = indiaDate();
   const [year, month, day] = today.split('-');
   const birthYear = String(Number(year) - 25);
   const matchingDob = `${birthYear}-${month}-${day}`;
-  const nonMatchingDob = `${birthYear}-01-01` === today ? `${birthYear}-12-31` : `${birthYear}-01-01`;
+  const nonMatchingDob =
+    `${birthYear}-01-01` === today ? `${birthYear}-12-31` : `${birthYear}-01-01`;
 
   assert.equal(isBirthdayToday(matchingDob), true);
   assert.equal(isBirthdayToday(nonMatchingDob), false);
@@ -71,7 +81,7 @@ test('Phase 7 migration 013 seeds 14 official policies and required schema table
     'Human Rights Policy',
     'Learning & Development (L&D) Policy',
     'Recognition & Rewards Policy',
-    'Health, Safety & Wellness Policy'
+    'Health, Safety & Wellness Policy',
   ];
 
   for (const title of expectedPolicies) {

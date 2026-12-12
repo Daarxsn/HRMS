@@ -1,0 +1,11 @@
+.auditPage {
+  display: block;
+}
+
+.banner {
+  display: flex;
+}
+
+.tableCard {
+  overflow: hidden;
+}

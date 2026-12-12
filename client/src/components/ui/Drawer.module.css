@@ -1,0 +1,8 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+}
+
+.panel {
+  height: 100%;
+}
