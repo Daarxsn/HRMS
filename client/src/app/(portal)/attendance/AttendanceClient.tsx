@@ -4,22 +4,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
-  ArrowRight,
   CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
-  CircleHelp,
-  Clock3,
-  Fingerprint,
-  House,
   LogIn,
   LogOut,
-  MapPin,
   RefreshCw,
   Send,
-  ShieldCheck,
   Timer,
   X,
 } from 'lucide-react';
@@ -271,63 +264,64 @@ export default function AttendanceClient() {
           ? 'Complete'
           : 'In progress'
         : 'Not checked in';
-  const presentRows = rows.filter(
-    (r) => ['ON_TIME', 'LATE_ENTRY'].includes(r.status) || r.check_in_at,
-  );
-  const lateRows = rows.filter((r) => r.status === 'LATE_ENTRY');
-  const absentRows = rows.filter((r) => r.status === 'ABSENT');
-  const leaveRows = rows.filter((r) => r.status === 'ON_LEAVE');
-  const considered = Math.max(1, presentRows.length + absentRows.length);
-  const healthPercent = Math.round((presentRows.length / considered) * 100);
+  const tone =
+    statusLabel === 'In progress'
+      ? styles.active
+      : statusLabel === 'Not checked in'
+        ? styles.pending
+        : styles.neutral;
 
   return (
     <>
       <PageTitle
-        eyebrow="YOUR TIME, YOUR RECORD"
+        eyebrow={new Intl.DateTimeFormat('en-IN', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+        })
+          .format(new Date(today + 'T12:00:00'))
+          .toUpperCase()}
         title="Attendance"
-        description="A clear history of your attendance without exposing worked-hour details."
         action={
-          <button
-            className="button button-soft"
-            type="button"
-            onClick={() => void load()}
-            disabled={loading}
-          >
-            <RefreshCw size={16} />
-            {loading ? ' Refreshing…' : ' Refresh'}
-          </button>
+          <div className={styles.titleActions}>
+            <button
+              className="button button-soft"
+              type="button"
+              onClick={() => setCorrectionOpen(true)}
+            >
+              Request correction
+            </button>
+            <button className="button button-soft" type="button" onClick={() => setFlexOpen(true)}>
+              <Timer size={16} /> Flex start
+            </button>
+          </div>
         }
       />
       {error && <InlineError>{error}</InlineError>}
-      <Card
-        className={`${styles.attendanceOverviewCard} attendance-overview-card attendance-redesign`}
-      >
-        <div className="attendance-overview-main">
-          <div className="attendance-overview-kicker">
-            <span className="eyebrow">TODAY · {today}</span>
-            <span className="attendance-live-badge">
-              <i className="pulse-dot" /> LIVE
-            </span>
-          </div>
+      <Card className={`${styles.today} attendance-overview-card`}>
+        <div className={styles.todayCopy}>
+          <span className={`${styles.status} ${tone}`}>
+            <i aria-hidden="true" /> {statusLabel}
+          </span>
           <h2>
             {todayHoliday
               ? todayHoliday.name
               : statusLabel === 'Complete'
-                ? 'Attendance recorded.'
+                ? `Checked in ${formatTime(current.check_in_at)} · out ${formatTime(current.check_out_at)}`
                 : statusLabel === 'In progress'
-                  ? 'You checked in at ' + formatTime(current.check_in_at) + '.'
-                  : 'Ready when you are.'}
+                  ? `Checked in at ${formatTime(current.check_in_at)}`
+                  : 'Not checked in yet'}
           </h2>
           <p>
             {todayHoliday
-              ? 'No attendance action is expected today.'
-              : statusLabel === 'Complete'
-                ? 'Your attendance entry is complete for today.'
-                : statusLabel === 'In progress'
-                  ? 'Your workday is underway. Check out when you finish.'
+              ? 'Company holiday. No attendance expected.'
+              : statusLabel === 'In progress'
+                ? 'Check out when you finish.'
+                : statusLabel === 'Complete'
+                  ? 'Your day is recorded.'
                   : remoteCheckInAvailable
-                    ? 'WFH access is enabled. Check in remotely without GPS, office Wi-Fi, or office geofencing.'
-                    : 'Check in when you arrive. Your office location is verified only when you press the attendance action.'}
+                    ? 'WFH is enabled, so you can check in remotely.'
+                    : 'Report between 9:00 and 9:30 AM. Location is checked once, only when you tap.'}
           </p>
           {actionStage && (
             <small className="attendance-progress" role="status" aria-live="polite">
@@ -343,146 +337,42 @@ export default function AttendanceClient() {
               </button>
             </div>
           )}
-          <div className="attendance-overview-meta">
-            <span>
-              <Clock3 size={15} /> 9:00–9:30 AM report window
-            </span>
-            <span>
-              <ShieldCheck size={15} /> One-time verification
-            </span>
-            <span>
-              {remoteCheckInAvailable ? <House size={15} /> : <MapPin size={15} />}{' '}
-              {remoteCheckInAvailable ? 'Remote check-in enabled' : 'Pune HQ'}
-            </span>
-          </div>
         </div>
-        <div className="attendance-overview-state">
-          <div
-            className={
-              'attendance-state-ring attendance-state-' +
-              statusLabel.toLowerCase().replaceAll(' ', '-')
-            }
-          >
-            {statusLabel === 'Complete' ? (
-              <Check size={28} />
-            ) : statusLabel === 'In progress' ? (
-              <Clock3 size={28} />
-            ) : todayHoliday ? (
-              <CalendarDays size={28} />
-            ) : (
-              <Fingerprint size={28} />
-            )}
-          </div>
-          <b>{statusLabel}</b>
+        <div className={styles.todayActions}>
           {todayHoliday ? (
-            <Link className="button button-soft button-small" href="/calendar">
+            <Link className="button button-soft" href="/calendar">
               View calendar
             </Link>
           ) : !attendanceAvailable ? (
-            <Button size="small" loading={loading} icon={RefreshCw} onClick={() => void load()}>
+            <Button loading={loading} icon={RefreshCw} onClick={() => void load()}>
               Retry attendance
             </Button>
           ) : statusLabel === 'In progress' ? (
-            <Button
-              size="small"
-              loading={actionBusy}
-              icon={LogOut}
-              onClick={() => punch('check-out')}
-            >
+            <Button loading={actionBusy} icon={LogOut} onClick={() => punch('check-out')}>
               Check out
             </Button>
           ) : statusLabel === 'Complete' ? (
-            <Link className="button button-soft button-small" href="/">
-              Overview
-            </Link>
+            <span className={styles.done}>
+              <Check size={16} /> Done for today
+            </span>
           ) : (
-            <Button
-              size="small"
-              loading={actionBusy}
-              icon={LogIn}
-              onClick={() => punch('check-in')}
-            >
+            <Button loading={actionBusy} icon={LogIn} onClick={() => punch('check-in')}>
               {remoteCheckInAvailable ? 'Check in remotely' : 'Check in'}
             </Button>
           )}
           {!todayHoliday && !current?.check_in_at && remoteCheckInAvailable && (
             <button
               type="button"
-              className="text-link attendance-office-alternative"
+              className="text-link"
               onClick={() => void punch('check-in', 'OFFICE')}
               disabled={actionBusy}
             >
               At the office? Check in with office verification
             </button>
           )}
-          <small className="attendance-last-updated">Auto-refreshes every 30 sec</small>
-        </div>
-      </Card>
-      <Card className={`${styles.attendanceHealthCard} attendance-health-card`}>
-        <div className="attendance-health-head">
-          <div>
-            <span className="eyebrow">ATTENDANCE PATTERN</span>
-            <h2>Your year at a glance</h2>
-            <p>A calm summary of the days recorded so far.</p>
-          </div>
-          <div className="attendance-health-score">
-            <b>{loading ? '—' : healthPercent}%</b>
-            <small>present pattern</small>
-          </div>
-        </div>
-        <div className="attendance-health-metrics">
-          <div>
-            <span className="health-bar green" />
-            <b>{loading ? '—' : presentRows.length}</b>
-            <small>Present</small>
-          </div>
-          <div>
-            <span className="health-bar red" />
-            <b>{loading ? '—' : lateRows.length}</b>
-            <small>Late</small>
-          </div>
-          <div>
-            <span className="health-bar gold" />
-            <b>{loading ? '—' : leaveRows.length}</b>
-            <small>Leave</small>
-          </div>
-          <div>
-            <span className="health-bar gray" />
-            <b>{loading ? '—' : absentRows.length}</b>
-            <small>Absent</small>
-          </div>
         </div>
       </Card>
       <AttendanceHistoryExplorer rows={rows} loading={loading} />
-      <div className={`${styles.attendanceSupportGrid} attendance-support-grid`}>
-        <Card className="help-card">
-          <div className="help-top">
-            <span>
-              <CircleHelp size={17} />
-            </span>
-            <h3>Need to correct a day?</h3>
-          </div>
-          <p>
-            Forgot to check in, check out, or had a location issue? Ask an administrator to review
-            the day.
-          </p>
-          <button className="text-link" onClick={() => setCorrectionOpen(true)}>
-            Request correction <ArrowRight size={14} />
-          </button>
-        </Card>
-        <Card className="help-card flex-help">
-          <div className="help-top">
-            <span>
-              <Timer size={17} />
-            </span>
-            <h3>Need a flex start?</h3>
-          </div>
-          <p>Request an adjusted start between 9:00 and 10:30 AM for administrator approval.</p>
-          <button className="text-link" onClick={() => setFlexOpen(true)}>
-            Request flex start <ArrowRight size={14} />
-          </button>
-        </Card>
-      </div>
       {correctionOpen && (
         <CorrectionModal
           close={() => setCorrectionOpen(false)}
@@ -553,27 +443,20 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
   };
   const statusClass = (row: any) =>
     row?.status ? String(row.status).toLowerCase().replaceAll('_', '-') : 'empty';
+  const legend = [
+    { key: 'present', label: 'Present', count: counts.present },
+    { key: 'absent', label: 'Absent', count: counts.absent },
+    { key: 'wfh', label: 'Remote', count: counts.wfh },
+    { key: 'leave', label: 'Leave', count: counts.leave },
+  ];
   return (
-    <section className={`${styles.attendanceHistoryExplorer} attendance-history-explorer`}>
-      <div className="section-head attendance-section-head">
-        <div>
-          <h2>Attendance history</h2>
-          <p>Choose a month, scan the pattern, and open a day for details.</p>
-        </div>
-        <div className="history-year">
-          <CalendarDays size={15} />
-          {year}
-        </div>
-      </div>
+    <section className={`${styles.history} attendance-history-explorer`}>
       <Card className="attendance-history-card">
-        <div className="history-toolbar">
-          <div>
-            <span className="eyebrow">MONTHLY VIEW</span>
-            <h3>
-              {new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(month)}
-            </h3>
-          </div>
-          <div className="history-month-nav">
+        <div className={styles.historyHead}>
+          <h2>
+            {new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(month)}
+          </h2>
+          <div className={styles.monthNav}>
             <button className="icon-button" onClick={() => move(-1)} aria-label="Previous month">
               <ChevronLeft size={18} />
             </button>
@@ -589,28 +472,6 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
             <button className="icon-button" onClick={() => move(1)} aria-label="Next month">
               <ChevronRight size={18} />
             </button>
-          </div>
-        </div>
-        <div className="history-summary">
-          <div>
-            <span className="history-stat-dot dot-present" />
-            <small>Present</small>
-            <b>{counts.present}</b>
-          </div>
-          <div>
-            <span className="history-stat-dot dot-absent" />
-            <small>Absent</small>
-            <b>{counts.absent}</b>
-          </div>
-          <div>
-            <span className="history-stat-dot dot-wfh" />
-            <small>Remote</small>
-            <b>{counts.wfh}</b>
-          </div>
-          <div>
-            <span className="history-stat-dot dot-leave" />
-            <small>Leave</small>
-            <b>{counts.leave}</b>
           </div>
         </div>
         <div className="history-workspace">
@@ -647,35 +508,22 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
               )}
             </div>
             <div className="history-legend">
-              <span>
-                <i className="dot-present" />
-                <small>Present</small>
-              </span>
-              <span>
-                <i className="dot-absent" />
-                <small>Absent</small>
-              </span>
-              <span>
-                <i className="dot-wfh" />
-                <small>Remote</small>
-              </span>
-              <span>
-                <i className="dot-leave" />
-                <small>Leave</small>
-              </span>
+              {legend.map((item) => (
+                <span key={item.key}>
+                  <i className={`dot-${item.key}`} />
+                  <small>
+                    {item.label} <b>{item.count}</b>
+                  </small>
+                </span>
+              ))}
             </div>
           </div>
           <div className="history-detail">
-            <div className="history-detail-top">
-              <span className="eyebrow">SELECTED DAY</span>
-              {selected === today && <span className="today-chip">TODAY</span>}
-            </div>
             <h4>
               {new Intl.DateTimeFormat('en-IN', {
                 weekday: 'long',
                 day: 'numeric',
                 month: 'long',
-                year: 'numeric',
               }).format(selectedDate)}
             </h4>
             {selectedRow ? (
@@ -683,7 +531,7 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
                 <StatusPill value={selectedRow.status} />
                 <div className="history-detail-list">
                   <div>
-                    <small>DAY TYPE</small>
+                    <small>Day type</small>
                     <b>
                       {selectedRow.check_in_method === 'WFH' || selectedRow.status === 'WFH'
                         ? 'Remote'
@@ -691,11 +539,11 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
                     </b>
                   </div>
                   <div>
-                    <small>CHECK-IN</small>
+                    <small>Check-in</small>
                     <b>{selectedRow.check_in_at ? formatTime(selectedRow.check_in_at) : '—'}</b>
                   </div>
                   <div>
-                    <small>CHECK-OUT</small>
+                    <small>Check-out</small>
                     <b>
                       {selectedRow.check_out_at
                         ? formatTime(selectedRow.check_out_at)
@@ -710,7 +558,7 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
               <div className="history-empty">
                 <CalendarDays size={18} />
                 <b>No attendance entry</b>
-                <small>This day has no recorded attendance.</small>
+                <small>Nothing was recorded on this day.</small>
               </div>
             )}
           </div>

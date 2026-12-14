@@ -1,15 +1,171 @@
-.attendanceOverviewCard {
-  position: relative;
+.titleActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.attendanceHealthCard {
-  width: 100%;
+/* Today: one status, one action. Same pattern as the home Today card. */
+.today.today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 28px;
+  padding: 22px 24px;
 }
 
-.attendanceHistoryExplorer {
-  width: 100%;
+.todayCopy {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
-.attendanceSupportGrid {
-  width: 100%;
+.todayCopy h2 {
+  margin: 10px 0 4px;
+  font-size: 22px;
+}
+
+.todayCopy p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.todayActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pending {
+  background: var(--badge-pending-bg);
+  color: var(--badge-pending-text);
+}
+
+.active {
+  background: var(--badge-active-bg);
+  color: var(--badge-active-text);
+}
+
+.neutral {
+  background: var(--badge-neutral-bg);
+  color: var(--badge-neutral-text);
+}
+
+.done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+/* History: month title + nav in one row, calendar below. */
+.history {
+  margin-top: 20px;
+}
+
+.historyHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.historyHead h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.monthNav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .todayActions {
+    align-items: stretch;
+    width: 100%;
+  }
+}
+
+/* Old dark-card rules paint this text white; the card is light now. */
+.today.today h2 {
+  color: var(--color-text) !important;
+}
+
+.today.today p {
+  color: var(--color-text-muted) !important;
+}
+
+.historyHead {
+  padding: 18px 20px 0;
+}
+
+/* Calendar: same-size plain cells; the dot carries the status. */
+.history :global(.history-day) {
+  height: 52px !important;
+  min-height: 0 !important;
+  background: var(--color-surface) !important;
+  border-color: var(--color-border) !important;
+  color: var(--color-text) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  outline: none !important;
+}
+
+.history :global(.history-day) span {
+  position: static !important;
+}
+
+.history :global(.history-day:focus-visible) {
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 2px !important;
+}
+
+.history :global(.history-blank) {
+  border-color: transparent !important;
+  background: transparent !important;
+}
+
+.history :global(.history-day.history-selected) {
+  border-color: var(--color-text) !important;
+  box-shadow: inset 0 0 0 1px var(--color-text) !important;
+}
+
+.history :global(.history-day.history-today) span {
+  font-weight: 700;
+}
+
+.history :global(.dot-wfh),
+.history :global(.history-wfh) i {
+  background: var(--badge-info-text) !important;
 }
