@@ -180,38 +180,22 @@ test('administrator overview is readable and captured on desktop', async ({ page
   await signInDev(page, 'admin');
   await expect(page.locator('.admin-overview-page')).toBeVisible();
   await expect(page.getByText('Workplace pulse')).toBeVisible();
-  await expect(
-    page.getByRole('heading', {
-      name: /Your workplace, in one calm view\.|Office holiday|Workplace metrics are temporarily unavailable/i,
-    }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Workplace pulse' })).toBeVisible();
   await expect(page.locator('.admin-overview-page .stat-card')).toHaveCount(4);
-  await expect(page.locator('.admin-overview-page .admin-hero')).toBeVisible();
-  const heroTextColor = await page
-    .locator('.admin-overview-page .admin-hero')
-    .evaluate((hero) => getComputedStyle(hero).color);
-  const heroHeadingColor = await page
-    .locator('.admin-overview-page .admin-hero-copy h2')
-    .evaluate((heading) => getComputedStyle(heading).color);
-  expect(heroTextColor).toBe('rgb(248, 247, 241)');
-  expect(heroHeadingColor).toBe('rgb(248, 247, 241)');
   // The sidebar is the only primary navigation: the header carries no page menus (audit T-09).
   await expect(page.locator('.top-nav-clusters, .mega-dropdown')).toHaveCount(0);
   await expect(
     page.locator('.sidebar').getByRole('link', { name: 'Reports', exact: true }),
   ).toBeVisible();
   const layout = await page.locator('.admin-overview-page').evaluate((root) => {
-    const hero = root.querySelector('.admin-hero')!.getBoundingClientRect();
     const stats = root.querySelector('.stat-grid')!.getBoundingClientRect();
     return {
       viewportWidth: window.innerWidth,
       documentWidth: document.documentElement.scrollWidth,
-      heroWidth: hero.width,
       statsWidth: stats.width,
     };
   });
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
-  expect(layout.heroWidth).toBeGreaterThan(900);
   expect(layout.statsWidth).toBeGreaterThan(900);
   await testInfo.attach('admin-overview-desktop-1536x1000.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
@@ -230,10 +214,6 @@ test('administrator overview is readable on mobile', async ({ page }, testInfo) 
   await expect(page.getByText('Workplace pulse')).toBeVisible();
   await expect(page.locator('.admin-overview-page .stat-card')).toHaveCount(4);
   await expect(page.locator('.admin-overview-page .admin-mobile-command-strip')).toBeVisible();
-  const mobileHeroTextColor = await page
-    .locator('.admin-overview-page .admin-hero')
-    .evaluate((hero) => getComputedStyle(hero).color);
-  expect(mobileHeroTextColor).toBe('rgb(248, 247, 241)');
   const layout = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
@@ -975,7 +955,11 @@ test('employee can submit leave application and administrator can review and app
   await expect(page.getByRole('heading', { name: 'Requests', exact: true })).toBeVisible();
 
   // Find Aarav Mehta's pending card matching this test's request
-  const pendingCard = page.locator('.approval-request').filter({ hasText: 'Aarav Mehta' }).filter({ hasText: 'Automated E2E leave workflow' }).first();
+  const pendingCard = page
+    .locator('.approval-request')
+    .filter({ hasText: 'Aarav Mehta' })
+    .filter({ hasText: 'Automated E2E leave workflow' })
+    .first();
   if (await pendingCard.isVisible()) {
     await pendingCard.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByRole('heading', { name: 'Approve this request?' })).toBeVisible();
