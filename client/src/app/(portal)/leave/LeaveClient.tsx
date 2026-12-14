@@ -6,8 +6,6 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   CalendarDays,
-  CalendarHeart,
-  Check,
   ChevronDown,
   CircleAlert,
   CircleHelp,
@@ -16,8 +14,6 @@ import {
   Plus,
   RefreshCw,
   Send,
-  ShieldCheck,
-  Sun,
   X,
 } from 'lucide-react';
 import { del, formatDate, get, post } from '@/lib/api';
@@ -334,16 +330,7 @@ export default function LeaveClient() {
 
   return (
     <>
-      <PageTitle
-        eyebrow="TIME TO REST & RESET"
-        title="Leave & time off"
-        description="Your balances, requests and time away—all in one place."
-        action={
-          <span className="policy-chip">
-            <ShieldCheck size={14} /> Clear balances, no surprises
-          </span>
-        }
-      />
+      <PageTitle eyebrow="TIME OFF" title="Leave & time off" />
       {error && <InlineError>{error}</InlineError>}
       {loadError && (
         <div className="employee-page-error" role="alert">
@@ -370,15 +357,6 @@ export default function LeaveClient() {
             <Card className={`leave-balance-tile leave-balance-${i}`} key={b.type}>
               <div className="leave-tile-top">
                 <span>{b.type === 'CASUAL' ? 'Casual + sick' : b.label}</span>
-                <span className="leave-tile-icon">
-                  {b.type === 'CASUAL' ? (
-                    <Sun size={17} />
-                  ) : b.type === 'EARNED' ? (
-                    <BriefcaseBusiness size={17} />
-                  ) : (
-                    <CalendarHeart size={17} />
-                  )}
-                </span>
               </div>
               <div className="leave-tile-value">
                 {b.reviewRequired ? 'HR review' : b.remaining}
@@ -395,15 +373,6 @@ export default function LeaveClient() {
                 <span>{b.used} used</span>
                 <span>{b.pending ? `${b.pending} pending` : `${b.accrued} allocated`}</span>
               </div>
-              <p className="leave-tile-note">
-                {b.type === 'CASUAL'
-                  ? 'Shared 8-day annual balance for casual and sick leave.'
-                  : b.type === 'EARNED'
-                    ? b.reviewRequired
-                      ? 'HR review required before using this provisional balance.'
-                      : 'Accrues 1 day/month after probation, up to 15 days/year.'
-                    : 'For cultural, religious or personal days.'}
-              </p>
             </Card>
           ))
         )}
@@ -411,9 +380,7 @@ export default function LeaveClient() {
       {upcomingLeave.length > 0 && (
         <section className={`${styles.leaveUpcomingStrip} leave-upcoming-strip`}>
           <div className="leave-upcoming-heading">
-            <span className="eyebrow">UP NEXT</span>
-            <b>Your approved time away</b>
-            <small>Planned days already cleared by your approver.</small>
+            <b>Coming up</b>
           </div>
           <div className="leave-upcoming-list">
             {upcomingLeave.map((r) => (
@@ -611,100 +578,34 @@ export default function LeaveClient() {
                 your balance.
               </span>
             </div>
-            {(startDate || endDate || reason) && (
-              <div className="leave-request-preview">
-                <div className="leave-request-preview-head">
-                  <span className="eyebrow">REQUEST PREVIEW</span>
-                  <Check size={15} />
-                </div>
-                <div className="leave-request-preview-main">
-                  <span>
-                    <CalendarDays size={16} />
-                    <b>
-                      {startDate
-                        ? formatDate(startDate, { day: 'numeric', month: 'short', year: 'numeric' })
-                        : 'Choose your first day'}
-                      {endDate
-                        ? ' – ' +
-                          formatDate(endDate, { day: 'numeric', month: 'short', year: 'numeric' })
-                        : ''}
-                    </b>
-                  </span>
-                  <span>
-                    <b>
-                      {{
-                        CASUAL: 'Casual',
-                        SICK: 'Sick',
-                        EARNED: 'Earned',
-                        FLOATING: 'Floating',
-                        LEARNING: 'Learning',
-                      }[type] || 'Leave'}
-                    </b>
-                    <small>
-                      {reason ? reason.length + ' characters added' : 'Add a short note'}
-                    </small>
-                  </span>
-                </div>
-              </div>
-            )}
             <Button type="submit" loading={busy} icon={Send}>
               Send leave request
             </Button>
           </ValidatedForm>
         </Card>
-        <div className="leave-side">
-          <Card className="policy-card">
-            <div className="policy-card-icon">
-              <ShieldCheck size={18} />
-            </div>
-            <h3>Time away is time gained.</h3>
-            <p>
-              We encourage advance notice where you can, and understand that emergencies happen.
-            </p>
-            <div className="policy-rule">
-              <b>01</b>
-              <span>
-                <strong>Casual + sick</strong>
-                <small>Shared 8 days/year. No note for up to 2 consecutive sick days.</small>
-              </span>
-            </div>
-            <div className="policy-rule">
-              <b>02</b>
-              <span>
-                <strong>Earned leave</strong>
-                <small>15 days/year entitlement; accrues 1 day/month after probation.</small>
-              </span>
-            </div>
-            <div className="policy-rule">
-              <b>03</b>
-              <span>
-                <strong>Floating days</strong>
-                <small>4 days each calendar year for meaningful observances.</small>
-              </span>
-            </div>
-            <div className="policy-rule">
-              <b>04</b>
-              <span>
-                <strong>Learning time off</strong>
-                <small>Up to 2 days/quarter for training and certifications.</small>
-              </span>
-            </div>
-          </Card>
-          <Card className="leave-help-card">
-            <span className="help-leaf">
-              <Sun size={18} />
-            </span>
-            <div>
-              <b>Plans change. That’s okay.</b>
-              <p>Pending requests can be withdrawn and sent again with new dates.</p>
-            </div>
-          </Card>
-        </div>
+        <Card className={styles.rules}>
+          <h3>Leave rules</h3>
+          <ul>
+            <li>
+              <b>Casual + sick</b> 8 days a year, shared. No note needed for up to 2 sick days in a
+              row.
+            </li>
+            <li>
+              <b>Earned</b> 15 days a year, 1 day a month after probation.
+            </li>
+            <li>
+              <b>Floating</b> 4 days a year for observances that matter to you.
+            </li>
+            <li>
+              <b>Learning</b> Up to 2 days a quarter for training.
+            </li>
+            <li>Pending requests can be withdrawn and sent again.</li>
+          </ul>
+        </Card>
       </div>
       <div className="section-head">
         <div>
           <h2>Your requests</h2>
-          <p>See what’s coming up and what’s been approved.</p>
         </div>
         <span className="history-count">
           {requests.length} {requests.length === 1 ? 'request' : 'requests'}
