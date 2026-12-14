@@ -88,12 +88,12 @@
 }
 
 .attentionItem:hover {
-  border-color: var(--fx-gold-border);
+  border-color: var(--color-text-muted);
 }
 
 .attentionItem > svg:first-child {
   flex: 0 0 auto;
-  color: var(--fx-gold-active);
+  color: var(--color-text-muted);
 }
 
 .attentionItem > svg:last-child {
@@ -147,11 +147,11 @@
 }
 
 .quickLinks a:hover {
-  border-color: var(--fx-gold);
+  border-color: var(--color-text);
 }
 
 .quickLinks svg {
-  color: var(--fx-gold-active);
+  color: var(--color-text-muted);
 }
 
 /* Coming up: next holiday + latest announcement in one quiet card. */
@@ -181,7 +181,7 @@
 .upcomingRow > svg {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: var(--fx-gold-active);
+  color: var(--color-text-muted);
 }
 
 .upcomingRow span {

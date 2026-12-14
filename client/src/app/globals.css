@@ -8539,3 +8539,209 @@ html[data-theme="dark"] .enterprise-page .enterprise-tabs {
 
 /* Placeholders on the HR and workplace forms inherited the bold weight of typed values, so an empty field looked filled in. */
 .enterprise-page .input::placeholder { font-weight: 400; }
+
+/* ── Neutral accent pass (Dec 2026) ─────────────────────────────────────────
+   Client direction: keep the UI simple, gold only as a small brand accent.
+   Actions are charcoal, selection is grey, status uses green/yellow/red.
+   Gold stays on the logo, the active-nav marker and the focus ring.
+   ponytail: override layer on top of older gold rules; fold into the token
+   block when globals.css is cleaned up. */
+:root,
+html[data-theme='light'] {
+  --color-primary: #111111;
+  --color-primary-contrast: #ffffff;
+  --ui-hover: rgba(17, 17, 17, 0.04);
+  --ui-selected: rgba(17, 17, 17, 0.06);
+  --fx-active-bg: rgba(17, 17, 17, 0.06);
+  --fx-active-text: #111111;
+}
+html[data-theme='dark'] {
+  --color-primary: #f4f4f5;
+  --color-primary-contrast: #111111;
+  --ui-hover: rgba(255, 255, 255, 0.05);
+  --ui-selected: rgba(255, 255, 255, 0.08);
+  --fx-active-bg: rgba(255, 255, 255, 0.08);
+  --fx-active-text: #f4f4f5;
+}
+
+/* Primary actions: charcoal, not gold. */
+html .button-primary,
+html .top-punch-btn {
+  background: var(--color-primary) !important;
+  background-image: none !important;
+  border-color: var(--color-primary) !important;
+  color: var(--color-primary-contrast) !important;
+  box-shadow: none !important;
+}
+html .button-primary svg,
+html .top-punch-btn svg {
+  color: currentColor !important;
+}
+html .button-primary:hover:not(:disabled),
+html .top-punch-btn:hover {
+  background: #2a2a2a !important;
+  border-color: #2a2a2a !important;
+}
+html[data-theme='dark'] .button-primary:hover:not(:disabled),
+html[data-theme='dark'] .top-punch-btn:hover {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+}
+
+/* Navigation: grey selection, thin gold marker as the only accent. */
+html .nav-link.nav-active,
+html .mobile-bottom-item.active {
+  background: var(--fx-active-bg) !important;
+  color: var(--fx-active-text) !important;
+  box-shadow: inset 3px 0 0 var(--fx-gold) !important;
+}
+html .nav-link.nav-active svg {
+  color: currentColor !important;
+}
+html .nav-count {
+  background: var(--color-text) !important;
+  border-color: transparent !important;
+  color: var(--color-surface) !important;
+}
+html .workspace-avatar {
+  background: var(--color-text) !important;
+  background-image: none !important;
+  color: var(--color-surface) !important;
+}
+html .note-spark {
+  background: var(--badge-neutral-bg) !important;
+  color: var(--badge-neutral-text) !important;
+}
+html .crumb-divider {
+  color: var(--color-text-muted) !important;
+}
+html .notification-dot {
+  background: var(--color-danger) !important;
+}
+
+/* Small labels and icons: neutral. */
+html .eyebrow,
+html .stat-gold {
+  color: var(--color-text-muted) !important;
+}
+html .stat-gold {
+  background: var(--badge-neutral-bg) !important;
+  border-color: transparent !important;
+}
+
+/* Presence = status, so green, not gold. */
+html .presence-donut {
+  background: conic-gradient(var(--color-success) var(--progress), var(--color-border) 0) !important;
+}
+html .presence-legend .legend-done {
+  background: var(--color-success) !important;
+}
+html .overview-attendance-card {
+  border-color: var(--color-border) !important;
+}
+
+/* Stat cards: plain numbers. No tinted icons, corner arcs or gold hover. */
+html body .stat-card .stat-icon.stat-icon.stat-icon {
+  background: var(--badge-neutral-bg) !important;
+  border-color: transparent !important;
+  color: var(--color-text-muted) !important;
+  box-shadow: none !important;
+}
+html body .stat-card::before,
+html body .stat-card::after {
+  display: none !important;
+}
+html body .stat-card:hover {
+  border-color: var(--fx-neutral-300) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* Selected tabs and segments: charcoal pill, not gold. */
+html body .leave-type-switch button.active,
+html body .enterprise-tabs button.active {
+  background: var(--color-text) !important;
+  border-color: var(--color-text) !important;
+  color: var(--color-surface) !important;
+  box-shadow: none !important;
+}
+
+/* Banners and hero cards: plain surfaces. */
+html body .wfh-banner,
+html body .enterprise-hero,
+html body .attendance-overview-card,
+html body .profile-identity-card {
+  background: var(--color-surface) !important;
+  background-image: none !important;
+  border-color: var(--color-border) !important;
+  color: var(--color-text) !important;
+}
+html body .wfh-banner :is(h1, h2, h3, p, b, strong, span, small),
+html body .enterprise-hero :is(h1, h2, h3, p, b, strong, span, small) {
+  color: inherit !important;
+}
+html body :is(.hero-kicker, .attendance-live-badge, .notification-page-state) {
+  background: var(--badge-neutral-bg) !important;
+  border-color: transparent !important;
+  color: var(--badge-neutral-text) !important;
+}
+html body .profile-identity-avatar {
+  color: var(--color-surface) !important;
+  background: var(--color-text) !important;
+}
+html body .pulse-dot {
+  background: var(--color-success) !important;
+  box-shadow: none !important;
+}
+html body .attendance-state-ring.attendance-state-ring {
+  background: var(--badge-active-bg) !important;
+  border-color: var(--color-success) !important;
+  color: var(--badge-active-text) !important;
+}
+html body .report-metric-icon.metric-gold {
+  background: var(--badge-neutral-bg) !important;
+  color: var(--color-text-muted) !important;
+}
+
+/* Calendar: today is a charcoal ring; holidays use soft status tints. */
+html body .calendar-day.calendar-today {
+  background: transparent !important;
+  box-shadow: inset 0 0 0 2px var(--color-text) !important;
+  border-color: transparent !important;
+}
+html body .calendar-day.calendar-holiday {
+  background: var(--badge-danger-bg) !important;
+  border-color: transparent !important;
+}
+html body .legend-dot.legend-fixed {
+  background: var(--badge-danger-text) !important;
+}
+html body .legend-dot.legend-floating {
+  background: var(--badge-info-text) !important;
+}
+html body .calendar-legend .legend-done {
+  background: var(--color-success) !important;
+}
+
+/* Progress bars and small marks: neutral. */
+html body .profile-onboarding-progress i,
+html body .leave-progress span,
+html body .leave-progress i {
+  background: var(--color-text) !important;
+  background-image: none !important;
+}
+html body .card.attendance-overview-card.attendance-overview-card {
+  background: var(--color-surface) !important;
+  background-image: none !important;
+  border-color: var(--color-border) !important;
+}
+html body .employee-policy-hero-mark,
+html body .employee-policy-hero-mark span {
+  border-color: var(--color-border) !important;
+  color: var(--color-text) !important;
+}
+html body .bar-row i,
+html body .trend-bars i {
+  background: var(--fx-neutral-600) !important;
+  background-image: none !important;
+}
