@@ -83,7 +83,7 @@ async function effectiveAttendance(from, to) {
       { from, to },
     ),
     query(
-      `SELECT id,full_name,employee_code,user_type,DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on FROM employees WHERE role='EMPLOYEE' AND status='ACTIVE' AND joined_on<=:to ORDER BY full_name`,
+      `SELECT id,full_name,employee_code,user_type,DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on FROM employees WHERE role IN ('EMPLOYEE','INTERN') AND status='ACTIVE' AND joined_on<=:to ORDER BY full_name`,
       { to },
     ),
     query(
@@ -179,7 +179,7 @@ router.post(
       req.body,
     );
     const people = await query(
-      "SELECT id FROM employees WHERE status='ACTIVE' AND role='EMPLOYEE'",
+      "SELECT id FROM employees WHERE status='ACTIVE' AND role IN ('EMPLOYEE','INTERN')",
     );
     await Promise.all(
       people.map((person) =>
@@ -206,11 +206,13 @@ router.get(
     const today = indiaDate();
     const [people, attendance, pending, out, effectiveToday, peopleDetail] = await Promise.all([
       query(
-        `SELECT COUNT(*) AS total, SUM(status='ACTIVE') AS active FROM employees WHERE role='EMPLOYEE'`,
+        `SELECT COUNT(*) AS total, SUM(status='ACTIVE') AS active FROM employees WHERE role IN ('EMPLOYEE','INTERN')`,
       ),
       query(
-        `SELECT COUNT(*) AS total, SUM(status='ON_TIME') AS on_time, SUM(status='LATE_ENTRY') AS late, SUM(check_out_at IS NULL) AS still_in
-      FROM attendance_records WHERE attendance_date=:today`,
+        // Same population as `employees` above: active employees and interns, so present can never exceed the team.
+        `SELECT COUNT(*) AS total, SUM(a.status='ON_TIME') AS on_time, SUM(a.status='LATE_ENTRY') AS late, SUM(a.check_out_at IS NULL) AS still_in
+      FROM attendance_records a JOIN employees e ON e.id=a.employee_id
+      WHERE a.attendance_date=:today AND e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')`,
         { today },
       ),
       query(`SELECT (SELECT COUNT(*) FROM leave_requests WHERE status='PENDING') + (SELECT COUNT(*) FROM wfh_requests WHERE status='PENDING') +
@@ -223,7 +225,7 @@ router.get(
       ),
       effectiveAttendance(today, today),
       query(
-        `SELECT id,full_name,employee_code,user_type,title FROM employees WHERE role='EMPLOYEE' AND status='ACTIVE' ORDER BY full_name`,
+        `SELECT id,full_name,employee_code,user_type,title FROM employees WHERE role IN ('EMPLOYEE','INTERN') AND status='ACTIVE' ORDER BY full_name`,
       ),
     ]);
     const holidayRows = await query(

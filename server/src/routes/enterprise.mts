@@ -223,7 +223,7 @@ router.get(
       query(`SELECT status,COUNT(*) total FROM onboarding_tasks GROUP BY status`),
       query(`SELECT status,COUNT(*) total FROM company_assets GROUP BY status`),
       query(
-        `SELECT p.id,p.title,p.category,p.version,p.status,p.published_at,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND e.role='EMPLOYEE') active_people,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements FROM company_policies p ORDER BY p.updated_at DESC LIMIT 12`,
+        `SELECT p.id,p.title,p.category,p.version,p.status,p.published_at,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')) active_people,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements FROM company_policies p ORDER BY p.updated_at DESC LIMIT 12`,
       ),
       query(
         `SELECT s.id,s.employee_id,s.separation_type,s.last_working_date,s.status,e.full_name,e.employee_code FROM separation_cases s JOIN employees e ON e.id=s.employee_id WHERE s.status IN ('OPEN','IN_PROGRESS') ORDER BY s.last_working_date ASC LIMIT 10`,
@@ -719,7 +719,7 @@ router.patch(
         : input.assignedEmployeeId;
     if (assigned) {
       const employee = await query(
-        "SELECT id FROM employees WHERE id=:id AND status='ACTIVE' AND role='EMPLOYEE' LIMIT 1",
+        "SELECT id FROM employees WHERE id=:id AND status='ACTIVE' AND role IN ('EMPLOYEE','INTERN') LIMIT 1",
         { id: assigned },
       );
       if (!employee[0])
@@ -778,7 +778,7 @@ router.get(
   asyncRoute(async (req, res) => {
     adminOnly(req);
     const rows = await query(
-      "SELECT p.id,p.title,p.category,p.version,p.body,p.status,p.published_at,p.created_at,p.updated_at,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND e.role='EMPLOYEE') active_people FROM company_policies p ORDER BY p.updated_at DESC",
+      "SELECT p.id,p.title,p.category,p.version,p.body,p.status,p.published_at,p.created_at,p.updated_at,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')) active_people FROM company_policies p ORDER BY p.updated_at DESC",
     );
     res.json({
       policies: rows.map((p) => ({
@@ -893,7 +893,7 @@ router.patch(
         { id: req.params.id },
       );
       const recipients = await query(
-        "SELECT id FROM employees WHERE status='ACTIVE' AND role='EMPLOYEE'",
+        "SELECT id FROM employees WHERE status='ACTIVE' AND role IN ('EMPLOYEE','INTERN')",
       );
       await Promise.all(
         recipients.map((person) =>

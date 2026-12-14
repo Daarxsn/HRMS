@@ -292,10 +292,6 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
               >
                 <Icon size={18} strokeWidth={1.8} />
                 {!sidebarCollapsed && <span>{item.label}</span>}
-                {(item.to === '/approvals' || item.to === '/admin/approvals') &&
-                notifications.unread > 0 ? (
-                  <span className="nav-count">{notifications.unread}</span>
-                ) : null}
               </Link>
             );
           })}
