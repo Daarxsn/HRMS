@@ -81,6 +81,10 @@
   padding: 18px 20px;
 }
 
+.rules {
+  border-top: 3px solid var(--accent) !important;
+}
+
 .rules h3 {
   margin: 0 0 10px;
   font-size: 16px;
