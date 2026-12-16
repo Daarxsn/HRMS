@@ -16,6 +16,16 @@
   --fx-charcoal-surface: #18181b;
   --fx-charcoal-muted: #27272a;
 
+  /* Accent: Saffron Red drives actions, selection, links and icons; status uses the brand
+     green / yellow / red. Dark values are in html[data-theme='dark'] below. */
+  --accent: var(--fx-saffron);
+  --accent-hover: var(--fx-saffron-active);
+  --accent-text: var(--fx-saffron);
+  --accent-subtle: rgba(147, 19, 20, 0.07);
+  --status-green: #67af7a;
+  --status-yellow: #f5c25c;
+  --status-red: #f25138;
+
   --fx-platinum: #f4f4f5;
   --fx-canvas: #f4f4f5;
   --fx-card: #ffffff;
@@ -50,8 +60,8 @@
   --color-text: #18181b;
   --color-text-muted: #52525b;
   --color-border: #e4e4e7;
-  --color-primary: #daaf51;
-  --color-primary-contrast: #111111;
+  --color-primary: var(--accent);
+  --color-primary-contrast: #ffffff;
   --color-brand-red: #931314;
   --color-success: #15803d;
   --color-warning: #b45309;
@@ -98,14 +108,19 @@ html[data-theme='dark'] {
   --fx-card: #18181b;
   --fx-card-border: #27272a;
 
+  --accent: #b3191a;
+  --accent-hover: #c9262a;
+  --accent-text: #f25138;
+  --accent-subtle: rgba(242, 81, 56, 0.1);
+
   --color-bg: #09090b;
   --color-surface: #18181b;
   --color-surface-raised: #27272a;
   --color-text: #f4f4f5;
   --color-text-muted: #a1a1aa;
   --color-border: #27272a;
-  --color-primary: #daaf51;
-  --color-primary-contrast: #111111;
+  --color-primary: var(--accent);
+  --color-primary-contrast: #ffffff;
   --color-brand-red: #ef4444;
   --color-success: #22c55e;
   --color-warning: #f59e0b;
@@ -16237,8 +16252,8 @@ html[data-theme='light'] {
   --ui-border: #dedee0;
   --ui-field: var(--fx-white);
   --ui-field-text: var(--fx-charcoal);
-  --ui-hover: rgba(218, 175, 81, 0.12);
-  --ui-selected: rgba(218, 175, 81, 0.2);
+  --ui-hover: var(--accent-subtle);
+  --ui-selected: rgba(147, 19, 20, 0.1);
   --ui-danger-bg: rgba(147, 19, 20, 0.08);
   --ui-danger-text: var(--fx-saffron-red);
   --ui-focus: #946a0f; /* dark gold: â‰¥4.8:1 on white, â‰¥3.5:1 on near-black (audit F-18) */
@@ -16255,8 +16270,8 @@ html[data-theme='light'] {
   --border-color: var(--ui-border);
   --shadow: var(--ui-shadow);
   --focus-ring: var(--ui-focus);
-  --fx-active-bg: var(--ui-selected);
-  --fx-active-text: var(--fx-saffron-red);
+  --fx-active-bg: var(--fx-saffron-subtle);
+  --fx-active-text: var(--accent-text);
 }
 html[data-theme='dark'] {
   color-scheme: dark;
@@ -16268,8 +16283,8 @@ html[data-theme='dark'] {
   --ui-border: rgba(244, 244, 245, 0.22);
   --ui-field: #1b1b1b;
   --ui-field-text: var(--fx-white);
-  --ui-hover: rgba(218, 175, 81, 0.1);
-  --ui-selected: rgba(218, 175, 81, 0.18);
+  --ui-hover: var(--accent-subtle);
+  --ui-selected: rgba(242, 81, 56, 0.14);
   --ui-danger-bg: rgba(147, 19, 20, 0.24);
   --ui-danger-text: var(--fx-white);
   --ui-focus: rgba(218, 175, 81, 0.9);
@@ -16287,7 +16302,7 @@ html[data-theme='dark'] {
   --shadow: var(--ui-shadow);
   --focus-ring: var(--ui-focus);
   --fx-active-bg: var(--ui-selected);
-  --fx-active-text: var(--fx-gold);
+  --fx-active-text: var(--accent-text);
 }
 
 /* Page canvas and shared containers. */
@@ -21283,8 +21298,6 @@ html[data-theme='dark'] .wfh-approved-today {
   --color-text: var(--fx-neutral-900, #18181b);
   --color-text-muted: var(--fx-neutral-500, #71717a);
   --color-border: var(--fx-card-border, #e4e4e7);
-  --color-primary: var(--fx-gold, #daaf51);
-  --color-primary-contrast: #111111;
   --color-success: #15803d;
   --color-warning: #b45309;
   --color-danger: #b91c1c;
@@ -21298,8 +21311,6 @@ html[data-theme='dark'] {
   --color-text: #f4f4f5;
   --color-text-muted: #a1a1aa;
   --color-border: rgba(255, 255, 255, 0.08);
-  --color-primary: var(--fx-gold, #daaf51);
-  --color-primary-contrast: #111111;
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
@@ -25963,40 +25974,14 @@ html[data-theme='dark'] .enterprise-page .enterprise-tabs {
 }
 
 /* ── Brand accent pass (Dec 2026) ───────────────────────────────────────────
-   Client direction: simple UI in brand colours, with little gold.
-   Saffron Red is the accent (actions, selection, links, icons); status uses
-   the brand green / yellow / red; gold stays only on the logo and the
+   Override layer on top of the older gold-based rules. Client direction: simple UI in
+   brand colours, with little gold. Saffron Red is the accent (actions, selection, links,
+   icons); status uses the brand green / yellow / red; gold stays only on the logo and the
    active-nav marker.
-   ponytail: override layer on top of older gold rules; fold into the token
-   block when globals.css is cleaned up. */
-:root,
-html[data-theme='light'] {
-  --accent: #931314;
-  --accent-hover: #7a0f10;
-  --accent-text: #931314;
-  --accent-subtle: rgba(147, 19, 20, 0.07);
-  --status-green: #67af7a;
-  --status-yellow: #f5c25c;
-  --status-red: #f25138;
-  --color-primary: var(--accent);
-  --color-primary-contrast: #ffffff;
-  --ui-hover: var(--accent-subtle);
-  --ui-selected: rgba(147, 19, 20, 0.1);
-  --fx-active-bg: rgba(147, 19, 20, 0.08);
-  --fx-active-text: #931314;
-}
-html[data-theme='dark'] {
-  --accent: #b3191a;
-  --accent-hover: #c9262a;
-  --accent-text: #f25138;
-  --accent-subtle: rgba(242, 81, 56, 0.1);
-  --color-primary: var(--accent);
-  --color-primary-contrast: #ffffff;
-  --ui-hover: var(--accent-subtle);
-  --ui-selected: rgba(242, 81, 56, 0.14);
-  --fx-active-bg: rgba(242, 81, 56, 0.14);
-  --fx-active-text: #f25138;
-}
+   Token values live in the :root and html[data-theme='dark'] sections at the top of this
+   file (--accent*, --status-*, --color-primary*); --ui-hover / --ui-selected / --fx-active-*
+   sit in the "single semantic theme" block. The html / html body prefixes and !important
+   below are deliberate: they beat the older rules above, so keep them. */
 
 /* Primary actions: Saffron Red. */
 html .button-primary,
@@ -26030,7 +26015,7 @@ html .nav-link.nav-active svg {
 html .nav-count {
   background: var(--accent) !important;
   border-color: transparent !important;
-  color: #ffffff !important;
+  color: var(--fx-white) !important;
 }
 html .workspace-avatar {
   background: var(--fx-charcoal) !important;
@@ -26103,7 +26088,7 @@ html body .leave-type-switch button.active,
 html body .enterprise-tabs button.active {
   background: var(--accent) !important;
   border-color: var(--accent) !important;
-  color: #ffffff !important;
+  color: var(--fx-white) !important;
   box-shadow: none !important;
 }
 
