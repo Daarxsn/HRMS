@@ -183,7 +183,7 @@ export default function WfhClient() {
                 : !data.enabled
                   ? 'WFH isn’t enabled for your account yet.'
                   : data.approvedToday
-                    ? 'You’re approved to work from home today.'
+                    ? 'Your WFH is approved for today.'
                     : 'You can check in remotely without GPS or office Wi-Fi.'}
           </h2>
           <p>
