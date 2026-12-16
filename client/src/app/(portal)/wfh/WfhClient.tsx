@@ -6,11 +6,9 @@ import {
   House,
   CircleAlert,
   RefreshCw,
-  CircleCheck,
   LogIn,
   CalendarDays,
   ShieldCheck,
-  Check,
   Send,
   CircleHelp,
 } from 'lucide-react';
@@ -143,19 +141,19 @@ export default function WfhClient() {
   ).length;
   const pendingWfhCount = data.requests.filter((r) => r.status === 'PENDING').length;
   const remainingWfhDays = Math.max(0, Number(data.monthlyCap || 0) - approvedThisMonth);
+  const [statusLabel, statusTone] = loading
+    ? ['Checking', styles.neutral]
+    : loadError
+      ? ['Unavailable', styles.pending]
+      : !data.enabled
+        ? ['Not enabled', styles.neutral]
+        : data.approvedToday
+          ? ['Approved today', styles.active]
+          : ['Available', styles.active];
 
   return (
     <>
-      <PageTitle
-        eyebrow="FLEXIBILITY, WITH ALIGNMENT"
-        title="Work from home"
-        description="Occasional remote days are available by approval."
-        action={
-          <span className="policy-chip">
-            <House size={14} /> No activity tracking
-          </span>
-        }
-      />
+      <PageTitle eyebrow="REMOTE WORK" title="Work from home" />
       {error && <InlineError>{error}</InlineError>}
       {loadError && (
         <div className="employee-page-error" role="alert">
@@ -172,95 +170,42 @@ export default function WfhClient() {
           </button>
         </div>
       )}
-      {!loading && !loadError && data.enabled && data.approvedToday && (
-        <div className="inline-alert alert-success wfh-approved-today" role="status">
-          <CircleCheck size={17} />
-          <span>
-            <b>Your WFH is approved for today.</b> You can check in remotely without GPS or office
-            Wi-Fi.
+      <section className={`${styles.status} wfh-banner`}>
+        <div className={styles.statusCopy}>
+          <span className={`${styles.pill} ${statusTone}`}>
+            <i aria-hidden="true" /> {statusLabel}
           </span>
-          <Link className="button button-primary button-small" href="/attendance">
-            <LogIn size={14} /> Check in remotely
-          </Link>
-        </div>
-      )}
-      {!loading && !loadError && data.enabled && !data.approvedToday && (
-        <div className="inline-alert alert-neutral wfh-not-approved-today" role="status">
-          <House size={17} />
-          <span>
-            WFH access is enabled. You can check in remotely without GPS or office Wi-Fi; same-day
-            attendance does not require a WFH request approval.
-          </span>
-        </div>
-      )}
-      {data.enabled && !loadError && !loading && (
-        <div className={`${styles.wfhUsageGrid} wfh-usage-grid`}>
-          <div className="wfh-usage-main">
-            <span className="eyebrow">THIS MONTH</span>
-            <b>
-              {approvedThisMonth} <em>/ {data.monthlyCap}</em>
-            </b>
-            <small>approved remote days</small>
-            <div className="wfh-usage-bar">
-              <i
-                style={{
-                  width:
-                    (data.monthlyCap
-                      ? Math.min(100, (approvedThisMonth / data.monthlyCap) * 100)
-                      : 0) + '%',
-                }}
-              />
-            </div>
-          </div>
-          <div>
-            <span className="eyebrow">AVAILABLE</span>
-            <b>{remainingWfhDays}</b>
-            <small>days remaining</small>
-          </div>
-          <div>
-            <span className="eyebrow">PENDING</span>
-            <b>{pendingWfhCount}</b>
-            <small>awaiting approval</small>
-          </div>
-        </div>
-      )}
-      <section className={`${styles.wfhBanner} wfh-banner`}>
-        <div className="wfh-banner-icon">
-          <House size={21} />
-        </div>
-        <div>
-          <span className="hero-kicker">FLEXIBILITY IS BUILT ON TRUST</span>
           <h2>
             {loading
               ? 'Checking your remote-work access…'
               : loadError
                 ? 'Remote-work status is temporarily unavailable.'
-                : data.enabled
-                  ? 'A remote day, with a little planning.'
-                  : 'WFH isn’t enabled for your account yet.'}
+                : !data.enabled
+                  ? 'WFH isn’t enabled for your account yet.'
+                  : data.approvedToday
+                    ? 'You’re approved to work from home today.'
+                    : 'You can check in remotely without GPS or office Wi-Fi.'}
           </h2>
           <p>
-            {loading
-              ? 'We’re checking your current eligibility and request history.'
-              : loadError
-                ? 'Retry the access check. We won’t treat a connection failure as a disabled account.'
-                : data.enabled
-                  ? `WFH is available for you by approval, typically up to ${data.monthlyCap} days per month.`
-                  : 'Ask an administrator if your role should be included in the current WFH arrangement.'}
+            {loading || loadError
+              ? 'Your request history will show once access is confirmed.'
+              : data.enabled
+                ? `${approvedThisMonth} of ${data.monthlyCap} days used this month · ${remainingWfhDays} left · ${pendingWfhCount} pending`
+                : 'Ask an administrator if your role should be included.'}
           </p>
         </div>
-        <div className="wfh-banner-art">
-          <div />
-          <House size={42} />
-          <span />
-        </div>
+        {!loading && !loadError && data.enabled && (
+          <Link
+            className={`button ${data.approvedToday ? 'button-primary' : 'button-soft'}`}
+            href="/attendance"
+          >
+            <LogIn size={15} /> Check in remotely
+          </Link>
+        )}
       </section>
       <div className={`${styles.wfhLayout} wfh-layout`}>
         <Card className="wfh-request-card">
-          <CardHeading
-            title="Plan a remote day"
-            subtitle="Submit planned dates for manager review. Enabled employees can check in remotely without same-day approval."
-          />
+          <CardHeading title="Plan a remote day" />
           {loading ? (
             <div className="employee-page-loading" role="status">
               <Spinner />
@@ -323,43 +268,6 @@ export default function WfhClient() {
                   required
                 />
               </label>
-              <div className="wfh-policy-note">
-                <ShieldCheck size={15} />
-                <span>
-                  Remote work follows the same 9 AM–6 PM schedule. Performance is measured through
-                  delivery, not online presence.
-                </span>
-              </div>
-              {(date || reason) && (
-                <div className="wfh-request-preview">
-                  <div className="wfh-request-preview-head">
-                    <span className="eyebrow">REQUEST PREVIEW</span>
-                    <Check size={15} />
-                  </div>
-                  <div className="wfh-request-preview-grid">
-                    <span>
-                      <CalendarDays size={16} />
-                      <b>
-                        {date
-                          ? formatDate(date, {
-                              weekday: 'short',
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })
-                          : 'Choose a date'}
-                      </b>
-                    </span>
-                    <span>
-                      <House size={16} />
-                      <b>{kind === 'EMERGENCY' ? 'Unexpected' : 'Planned'}</b>
-                      <small>
-                        {reason ? reason.length + ' characters added' : 'Add a little context'}
-                      </small>
-                    </span>
-                  </div>
-                </div>
-              )}
               <Button
                 type="submit"
                 loading={busy}
@@ -379,41 +287,29 @@ export default function WfhClient() {
             </div>
           )}
         </Card>
-        <div className="wfh-side">
-          <Card className="wfh-guidelines">
-            <CardHeading title="Working remotely" subtitle="Simple expectations for a good day." />
-            <div className="guideline-row">
-              <span className="guideline-number">01</span>
-              <div>
-                <b>Keep your team aligned</b>
-                <p>Availability on Slack, email and calls during regular working hours.</p>
-              </div>
-            </div>
-            <div className="guideline-row">
-              <span className="guideline-number">02</span>
-              <div>
-                <b>Protect company information</b>
-                <p>Use a private workspace and avoid unsecured public Wi-Fi.</p>
-              </div>
-            </div>
-            <div className="guideline-row">
-              <span className="guideline-number">03</span>
-              <div>
-                <b>Trust over tracking</b>
-                <p>No spyware, screen recording, webcam watching or keyboard tracking.</p>
-              </div>
-            </div>
-          </Card>
-          <div className="wfh-quote">
-            “We measure contribution through delivery, not online presence.”
-            <small>REMOTE WORK POLICY</small>
-          </div>
-        </div>
+        <Card className={styles.rules}>
+          <h3>Remote work rules</h3>
+          <ul>
+            <li>
+              <b>Planned</b> Ask at least 24 hours ahead. Up to {data.monthlyCap} approved days a
+              month.
+            </li>
+            <li>
+              <b>Unexpected</b> Same-day requests, for today only.
+            </li>
+            <li>
+              <b>Same hours</b> 9 AM–6 PM, reachable on Slack, email and calls.
+            </li>
+            <li>
+              <b>Stay secure</b> Use a private workspace, not public Wi-Fi.
+            </li>
+            <li>No activity tracking. Work is measured by delivery, not online presence.</li>
+          </ul>
+        </Card>
       </div>
       <div className="section-head">
         <div>
           <h2>Your WFH requests</h2>
-          <p>Planned and emergency requests for this year.</p>
         </div>
       </div>
       <Card className={`${styles.wfhTableCard} table-card`}>
