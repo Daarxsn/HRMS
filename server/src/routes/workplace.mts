@@ -256,7 +256,7 @@ router.post(
           { status: 409 },
         );
       const [leaveOverlap] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:date AND end_date>=:date LIMIT 1`,
+        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND half_day IS NULL AND start_date<=:date AND end_date>=:date LIMIT 1`,
         { employee: req.user.id, date: input.date },
       );
       if (leaveOverlap[0])
