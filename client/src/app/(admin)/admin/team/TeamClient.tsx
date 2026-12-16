@@ -1,17 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  ArrowUpRight,
-  ChevronDown,
-  CircleAlert,
-  Plus,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { ChevronDown, CircleAlert, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { get, post, patch, put, formatDate, initials, assetUrl } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
@@ -239,9 +229,8 @@ export default function TeamClient() {
   return (
     <div className={styles.teamPage}>
       <PageTitle
-        eyebrow="A PEOPLE-FIRST WORKPLACE"
+        eyebrow="DIRECTORY"
         title="People"
-        description="A living directory of your workplace, access and organization."
         action={
           <Button icon={Plus} onClick={() => setAddOpen(true)}>
             Add a person
@@ -263,55 +252,7 @@ export default function TeamClient() {
           </button>
         </div>
       )}
-      <div className={`${styles.heroStrip} people-hero-strip`} aria-busy={loading}>
-        <div>
-          <span className="eyebrow">WORKFORCE DIRECTORY</span>
-          <b>{people.filter((p) => p.status === 'ACTIVE').length} active people</b>
-          <small>
-            {people.filter((p) => p.wfh_enabled).length} enabled for WFH ·{' '}
-            {people.filter((p) => p.role === 'SUPER_ADMIN' || p.user_type === 'SUPER_ADMIN').length}{' '}
-            super admins ·{' '}
-            {
-              people.filter(
-                (p) =>
-                  (p.role === 'ADMIN' || p.user_type === 'ADMIN') &&
-                  p.role !== 'SUPER_ADMIN' &&
-                  p.user_type !== 'SUPER_ADMIN',
-              ).length
-            }{' '}
-            administrators
-          </small>
-        </div>
-        <div className="people-strip-stats">
-          <span>
-            <b>{people.length}</b>
-            <small>Total</small>
-          </span>
-          <span>
-            <b>
-              {
-                people.filter(
-                  (p) =>
-                    p.role === 'SUPER_ADMIN' ||
-                    p.user_type === 'SUPER_ADMIN' ||
-                    p.role === 'ADMIN' ||
-                    p.user_type === 'ADMIN',
-                ).length
-              }
-            </b>
-            <small>Admins</small>
-          </span>
-          <span>
-            <b>{people.filter((p) => p.user_type === 'INTERN' || p.role === 'INTERN').length}</b>
-            <small>Interns</small>
-          </span>
-          <span>
-            <b>{new Set(people.map((p) => p.department).filter(Boolean)).size || 0}</b>
-            <small>Departments</small>
-          </span>
-        </div>
-      </div>
-      <Card className={`${styles.tableCard} people-table-card`}>
+      <Card className={`${styles.tableCard} people-table-card`} aria-busy={loading}>
         <div className="table-toolbar people-toolbar">
           <div className="search-box">
             <Search size={16} />
@@ -351,13 +292,10 @@ export default function TeamClient() {
               </select>
               <ChevronDown size={14} />
             </div>
-            <button className="button button-soft button-small" onClick={load}>
-              <RefreshCw size={14} /> Refresh
-            </button>
           </div>
         </div>
         {view === 'cards' ? (
-          <div className={`${styles.cardGrid} people-card-grid`}>
+          <div className={styles.cardGrid}>
             {loading ? (
               <div className="people-loading-grid">
                 <Spinner />
@@ -369,24 +307,29 @@ export default function TeamClient() {
                   : null;
                 const info = roleInfo(p);
                 const isLocked = getRoleOptionsFor(p).length === 0;
+                const active = p.status === 'ACTIVE';
                 return (
-                  <button className="person-card" key={p.id} onClick={() => selectPerson(p)}>
-                    <div className="person-card-top">
-                      <span
-                        className={
-                          'avatar person-card-avatar ' +
-                          (info.avatarClass || (p.role === 'ADMIN' ? 'avatar-admin' : ''))
-                        }
-                      >
-                        {photo ? <img src={photo} alt="" /> : initials(p.full_name)}
-                      </span>
-                      <span className="person-card-arrow">
-                        <ArrowUpRight size={15} />
-                      </span>
-                    </div>
-                    <div className="person-card-name">{p.full_name}</div>
-                    <div className="person-card-role">
-                      {p.position || p.title || 'Employee'} ·{' '}
+                  <button
+                    type="button"
+                    className={`${styles.person} ${active ? '' : styles.inactive}`}
+                    key={p.id}
+                    onClick={() => selectPerson(p)}
+                  >
+                    <span
+                      className={
+                        `avatar ${styles.personAvatar} ` +
+                        (info.avatarClass || (p.role === 'ADMIN' ? 'avatar-admin' : ''))
+                      }
+                    >
+                      {photo ? <img src={photo} alt="" /> : initials(p.full_name)}
+                    </span>
+                    <span className={styles.personText}>
+                      <b>{p.full_name}</b>
+                      <small>
+                        {p.position || p.title || 'Employee'} · {p.department || 'General'}
+                      </small>
+                    </span>
+                    {info.role !== 'EMPLOYEE' && (
                       <span
                         className={
                           'role-chip ' +
@@ -396,18 +339,12 @@ export default function TeamClient() {
                       >
                         {info.label}
                       </span>
-                    </div>
-                    <div className="person-card-meta">
-                      <span>{p.department || 'General'}</span>
-                      <span>{p.branch || 'Pune'}</span>
-                    </div>
-                    <div className="person-card-footer">
-                      <span
-                        className={'person-live-dot ' + (p.status === 'ACTIVE' ? 'on' : 'off')}
-                      />
-                      <span>{p.status === 'ACTIVE' ? 'Active' : 'Inactive'}</span>
-                      <span className="person-card-code">{p.employee_code}</span>
-                    </div>
+                    )}
+                    <span
+                      className={`${styles.dot} ${active ? styles.on : ''}`}
+                      role="img"
+                      aria-label={active ? 'Active' : 'Inactive'}
+                    />
                   </button>
                 );
               })
@@ -422,10 +359,7 @@ export default function TeamClient() {
                 <tr>
                   <th scope="col">PERSON</th>
                   <th scope="col">ROLE</th>
-                  <th scope="col">BRANCH</th>
                   <th scope="col">DEPARTMENT</th>
-                  <th scope="col">POSITION</th>
-                  <th scope="col">EMAIL</th>
                   <th scope="col">WFH</th>
                   <th scope="col">STATUS</th>
                   <th scope="col">ACTIONS</th>
@@ -434,7 +368,7 @@ export default function TeamClient() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={9} className="table-message">
+                    <td colSpan={6} className="table-message">
                       <Spinner />
                     </td>
                   </tr>
@@ -524,10 +458,7 @@ export default function TeamClient() {
                             </div>
                           )}
                         </td>
-                        <td>{p.branch || 'Pune'}</td>
                         <td>{p.department || 'General'}</td>
-                        <td>{p.position || p.title}</td>
-                        <td className="email-cell">{p.email}</td>
                         <td>
                           <button
                             className={'toggle' + (p.wfh_enabled ? ' toggle-on' : '')}
@@ -567,7 +498,7 @@ export default function TeamClient() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={9}>
+                    <td colSpan={6}>
                       <div className="table-message">No people match your search.</div>
                     </td>
                   </tr>
@@ -580,15 +511,8 @@ export default function TeamClient() {
           <span>
             Showing {filtered.length} of {people.length} people
           </span>
-          <span>Click a profile to open details.</span>
         </div>
       </Card>
-      <div className="team-notice">
-        <ShieldCheck size={16} />
-        <span>
-          Google access is granted only after an administrator provisions the employee’s email.
-        </span>
-      </div>
       {selected && (
         <PersonDrawer
           person={selected}
@@ -670,15 +594,10 @@ function RoleChangeConfirmModal({ person, targetRole, close, onConfirm, busy }: 
       close={close}
     >
       <div className="form-stack">
-        <div
-          className="inline-alert alert-warning"
-          role="alert"
-          style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}
-        >
-          <ShieldAlert size={20} style={{ flexShrink: 0, marginTop: '2px', color: '#b45309' }} />
+        <div className="inline-alert alert-warning" role="alert">
           <div>
             <strong>Privilege & Session Impact:</strong>
-            <p style={{ margin: '4px 0 0 0', fontSize: '12px', lineHeight: 1.5 }}>
+            <p className={styles.modalNote}>
               Changing <b>{person?.full_name}</b> from{' '}
               <span className={'role-chip ' + (current.className || '')}>{current.label}</span> to{' '}
               <span className={'role-chip ' + (next.className || '')}>{next.label}</span> will
@@ -688,22 +607,7 @@ function RoleChangeConfirmModal({ person, targetRole, close, onConfirm, busy }: 
           </div>
         </div>
 
-        <div
-          style={{
-            padding: '12px 14px',
-            borderRadius: '8px',
-            background: 'var(--color-bg-subtle,#f8fafc)',
-            border: '1px solid var(--color-border,#e2e8f0)',
-            fontSize: '12px',
-          }}
-        >
-          <b style={{ display: 'block', marginBottom: '4px', color: 'var(--color-text,#1e293b)' }}>
-            Target Tier Privileges:
-          </b>
-          <p style={{ margin: 0, color: 'var(--color-text-muted,#64748b)', lineHeight: 1.5 }}>
-            {getImpactDescription(targetRole)}
-          </p>
-        </div>
+        <p className={styles.muted}>{getImpactDescription(targetRole)}</p>
 
         {error && <InlineError>{error}</InlineError>}
 
@@ -711,7 +615,7 @@ function RoleChangeConfirmModal({ person, targetRole, close, onConfirm, busy }: 
           <Button variant="soft" type="button" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button type="button" onClick={handleConfirm} loading={busy} icon={ShieldCheck}>
+          <Button type="button" onClick={handleConfirm} loading={busy}>
             Confirm & update role
           </Button>
         </div>
@@ -746,15 +650,10 @@ function DeactivateConfirmModal({ person, close, onConfirm, busy }: any) {
       close={close}
     >
       <ValidatedForm className="form-stack" onSubmit={handleSubmit}>
-        <div
-          className="inline-alert alert-warning"
-          role="alert"
-          style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}
-        >
-          <CircleAlert size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+        <div className="inline-alert alert-warning" role="alert">
           <div>
             <strong>Important safeguard:</strong>
-            <p style={{ margin: '4px 0 0 0', fontSize: '12px' }}>
+            <p className={styles.modalNote}>
               Deactivating this account will immediately revoke all active sessions for{' '}
               <b>{person?.full_name}</b> ({person?.email}). They will no longer be able to log in or
               submit attendance and leave requests.
@@ -851,144 +750,95 @@ function PersonDrawer({
         aria-modal="true"
         aria-label={person.full_name + ' details'}
       >
-        <div className="drawer-cover">
-          <button className="icon-button drawer-close" onClick={close} aria-label="Close">
+        <div className={styles.drawerHead}>
+          <span className={`avatar ${styles.drawerAvatar} ${info.avatarClass}`}>
+            {photo ? <img src={photo} alt="" /> : initials(person.full_name)}
+          </span>
+          <div className={styles.drawerTitle}>
+            <h2>{person.full_name}</h2>
+            <p>
+              {person.position || person.title || 'Employee'} · {person.department || 'General'}
+            </p>
+          </div>
+          <button className="icon-button" onClick={close} aria-label="Close">
             <X size={18} />
           </button>
-          <div className="drawer-avatar">
-            {photo ? <img src={photo} alt="" /> : initials(person.full_name)}
-          </div>
         </div>
-        <div className="drawer-body">
-          <div className="drawer-heading">
+        <div className={styles.drawerBody}>
+          <StatusPill value={person.status} />
+          <dl className={styles.facts}>
             <div>
-              <span className="eyebrow">EMPLOYEE PROFILE</span>
-              <h2>{person.full_name}</h2>
-              <p>
-                {person.position || person.title || 'Employee'} ·{' '}
-                <span className={'role-chip ' + (info.className || '')}>{info.fullLabel}</span>
-              </p>
+              <dt>Employee ID</dt>
+              <dd>{person.employee_code}</dd>
             </div>
-            <StatusPill value={person.status} />
-          </div>
-          <div className="drawer-tags">
-            <span>{person.employee_code}</span>
-            <span>{person.department || 'General'}</span>
-            <span>{person.branch || 'Pune'}</span>
-          </div>
-          <div className="drawer-section">
-            <span className="eyebrow">WORKPLACE</span>
-            <div className="drawer-facts">
-              <div>
-                <small>Email</small>
-                <b>{person.email}</b>
-              </div>
-              <div>
-                <small>Position</small>
-                <b>{person.position || person.title}</b>
-              </div>
-              <div>
-                <small>WFH access</small>
-                <b>{person.wfh_enabled ? 'Enabled' : 'Not enabled'}</b>
-              </div>
-              <div>
-                <small>Joined</small>
-                <b>{person.joined_on ? formatDate(person.joined_on) : '—'}</b>
-              </div>
-              <div>
-                <small>Probation</small>
-                <b>{person.probation_end_date ? formatDate(person.probation_end_date) : '—'}</b>
-              </div>
-              <div>
-                <small>Late entries · 30d</small>
-                <b>{person.late_count ?? 0}</b>
-              </div>
+            <div>
+              <dt>Email</dt>
+              <dd>{person.email}</dd>
             </div>
-          </div>
-          <div className="drawer-section">
-            <span className="eyebrow">ROLE & PERMISSIONS</span>
-            <div className="drawer-facts">
-              <div>
-                <small>System Tier</small>
-                <span className={'role-chip ' + (info.className || '')}>{info.fullLabel}</span>
-              </div>
-              <div>
-                <small>Authority</small>
-                <b>
-                  {isTargetSuper
-                    ? 'Full Root Authority'
-                    : person.role === 'ADMIN'
-                      ? 'Workforce Administration'
-                      : info.role === 'INTERN'
-                        ? 'Intern Quota Enforced'
-                        : 'Standard Employee'}
-                </b>
-              </div>
+            <div>
+              <dt>Branch</dt>
+              <dd>{person.branch || 'Pune'}</dd>
             </div>
-            {canModifyRole ? (
-              <div style={{ marginTop: '12px' }}>
-                <label className="form-field">
-                  <span>Change organizational role</span>
-                  <div className="select-wrap">
-                    <select
-                      value={currentVal}
-                      onChange={(e) => {
-                        if (e.target.value !== currentVal && onRoleChange)
-                          onRoleChange(person, e.target.value);
-                      }}
-                      disabled={busyId === person.id}
-                      aria-label="Change employee role"
-                    >
-                      {options.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} />
-                  </div>
-                </label>
-              </div>
-            ) : (
-              <div
-                style={{
-                  marginTop: '10px',
-                  fontSize: '12px',
-                  color: 'var(--color-text-muted,#71717a)',
-                  display: 'flex',
-                  gap: '6px',
-                  alignItems: 'center',
-                }}
-              >
-                <ShieldCheck size={14} style={{ color: 'var(--fx-gold,#DAAF51)' }} />
-                <span>
-                  {isSelf
-                    ? 'Self-privilege alteration is restricted.'
-                    : 'Super Administrator accounts are protected.'}
-                </span>
-              </div>
-            )}
-          </div>
-          <div className="drawer-section">
-            <span className="eyebrow">ACCOUNT</span>
-            <div className="drawer-actions">
-              <button
-                className="button button-soft"
-                onClick={() => onUpdate(person, { wfhEnabled: !person.wfh_enabled })}
-              >
-                {person.wfh_enabled ? 'Disable' : 'Enable'} WFH
-              </button>
-              <button
-                className={
-                  'button ' + (person.status === 'ACTIVE' ? 'button-danger' : 'button-primary')
-                }
-                onClick={() =>
-                  onUpdate(person, { status: person.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })
-                }
-              >
-                {person.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
-              </button>
+            <div>
+              <dt>Joined</dt>
+              <dd>{person.joined_on ? formatDate(person.joined_on) : '—'}</dd>
             </div>
+            <div>
+              <dt>Probation ends</dt>
+              <dd>{person.probation_end_date ? formatDate(person.probation_end_date) : '—'}</dd>
+            </div>
+            <div>
+              <dt>Late entries · 30d</dt>
+              <dd>{person.late_count ?? 0}</dd>
+            </div>
+          </dl>
+          {canModifyRole ? (
+            <label className="form-field">
+              <span>Role</span>
+              <div className="select-wrap">
+                <select
+                  value={currentVal}
+                  onChange={(e) => {
+                    if (e.target.value !== currentVal && onRoleChange)
+                      onRoleChange(person, e.target.value);
+                  }}
+                  disabled={busyId === person.id}
+                  aria-label="Change employee role"
+                >
+                  {options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} />
+              </div>
+            </label>
+          ) : (
+            <p className={styles.muted}>
+              <span className={'role-chip ' + (info.className || '')}>{info.fullLabel}</span>{' '}
+              {isSelf
+                ? 'Self-privilege alteration is restricted.'
+                : 'Super Administrator accounts are protected.'}
+            </p>
+          )}
+          <div className={styles.drawerActions}>
+            <button
+              className="button button-soft"
+              onClick={() => onUpdate(person, { wfhEnabled: !person.wfh_enabled })}
+            >
+              {person.wfh_enabled ? 'Disable' : 'Enable'} WFH
+            </button>
+            <button
+              className={
+                'button ' + (person.status === 'ACTIVE' ? 'button-danger' : 'button-primary')
+              }
+              onClick={() =>
+                onUpdate(person, { status: person.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })
+              }
+            >
+              {person.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
+            </button>
           </div>
         </div>
       </aside>
@@ -1035,8 +885,8 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
   };
   return (
     <Modal
-      title="Add someone to the team"
-      subtitle="Provision their organization record and Google Sign-In access."
+      title="Add a person"
+      subtitle="They can sign in with Google once their email is added."
       close={close}
     >
       <ValidatedForm className="form-stack" onSubmit={submit}>
@@ -1056,7 +906,7 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
             />
           </label>
           <label className="form-field">
-            <span>Employee tier</span>
+            <span>Role</span>
             <div className="select-wrap">
               <select value={values.userType} onChange={(e) => set('userType', e.target.value)}>
                 <option value="EMPLOYEE">Employee</option>
@@ -1169,9 +1019,7 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
           </label>
         </div>
         <label className="form-field">
-          <span>
-            Provision / probation ends <small>(4 months)</small>
-          </span>
+          <span>Probation ends</span>
           <input
             name="probationEndDate"
             autoComplete="off"
@@ -1193,7 +1041,7 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
           <Button type="button" variant="soft" onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" loading={busy} icon={Plus}>
+          <Button type="submit" loading={busy}>
             Create account
           </Button>
         </div>
