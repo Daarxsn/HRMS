@@ -106,3 +106,8 @@
   color: var(--color-text);
   font-weight: 600;
 }
+
+/* Full day / first half / second half: the casual-sick switch, three columns wide. */
+div.halfSwitch {
+  grid-template-columns: repeat(3, 1fr);
+}
