@@ -792,6 +792,12 @@ function PersonDrawer({
               <dd>{person.late_count ?? 0}</dd>
             </div>
           </dl>
+          <LeaveSummary
+            key={person.id}
+            personId={person.id}
+            personName={person.full_name}
+            canEdit={canModifyRole}
+          />
           {canModifyRole ? (
             <label className="form-field">
               <span>Role</span>
@@ -843,6 +849,159 @@ function PersonDrawer({
         </div>
       </aside>
     </div>
+  );
+}
+
+// .5 shows as 3.5, whole numbers as 3.
+const num = (n: any) => String(Math.round(Number(n || 0) * 100) / 100);
+
+function LeaveSummary({ personId, personName, canEdit }: any) {
+  const { notify } = useApp();
+  const [row, setRow] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [opening, setOpening] = useState('0');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const request = useRef(0);
+
+  const load = async () => {
+    const requestId = ++request.current;
+    setLoading(true);
+    setError('');
+    try {
+      const r = await get('/admin/leave-attendance-summary/' + encodeURIComponent(personId));
+      if (requestId !== request.current) return;
+      setRow(r.row);
+      setOpening(num(r.row?.earned?.opening));
+    } catch (e: any) {
+      if (requestId === request.current)
+        setError(e.message || 'Leave and attendance could not be loaded.');
+    } finally {
+      if (requestId === request.current) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    return () => {
+      request.current += 1;
+    };
+  }, [personId]);
+
+  const days = Number(opening);
+  const valid = opening.trim() !== '' && days >= 0 && days <= 365 && (days * 2) % 1 === 0;
+  const changed = row ? days !== Number(row.earned.opening) : false;
+
+  const saveOpening = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setSaveError('');
+    try {
+      await put('/admin/employees/' + encodeURIComponent(personId) + '/el-opening-balance', {
+        days,
+      });
+      notify(personName + '’s opening EL balance was updated.');
+      await load();
+    } catch (err: any) {
+      setSaveError(err.message || 'The opening balance could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const el = row?.earned;
+  const cs = row?.casualSick;
+  const fl = row?.floating;
+  const at = row?.attendance;
+
+  return (
+    <section className={styles.leave} aria-label="Leave and attendance" aria-busy={loading}>
+      <h3>Leave &amp; attendance (this year)</h3>
+      {error && (
+        <>
+          <InlineError>{error}</InlineError>
+          <Button variant="soft" size="small" onClick={() => void load()} loading={loading}>
+            Retry
+          </Button>
+        </>
+      )}
+      {!row && loading && <Spinner />}
+      {row && (
+        <>
+          <dl className={styles.stats}>
+            <div>
+              <dt>EL left</dt>
+              <dd>{num(el.remaining)}</dd>
+            </div>
+            <div>
+              <dt>CL + SL left</dt>
+              <dd>
+                {num(cs.remaining)} <small>of {num(cs.entitlement)}</small>
+              </dd>
+            </div>
+            <div>
+              <dt>Floating left</dt>
+              <dd>
+                {num(fl.remaining)} <small>of {num(fl.entitlement)}</small>
+              </dd>
+            </div>
+          </dl>
+          <p className={styles.muted}>
+            Opening {num(el.opening)} · Earned {num(el.accrued)} · Used {num(el.used)} · Encashed{' '}
+            {num(el.encashed)} · Pending {num(el.pending)}
+          </p>
+          <dl className={styles.stats}>
+            <div>
+              <dt>Present</dt>
+              <dd>{num(at.present)}</dd>
+            </div>
+            <div>
+              <dt>Late</dt>
+              <dd>{num(at.late)}</dd>
+            </div>
+            <div>
+              <dt>Half days</dt>
+              <dd>{num(at.halfDays)}</dd>
+            </div>
+            <div>
+              <dt>Absent</dt>
+              <dd>{num(at.absent)}</dd>
+            </div>
+            <div>
+              <dt>Leave days</dt>
+              <dd>{num(at.leaveDays)}</dd>
+            </div>
+          </dl>
+          {canEdit && (
+            <form className={styles.opening} onSubmit={saveOpening}>
+              <label htmlFor="el-opening-balance">Opening EL balance</label>
+              <div className={styles.openingRow}>
+                <input
+                  id="el-opening-balance"
+                  className={`text-input ${styles.openingInput}`}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={365}
+                  step={0.5}
+                  value={opening}
+                  onChange={(e) => {
+                    setOpening(e.target.value);
+                    setSaveError('');
+                  }}
+                />
+                <Button type="submit" size="small" disabled={!valid || !changed} loading={saving}>
+                  Save
+                </Button>
+              </div>
+              <p className={styles.muted}>Days carried in from before this system.</p>
+              {saveError && <InlineError>{saveError}</InlineError>}
+            </form>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
