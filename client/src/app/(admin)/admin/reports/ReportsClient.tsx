@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { CircleAlert, Download } from 'lucide-react';
+import { CircleAlert, Download, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { formatDate, formatMinutes, formatTime, get } from '@/lib/api';
@@ -30,6 +30,21 @@ const leaveLabel = (type: string) =>
       ? 'Earned'
       : 'Floating';
 
+// Display and CSV numbers: round off float noise, keep halves (3.5).
+const dec = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
+const num = (v: unknown) => String(dec(v));
+
+const elFormula = (e: any = {}) =>
+  `Opening ${num(e.opening)} + accrued ${num(e.accrued)} − used ${num(e.used)} − encashed ${num(e.encashed)} − pending ${num(e.pending)}`;
+
+// Quote every cell; prefix text starting with = + - @ so spreadsheets don't run it as a formula.
+const csvCell = (v: unknown) => {
+  if (typeof v === 'number') return String(v);
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+};
+
 export default function ReportsClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -49,6 +64,9 @@ export default function ReportsClient() {
   const reportsRequest = useRef(0);
   const [exporting, setExporting] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [summary, setSummary] = useState<any>(null);
+  const [summaryError, setSummaryError] = useState('');
+  const [query, setQuery] = useState('');
 
   const updateSearchParams = (updater: (n: URLSearchParams) => void, replace = true) => {
     const n = new URLSearchParams(searchParams?.toString() || '');
@@ -85,9 +103,10 @@ export default function ReportsClient() {
     const results = await Promise.allSettled([
       get(`/admin/attendance?from=${from}&to=${to}`),
       get(`/admin/leave-report?from=${from}&to=${to}`),
+      get(`/admin/leave-attendance-summary?from=${from}&to=${to}`),
     ]);
     if (requestId !== reportsRequest.current) return;
-    const [attendance, leave] = results;
+    const [attendance, leave, balances] = results;
     const unavailable: string[] = [];
     if (attendance.status === 'fulfilled') {
       setRows(Array.isArray(attendance.value.records) ? attendance.value.records : []);
@@ -97,6 +116,16 @@ export default function ReportsClient() {
       setLeaveReport(leave.value);
       setLeaveReportLoaded(true);
     } else unavailable.push('leave report');
+    // The summary has its own error state so it can fail without hiding the rest.
+    if (balances.status === 'fulfilled') {
+      setSummary(balances.value);
+      setSummaryError('');
+    } else {
+      setSummary(null);
+      setSummaryError(
+        balances.reason?.message || 'The leave and attendance summary could not be loaded.',
+      );
+    }
     setError(
       unavailable.length
         ? `Could not refresh the ${unavailable.join(' and ')}. Previously loaded data is retained; retry after checking the date range.`
@@ -258,6 +287,73 @@ export default function ReportsClient() {
     }
   };
 
+  const summaryRows: any[] = Array.isArray(summary?.rows) ? summary.rows : [];
+  const q = query.trim().toLowerCase();
+  const visibleSummary = q
+    ? summaryRows.filter((r) => `${r.fullName} ${r.employeeCode}`.toLowerCase().includes(q))
+    : summaryRows;
+
+  const downloadSummaryCsv = () => {
+    const lines = [
+      [
+        'Code',
+        'Name',
+        'Department',
+        'EL opening',
+        'EL accrued',
+        'EL used',
+        'EL encashed',
+        'EL pending',
+        'EL remaining',
+        'CL+SL used',
+        'CL+SL remaining',
+        'Floating used',
+        'Floating remaining',
+        'Learning used',
+        'Learning remaining',
+        'Working days',
+        'Present',
+        'Late',
+        'WFH',
+        'Half days',
+        'Absent',
+        'Leave days',
+      ],
+      ...visibleSummary.map((r) => [
+        r.employeeCode,
+        r.fullName,
+        r.department,
+        dec(r.earned?.opening),
+        dec(r.earned?.accrued),
+        dec(r.earned?.used),
+        dec(r.earned?.encashed),
+        dec(r.earned?.pending),
+        dec(r.earned?.remaining),
+        dec(r.casualSick?.used),
+        dec(r.casualSick?.remaining),
+        dec(r.floating?.used),
+        dec(r.floating?.remaining),
+        dec(r.learning?.used),
+        dec(r.learning?.remaining),
+        dec(r.attendance?.workingDays),
+        dec(r.attendance?.present),
+        dec(r.attendance?.late),
+        dec(r.attendance?.wfh),
+        dec(r.attendance?.halfDays),
+        dec(r.attendance?.absent),
+        dec(r.attendance?.leaveDays),
+      ]),
+    ].map((cells) => cells.map(csvCell).join(','));
+    // BOM so Excel reads names as UTF-8.
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `leave-attendance-summary-${summary?.from || from}-${summary?.to || to}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const count = (n: number) => (loading || !attendanceReportLoaded ? '—' : n);
   const leaveCount = (n?: number) => (loading || !leaveReportLoaded ? '—' : n || 0);
   // Status colours sit on the dot; the number stays plain text.
@@ -357,6 +453,187 @@ export default function ReportsClient() {
           </div>
         )}
       </Card>
+      <div className="section-head">
+        <div>
+          <h2>Leave & attendance summary</h2>
+          <p>
+            Balances are as of today. Attendance counts cover{' '}
+            {formatDate(summary?.from || from, { day: 'numeric', month: 'short' })} to{' '}
+            {formatDate(summary?.to || to, { day: 'numeric', month: 'short' })}.
+          </p>
+        </div>
+      </div>
+      {summaryError ? (
+        <div className="admin-page-error" role="alert">
+          <CircleAlert size={16} />
+          <span>{summaryError}</span>
+          <button
+            type="button"
+            className="button button-soft button-small"
+            onClick={() => void load()}
+            disabled={loading}
+          >
+            Retry summary
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className={styles.summaryTools}>
+            <div className="search-box">
+              <Search size={15} />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search name or code…"
+                aria-label="Search leave and attendance summary"
+              />
+            </div>
+            <Button
+              size="small"
+              variant="soft"
+              icon={Download}
+              onClick={downloadSummaryCsv}
+              disabled={loading || !visibleSummary.length}
+            >
+              Download CSV
+            </Button>
+          </div>
+          <Card className={`table-card ${styles.summaryCard}`}>
+            <div className="table-scroll">
+              <table aria-label="Leave and attendance summary data">
+                <thead>
+                  <tr>
+                    <th scope="col">PERSON</th>
+                    <th scope="col" className={styles.num}>
+                      EL LEFT
+                    </th>
+                    <th scope="col" className={styles.num}>
+                      CL + SL LEFT
+                    </th>
+                    <th scope="col" className={styles.num}>
+                      FLOATING LEFT
+                    </th>
+                    <th scope="col" className={styles.num}>
+                      PRESENT
+                    </th>
+                    <th scope="col" className={styles.num}>
+                      LATE
+                    </th>
+                    <th scope="col" className={styles.num}>
+                      HALF DAYS
+                    </th>
+                    <th scope="col" className={styles.num}>
+                      ABSENT
+                    </th>
+                    <th scope="col" className={styles.num}>
+                      LEAVE DAYS
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={9} className="table-message">
+                        <Spinner />
+                      </td>
+                    </tr>
+                  ) : visibleSummary.length ? (
+                    visibleSummary.map((r) => (
+                      <tr key={r.employeeId}>
+                        <td>
+                          <div className="person-cell">
+                            <span>
+                              <b>{r.fullName}</b>
+                              <small>{r.employeeCode}</small>
+                            </span>
+                          </div>
+                        </td>
+                        <td className={styles.num} title={elFormula(r.earned)}>
+                          {num(r.earned?.remaining)}
+                        </td>
+                        <td className={styles.num}>{num(r.casualSick?.remaining)}</td>
+                        <td className={styles.num}>{num(r.floating?.remaining)}</td>
+                        <td className={styles.num}>{num(r.attendance?.present)}</td>
+                        <td className={styles.num}>{num(r.attendance?.late)}</td>
+                        <td className={styles.num}>{num(r.attendance?.halfDays)}</td>
+                        <td className={styles.num}>{num(r.attendance?.absent)}</td>
+                        <td className={styles.num}>{num(r.attendance?.leaveDays)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={9}>
+                        <div className="table-message">
+                          {q ? 'No one matches that search.' : 'No people in this report range.'}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+          <div className="mobile-report-list">
+            {loading ? (
+              <Card className="mobile-request-empty">
+                <Spinner />
+              </Card>
+            ) : visibleSummary.length ? (
+              visibleSummary.map((r) => (
+                <Card className="mobile-report-card" key={'mobile-summary-' + r.employeeId}>
+                  <div className="mobile-report-card-top">
+                    <div className="person-cell">
+                      <span>
+                        <b>{r.fullName}</b>
+                        <small>{r.employeeCode}</small>
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mobile-report-grid">
+                    <span>
+                      <small>EL LEFT</small>
+                      <b>{num(r.earned?.remaining)}</b>
+                    </span>
+                    <span>
+                      <small>CL + SL LEFT</small>
+                      <b>{num(r.casualSick?.remaining)}</b>
+                    </span>
+                    <span>
+                      <small>FLOATING LEFT</small>
+                      <b>{num(r.floating?.remaining)}</b>
+                    </span>
+                    <span>
+                      <small>PRESENT</small>
+                      <b>{num(r.attendance?.present)}</b>
+                    </span>
+                    <span>
+                      <small>LATE</small>
+                      <b>{num(r.attendance?.late)}</b>
+                    </span>
+                    <span>
+                      <small>HALF DAYS</small>
+                      <b>{num(r.attendance?.halfDays)}</b>
+                    </span>
+                    <span>
+                      <small>ABSENT</small>
+                      <b>{num(r.attendance?.absent)}</b>
+                    </span>
+                    <span>
+                      <small>LEAVE DAYS</small>
+                      <b>{num(r.attendance?.leaveDays)}</b>
+                    </span>
+                  </div>
+                  <p className={styles.elNote}>{elFormula(r.earned)}</p>
+                </Card>
+              ))
+            ) : (
+              <Card className={styles.emptyCard}>
+                {q ? 'No one matches that search.' : 'No people in this range.'}
+              </Card>
+            )}
+          </div>
+        </>
+      )}
       <div className="section-head">
         <div>
           <h2>Attendance report</h2>

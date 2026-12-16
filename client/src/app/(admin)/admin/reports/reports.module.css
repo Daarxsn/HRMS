@@ -172,6 +172,36 @@
   color: var(--color-text-muted);
 }
 
+/* Leave & attendance summary: search and CSV above one table. */
+.summaryTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryCard th.num,
+.summaryCard td.num {
+  padding-inline: 12px;
+}
+
+.summaryCard td.num {
+  color: var(--color-text);
+}
+
+.elNote {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
 .exportNote {
   margin: 0 0 16px;
   font-size: 14px;
@@ -188,6 +218,19 @@
   }
 
   .filter.filter > button {
+    flex: 1 1 100%;
+  }
+
+  .summaryCard.summaryCard {
+    display: none;
+  }
+
+  .summaryTools :global(.search-box) {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .summaryTools > button {
     flex: 1 1 100%;
   }
 }
