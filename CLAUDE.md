@@ -62,7 +62,7 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 - `db.mts` is the single mysql2 pool. **`namedPlaceholders` is on — write SQL with `:name` params**, call `query(sql, { name })` / `transaction(...)`. `undefined` params are coerced to `null`. `dateStrings: true`, `timezone: 'Z'`.
 - Migrations are numbered SQL files in `server/migrations/` (`NNN_*.sql`), recorded in `schema_migrations` with a SHA-256 checksum. There are two runners:
   - `migrate.ts` (`npm run db:migrate`) is the strict one: preflight checks, and it fails if an applied file's checksum changed. Never edit an applied file, add the next numbered one (the only exception is a hard-coded legacy checksum allow-list for `006`).
-  - `auto-migrate.mts` runs in the background on every non-test boot. It applies pending files but does **not** compare checksums, and it logs failures (`auto_migration_error`) instead of stopping the server, so a healthy boot does not prove the schema is current.
+  - `auto-migrate.mts` is **not wired up**: the file still exists, but nothing imports it, so **no migration runs on boot** and `npm run db:migrate` must be run by hand before deploying. (It was written to apply pending files in the background without comparing checksums, logging `auto_migration_error` rather than stopping the server. If it is ever re-attached, remember that a healthy boot would then not prove the schema is current.)
 - Request validation is zod via `validate(schema, input)` in `validate.mts` (throws a 400); shared `idSchema` / `dateSchema` / `timeSchema` live there too, along with the central `errorHandler`.
 - `.mts` ESM throughout; always import with the explicit `.mts` extension.
 
