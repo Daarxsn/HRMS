@@ -90,14 +90,30 @@ export default function SettingsClient() {
     setBusy(true);
     setError('');
     try {
-      const body = {
-        ...form,
+      const numeric: Record<string, number> = {
         office_latitude: Number(form.office_latitude),
         office_longitude: Number(form.office_longitude),
         geofence_meters: Number(form.geofence_meters),
         gps_max_accuracy_meters: Number(form.gps_max_accuracy_meters),
         wfh_monthly_cap: Number(form.wfh_monthly_cap),
       };
+      // The remote-work card saves through a synthesised submit event, which skips the form's
+      // native constraints. Without this an emptied latitude posts as 0 and moves the office
+      // geofence into the Atlantic, breaking GPS check-in for everyone.
+      const bounds: Array<[string, string, number, number]> = [
+        ['office_latitude', 'Latitude', -90, 90],
+        ['office_longitude', 'Longitude', -180, 180],
+        ['geofence_meters', 'Geofence radius', 20, 1000],
+        ['gps_max_accuracy_meters', 'Maximum GPS accuracy', 20, 250],
+        ['wfh_monthly_cap', 'Remote-work limit', 1, 15],
+      ];
+      for (const [key, label, min, max] of bounds) {
+        const raw = String((form as any)[key] ?? '').trim();
+        const value = numeric[key];
+        if (raw === '' || !Number.isFinite(value) || value < min || value > max)
+          throw new Error(`${label} must be a number between ${min} and ${max}.`);
+      }
+      const body = { ...form, ...numeric };
       await put('/admin/settings', body);
       notify('Office settings saved.');
       await load();

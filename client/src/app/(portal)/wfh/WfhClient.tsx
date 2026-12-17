@@ -106,9 +106,9 @@ export default function WfhClient() {
       }
       const result = await post('/wfh', { date, kind, reason });
       notify(
-        result?.emailDelivery?.sent
-          ? 'Your WFH request was emailed to HR. You can reply to the notification to contact you.'
-          : 'Your request was saved, but the HR email could not be sent. Please notify HR or try again later.',
+        result?.emailDelivery?.queued || result?.emailDelivery?.sent
+          ? 'Your WFH request was sent to HR. You can reply to the notification to contact you.'
+          : 'Your request was saved, but the HR email could not be queued. Please notify HR or try again later.',
       );
       setDate('');
       setReason('');

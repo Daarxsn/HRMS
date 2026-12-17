@@ -1,18 +1,25 @@
 import mysql from 'mysql2/promise';
 
 const production = process.env.NODE_ENV === 'production';
-const connectionLimit = Number(process.env.DB_CONNECTION_LIMIT || 10);
-const maxIdle = Number(process.env.DB_MAX_IDLE || connectionLimit);
+// On Vercel every warm function instance holds its own pool, so the per-instance default is
+// kept small: total connections against the managed database are limit x instance count.
+const serverless = process.env.VERCEL === '1';
+const connectionLimit = Number(process.env.DB_CONNECTION_LIMIT || (serverless ? 2 : 10));
+const maxIdle = Number(process.env.DB_MAX_IDLE || (serverless ? 1 : connectionLimit));
 
 if (!Number.isInteger(connectionLimit) || connectionLimit < 1 || connectionLimit > 50)
   throw new Error('DB_CONNECTION_LIMIT must be an integer between 1 and 50.');
 if (!Number.isInteger(maxIdle) || maxIdle < 1 || maxIdle > connectionLimit)
   throw new Error('DB_MAX_IDLE must be an integer between 1 and DB_CONNECTION_LIMIT.');
 
-const sslMode = String(process.env.DB_SSL_MODE || (production ? 'REQUIRED' : ''))
+const sslCa = process.env.DB_SSL_CA?.replace(/\\n/g, '\n').trim() || '';
+// REQUIRED encrypts but does not authenticate the server, so prefer full verification
+// whenever a CA is available. Supply DB_SSL_CA in production to get it.
+const sslMode = String(
+  process.env.DB_SSL_MODE || (production ? (sslCa ? 'VERIFY_CA' : 'REQUIRED') : ''),
+)
   .trim()
   .toUpperCase();
-const sslCa = process.env.DB_SSL_CA?.replace(/\\n/g, '\n').trim() || '';
 if (production && !['', 'REQUIRED', 'VERIFY_CA'].includes(sslMode)) {
   throw new Error('DB_SSL_MODE must be REQUIRED or VERIFY_CA in production.');
 }
@@ -26,6 +33,14 @@ const sslConfig =
       ? { ca: sslCa, rejectUnauthorized: true, minVersion: 'TLSv1.2' }
       : undefined;
 
+if (production && sslMode === 'REQUIRED')
+  console.warn(
+    JSON.stringify({
+      type: 'db_tls_unverified',
+      message:
+        'Database TLS is encrypted but the server certificate is not verified. Set DB_SSL_CA to enable VERIFY_CA.',
+    }),
+  );
 const config = {
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 3306),
@@ -36,7 +51,9 @@ const config = {
   connectionLimit,
   maxIdle,
   idleTimeout: 60000,
-  queueLimit: 20,
+  // mysql2 rejects immediately once the wait queue is full, so a short queue turned any
+  // concurrency burst into hard 500s. Queue generously and let back-pressure show up as latency.
+  queueLimit: Math.max(100, connectionLimit * 20),
   connectTimeout: 10000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,

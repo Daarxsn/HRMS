@@ -111,7 +111,11 @@ assert.match(index, /overwrites X-Forwarded-For at its edge/);
 assert.match(docker, /USER node/);
 assert.match(docker, /STOPSIGNAL SIGTERM/);
 assert.match(db, /connectTimeout: 10000/);
-assert.match(db, /queueLimit: 20/);
+// The queue must scale with the pool rather than being a small constant: mysql2 rejects
+// past the limit, so a short queue turned any concurrency burst into hard 500s.
+assert.match(db, /queueLimit: Math\.max\(100, connectionLimit \* 20\)/);
+// Each warm serverless instance keeps its own pool, so the per-instance default stays small.
+assert.match(db, /serverless \? 2 : 10/);
 assert.match(db, /DB_TRANSACTION_RETRIES/);
 assert.match(db, /ER_LOCK_DEADLOCK/);
 assert.match(db, /ER_LOCK_WAIT_TIMEOUT/);

@@ -85,7 +85,7 @@ export function Security({
             </select>
           </label>
           <button
-            className="button button-secondary"
+            className="button button-soft"
             type="submit"
             disabled={Boolean(target) && target.status !== 'ACTIVE'}
           >

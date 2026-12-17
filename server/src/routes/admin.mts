@@ -9,6 +9,7 @@ import {
   isSuperAdmin,
   notify,
   notifyAdmins,
+  notifyMany,
   requireAdmin,
   requireAuth,
   requireSuperAdmin,
@@ -21,6 +22,7 @@ import {
   indiaTime,
   isAttendanceAllowed,
   isOfficeNetworkIpAllowed,
+  isScheduledWorkday,
   netWorkedMinutes,
   normalizeClientIp,
   parseOfficeNetworkIps,
@@ -87,7 +89,7 @@ async function effectiveAttendance(from, to) {
       { to },
     ),
     query(
-      `SELECT employee_id,DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE status='APPROVED' AND start_date<=:to AND end_date>=:from`,
+      `SELECT employee_id,DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE status='APPROVED' AND is_encashment=0 AND start_date<=:to AND end_date>=:from`,
       { from, to },
     ),
     query(
@@ -122,7 +124,8 @@ async function effectiveAttendance(from, to) {
   const currentTime = indiaTime().slice(0, 5);
   for (let d = new Date(fromDate); d <= toDate; d.setUTCDate(d.getUTCDate() + 1)) {
     const date = d.toISOString().slice(0, 10);
-    if (date > today || holidays.has(date)) continue;
+    // Sundays are not scheduled workdays, so they must never synthesise an ABSENT row.
+    if (date > today || !isScheduledWorkday(date, holidays)) continue;
     const isPast = date < today;
     for (const person of people) {
       if (date < person.joined_on || present.has(`${person.id}:${date}`)) continue;
@@ -181,13 +184,12 @@ router.post(
     const people = await query(
       "SELECT id FROM employees WHERE status='ACTIVE' AND role IN ('EMPLOYEE','INTERN')",
     );
-    await Promise.all(
-      people.map((person) =>
-        query(
-          `INSERT INTO notifications (id,employee_id,title,body,kind,entity_json,created_at) VALUES (:id,:employee,:title,:body,'ANNOUNCEMENT',NULL,UTC_TIMESTAMP())`,
-          { id: crypto.randomUUID(), employee: person.id, title: input.title, body: input.body },
-        ),
-      ),
+    await notifyMany(
+      people.map((person) => person.id),
+      input.title,
+      input.body,
+      'ANNOUNCEMENT',
+      null,
     );
     await audit({
       actorId: req.user.id,
@@ -681,7 +683,7 @@ router.put(
     const targetId = req.params.id;
     const newRole = input.role;
 
-    await transaction(async (connection) => {
+    const changedTarget = await transaction(async (connection) => {
       // Guard 1: Target existence and active status
       const [rows]: any = await connection.execute(
         'SELECT id, employee_code, full_name, email, role, user_type, status, session_version FROM employees WHERE id = :id FOR UPDATE',
@@ -755,45 +757,48 @@ router.put(
         // Table may not exist in mock or pre-012 environments
       }
 
-      // Dispatch audit log
-      await audit({
-        actorId: req.user.id,
-        action: 'ROLE_CHANGED',
-        entityType: 'employee',
-        entityId: targetId,
-        details: {
-          targetEmail: target.email,
-          targetCode: target.employee_code,
-          previousRole: target.role,
-          previousUserType: target.user_type,
-          newRole,
-        },
-        ipAddress: req.ip,
-      });
-
-      // In-app notifications
-      const displayRole =
-        newRole === 'SUPER_ADMIN'
-          ? 'Super Administrator'
-          : newRole === 'ADMIN'
-            ? 'Administrator'
-            : newRole === 'INTERN'
-              ? 'Intern'
-              : 'Employee';
-      await notify(
-        targetId,
-        'Organizational Role Updated',
-        `Your account role has been updated to ${displayRole}. Active sessions have been refreshed.`,
-        'UPDATE',
-        { type: 'role_changed', newRole },
-      );
-      await notifyAdmins(
-        'Workforce Role Updated',
-        `${req.user.full_name} updated ${target.full_name}'s role to ${displayRole}.`,
-        'UPDATE',
-        { type: 'role_changed', targetId, newRole },
-      );
+      return target;
     });
+
+    // audit(), notify() and notifyAdmins() go through the shared pool, so running them inside
+    // the transaction committed them independently of it: a failed commit left an audit entry
+    // and a user notification for a privilege change that never happened, and a deadlock retry
+    // duplicated all three. They belong after the transaction has committed.
+    await audit({
+      actorId: req.user.id,
+      action: 'ROLE_CHANGED',
+      entityType: 'employee',
+      entityId: targetId,
+      details: {
+        targetEmail: changedTarget.email,
+        targetCode: changedTarget.employee_code,
+        previousRole: changedTarget.role,
+        previousUserType: changedTarget.user_type,
+        newRole,
+      },
+      ipAddress: req.ip,
+    });
+    const displayRole =
+      newRole === 'SUPER_ADMIN'
+        ? 'Super Administrator'
+        : newRole === 'ADMIN'
+          ? 'Administrator'
+          : newRole === 'INTERN'
+            ? 'Intern'
+            : 'Employee';
+    await notify(
+      targetId,
+      'Organizational Role Updated',
+      `Your account role has been updated to ${displayRole}. Active sessions have been refreshed.`,
+      'UPDATE',
+      { type: 'role_changed', newRole },
+    );
+    await notifyAdmins(
+      'Workforce Role Updated',
+      `${req.user.full_name} updated ${changedTarget.full_name}'s role to ${displayRole}.`,
+      'UPDATE',
+      { type: 'role_changed', targetId, newRole },
+    );
 
     res.json({ ok: true, id: targetId, role: newRole, userType: newRole });
   }),
@@ -946,8 +951,8 @@ router.post(
       z.object({
         decision: z.enum(['APPROVED', 'REJECTED']),
         note: z.string().trim().max(1000).optional(),
-        checkIn: z.string().optional().nullable(),
-        checkOut: z.string().optional().nullable(),
+        checkIn: z.string().datetime().optional().nullable(),
+        checkOut: z.string().datetime().optional().nullable(),
       }),
       req.body,
     );
@@ -1054,7 +1059,7 @@ router.post(
       }
       if (input.decision === 'APPROVED' && kind === 'wfh') {
         const [leaveConflict] = await connection.execute(
-          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:date AND end_date>=:date LIMIT 1`,
+          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND is_encashment=0 AND start_date<=:date AND end_date>=:date LIMIT 1`,
           { employee: item.employee_id, date: item.request_date },
         );
         if (leaveConflict[0])
@@ -1100,7 +1105,7 @@ router.post(
       }
       if (kind === 'correction' && input.decision === 'APPROVED') {
         const [leaveConflict] = await connection.execute(
-          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:date AND end_date>=:date LIMIT 1`,
+          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND is_encashment=0 AND start_date<=:date AND end_date>=:date LIMIT 1`,
           { employee: item.employee_id, date: item.attendance_date },
         );
         if (leaveConflict[0])
@@ -1115,23 +1120,19 @@ router.post(
           { employee: item.employee_id, date: item.attendance_date },
         );
 
+        // DATETIME columns arrive as 'YYYY-MM-DD HH:MM:SS' under dateStrings, which V8 would
+        // parse in the server's local zone; pin them to UTC the way policy.mts does.
+        const fromDb = (value: any) =>
+          value ? new Date(`${String(value).replace(' ', 'T')}Z`) : null;
+
         let checkIn = input.checkIn
           ? new Date(input.checkIn)
-          : item.requested_check_in_at
-            ? new Date(item.requested_check_in_at)
-            : existing[0]?.check_in_at
-              ? new Date(existing[0].check_in_at)
-              : null;
-        const checkOut =
-          input.checkOut !== undefined
-            ? input.checkOut
-              ? new Date(input.checkOut)
-              : null
-            : item.requested_check_out_at
-              ? new Date(item.requested_check_out_at)
-              : existing[0]?.check_out_at
-                ? new Date(existing[0].check_out_at)
-                : null;
+          : fromDb(item.requested_check_in_at) || fromDb(existing[0]?.check_in_at);
+        // A missing or explicit-null checkOut means "leave it as it is". Honouring null as a
+        // value previously erased a real recorded check-out and reopened the shift.
+        const checkOut = input.checkOut
+          ? new Date(input.checkOut)
+          : fromDb(item.requested_check_out_at) || fromDb(existing[0]?.check_out_at);
 
         if (!checkIn) {
           const [schedule] = await connection.execute(
@@ -1197,7 +1198,7 @@ router.post(
         );
       if (kind === 'flex' && next === 'APPROVED') {
         const [leaveConflict] = await connection.execute(
-          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:date AND end_date>=:date LIMIT 1`,
+          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND is_encashment=0 AND start_date<=:date AND end_date>=:date LIMIT 1`,
           { employee: item.employee_id, date: item.request_date },
         );
         if (leaveConflict[0])
@@ -1374,7 +1375,7 @@ router.put(
         gps_max_accuracy_meters: z.number().int().min(20).max(250).optional(),
         late_threshold: z
           .string()
-          .regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
           .optional(),
         fixed_lunch_minutes: z.number().int().min(0).max(180).optional(),
         leave_casual_sl_entitlement: z.number().int().min(0).max(30).optional(),

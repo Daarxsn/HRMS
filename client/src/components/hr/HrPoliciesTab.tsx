@@ -103,7 +103,7 @@ export function Policies({
               <Status value={p.status} />
               <div className="policy-row-actions">
                 <button
-                  className="button button-secondary button-sm"
+                  className="button button-soft button-small"
                   type="button"
                   disabled={p.status === 'PUBLISHED' || Number(p.acknowledgements || 0) > 0}
                   title={
@@ -116,7 +116,7 @@ export function Policies({
                   Edit
                 </button>
                 <button
-                  className="button button-secondary button-sm"
+                  className="button button-soft button-small"
                   type="button"
                   onClick={() =>
                     runAction(() =>
@@ -155,7 +155,7 @@ export function Policies({
             </p>
           </div>
           {editingId && (
-            <button className="button button-secondary button-sm" type="button" onClick={reset}>
+            <button className="button button-soft button-small" type="button" onClick={reset}>
               Cancel
             </button>
           )}

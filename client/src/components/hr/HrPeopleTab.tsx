@@ -107,13 +107,13 @@ export function People({
             <Metric label="Onboarding" value={(lifecycle.onboardingProgress?.percent || 0) + '%'} />
           </div>
           <div className="enterprise-action-grid">
-            <button className="button button-secondary" onClick={openHistory}>
+            <button className="button button-soft" onClick={openHistory}>
               <Plus size={16} /> Lifecycle event
             </button>
-            <button className="button button-secondary" onClick={openContact}>
+            <button className="button button-soft" onClick={openContact}>
               <UserPlus size={16} /> Emergency contact
             </button>
-            <button className="button button-secondary" onClick={openDocument}>
+            <button className="button button-soft" onClick={openDocument}>
               <FileText size={16} /> HR document
             </button>
           </div>

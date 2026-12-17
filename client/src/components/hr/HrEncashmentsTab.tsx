@@ -86,7 +86,7 @@ export function AdminLeaveEncashmentsTab({
                       </div>
                     </td>
                     <td>
-                      <b style={{ fontSize: '15px', color: 'var(--fx-gold, #DAAF51)' }}>
+                      <b style={{ fontSize: '15px', color: 'var(--ui-accent-text)' }}>
                         {e.days} day(s)
                       </b>
                     </td>
@@ -106,7 +106,7 @@ export function AdminLeaveEncashmentsTab({
                             Approve
                           </button>
                           <button
-                            className="button button-secondary button-small"
+                            className="button button-danger button-small"
                             type="button"
                             onClick={() => {
                               setRejectionModal(e);

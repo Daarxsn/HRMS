@@ -6,7 +6,14 @@ import multer from 'multer';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { query, transaction } from '../db.mts';
-import { audit, requireAuth, requireAdmin, requirePeople, notifyAdmins } from '../security.mts';
+import {
+  audit,
+  isAdmin,
+  requireAuth,
+  requireAdmin,
+  requirePeople,
+  notifyAdmins,
+} from '../security.mts';
 import { htmlEscape } from '../mailer.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails } from '../email-routing.mts';
@@ -136,7 +143,7 @@ router.get(
     const file = rows[0];
     if (
       !file ||
-      (req.user.role !== 'ADMIN' && file.uploaded_by !== req.user.id && !file.attached_to_user)
+      (!isAdmin(req.user) && file.uploaded_by !== req.user.id && !file.attached_to_user)
     )
       throw Object.assign(new Error('File not found.'), { status: 404 });
     res.setHeader('Content-Type', file.content_type);
@@ -256,7 +263,7 @@ router.post(
           { status: 409 },
         );
       const [leaveOverlap] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:date AND end_date>=:date LIMIT 1`,
+        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND is_encashment=0 AND start_date<=:date AND end_date>=:date LIMIT 1`,
         { employee: req.user.id, date: input.date },
       );
       if (leaveOverlap[0])

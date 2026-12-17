@@ -148,7 +148,7 @@ router.get(
         },
       ),
       query(
-        `SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND start_date<=:to AND end_date>=:from`,
+        `SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND is_encashment=0 AND start_date<=:to AND end_date>=:from`,
         { employee: req.user.id, from: date, to },
       ),
       query(
@@ -191,7 +191,7 @@ router.get(
       const day = d.toISOString().slice(0, 10);
       if (
         day > today ||
-        holidaySet.has(day) ||
+        !isScheduledWorkday(day, holidaySet) ||
         day < (person[0]?.joined_on || '') ||
         existing.has(day)
       )
@@ -358,7 +358,7 @@ router.post(
         employee: req.user.id,
       });
       const [leaveConflict] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:date AND end_date>=:date LIMIT 1 FOR UPDATE`,
+        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND is_encashment=0 AND start_date<=:date AND end_date>=:date LIMIT 1 FOR UPDATE`,
         { employee: req.user.id, date },
       );
       if (leaveConflict[0])
@@ -726,7 +726,7 @@ router.post(
           { status: 409 },
         );
       const [leaveConflict] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:date AND end_date>=:date LIMIT 1`,
+        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND is_encashment=0 AND start_date<=:date AND end_date>=:date LIMIT 1`,
         { employee: req.user.id, date: input.date },
       );
       if (leaveConflict[0])
@@ -831,7 +831,7 @@ router.post(
         employee: req.user.id,
       });
       const [leaveConflict] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:date AND end_date>=:date LIMIT 1`,
+        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND is_encashment=0 AND start_date<=:date AND end_date>=:date LIMIT 1`,
         { employee: req.user.id, date: input.date },
       );
       if (leaveConflict[0])
