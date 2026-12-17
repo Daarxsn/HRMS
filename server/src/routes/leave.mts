@@ -81,7 +81,15 @@ async function getLeaveBalances(employee, connection = null, requestedYear = nul
   const execute = async (sql: string, values: any = {}): Promise<any> =>
     connection ? (await connection.execute(sql, values))[0] : query(sql, values);
   const today = indiaDate();
-  const year = Number(today.slice(0, 4));
+  const currentYear = Number(today.slice(0, 4));
+  // The year-scoped pools (casual/sick/floating/learning) must be measured against the year the
+  // leave actually falls in. Measuring them against today's year let a request dated next year
+  // be checked against this year's usage, and stay invisible to the next such check, so the same
+  // pool could be spent twice. Accrual itself stays measured at today, so a future-dated request
+  // cannot draw on entitlement that has not accrued yet. Earned Leave is unaffected: it carries
+  // forward and is already summed across years from carryFromDate.
+  const parsedYear = Number(requestedYear);
+  const year = Number.isInteger(parsedYear) && parsedYear > 1970 ? parsedYear : currentYear;
   const policyRows = await execute(
     `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year')`,
   );
