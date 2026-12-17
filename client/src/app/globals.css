@@ -8667,6 +8667,7 @@ td {
 }
 .sidebar-brand-link {
   min-width: 0;
+  min-height: 40px;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -26189,4 +26190,277 @@ html body .bar-row i,
 html body .trend-bars i {
   background: var(--accent) !important;
   background-image: none !important;
+}
+
+/* ============================================================================
+   CONTRAST REMEDIATION — audit steps 1+2 (appended last; wins by order).
+   Routes hard-coded sub-4.5:1 text/surfaces to themed tokens or verified colours.
+   Theme-qualified :is() => specificity (0,2,1), beats the earlier html body .x pass.
+   ============================================================================ */
+:root {
+  --fx-gold-text: #7a5c12;
+}
+
+/* ---- LIGHT: muted body/label text that fell below 4.5:1 on white/platinum ---- */
+html[data-theme='light']
+  :is(
+    .approval-request-date, .approval-request-meta span, .approval-reason, .approval-category,
+    .approval-command-metrics button, .form-field > span small, .modal-heading p, .drawer-facts small,
+    .drawer-heading p, .table-bottom, .report-privacy, .report-executive-strip small, .report-trend-value,
+    .history-weekdays span, .admin-attendance-summary small, .mobile-admin-attendance-grid small,
+    .leave-upcoming-item > span:nth-child(2) small, .team-notice, .people-hero-strip small,
+    .notification-empty, .notification-item em, .notification-item small, .export-preview small,
+    .mobile-request-card-meta, .mobile-request-card-meta span, .privacy-promise, .review-summary p,
+    .decision-toggle button, .verify-tag, .mobile-request-note, .mobile-request-note span,
+    .hero-bottom, .hero-bottom span, .hero-pulse-status > small, .hero-pulse-stat small, .hero-pulse-stat em,
+    .mobile-bottom-item, .mobile-bottom-item span, .checkbox-line, .checkbox-line span, .footer-dot,
+    .map-label
+  ) {
+  color: var(--ui-text-muted) !important;
+}
+/* calendar day numbers / inline dots were dimmed by opacity, not colour */
+html[data-theme='light'] :is(.calendar-day b, .calendar-sunday b, .hero-bottom b) {
+  color: var(--ui-text-muted) !important;
+  opacity: 1 !important;
+}
+
+/* ---- Gold accent TEXT -> deeper gold (keeps bright #daaf51 for borders/icons/large) ---- */
+html[data-theme='light']
+  :is(.hero-time, .hero-pulse-stat b, .command-head, .command-section > span, .profile-identity-copy p span) {
+  color: var(--fx-gold-text) !important;
+}
+/* cream chips stay cream in both themes -> deeper gold in both */
+html[data-theme='light'] :is(.leave-upcoming-date, .leave-upcoming-date small, .mobile-request-date b, .mobile-request-date small),
+html[data-theme='dark'] :is(.leave-upcoming-date, .leave-upcoming-date small, .mobile-request-date b, .mobile-request-date small) {
+  color: var(--fx-gold-text) !important;
+}
+
+/* ---- Semantic chips & avatar initials (light-tinted in both themes) ---- */
+html[data-theme='light'] :is(.decision-toggle .decision-current, .approval-tabs .approval-tab-active),
+html[data-theme='dark'] :is(.decision-toggle .decision-current, .approval-tabs .approval-tab-active) {
+  color: #276749 !important;
+}
+html[data-theme='light'] .decision-toggle .decision-current.decision-no,
+html[data-theme='dark'] .decision-toggle .decision-current.decision-no {
+  color: #a1241c !important;
+}
+html[data-theme='light'] .avatar-table, html[data-theme='dark'] .avatar-table { color: #2e5d44 !important; }
+html[data-theme='light'] .avatar-audit, html[data-theme='dark'] .avatar-audit { color: #3f4a3a !important; }
+html[data-theme='light'] .avatar-admin, html[data-theme='dark'] .avatar-admin { color: #5c4e2e !important; }
+
+/* ---- Light hero date tile was near-invisible: clean white tile, readable text ---- */
+html[data-theme='light'] .hero-date {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+html[data-theme='light'] :is(.hero-date b) { color: var(--ui-text) !important; }
+html[data-theme='light'] :is(.hero-date span, .hero-date small) { color: var(--ui-text-muted) !important; }
+
+/* ---- Login panel (dark surface even in light theme) ---- */
+html[data-theme='light'] .login-panel .eyebrow { color: #e5736f !important; }
+html[data-theme='light'] .login-footer { color: #b3bdb7 !important; }
+
+/* ============================ DARK THEME ============================ */
+/* Light cards/panels that never re-themed: give them a dark surface + token text */
+html[data-theme='dark']
+  :is(
+    .settings-card, .settings-health-grid, .settings-health-grid > div, .locked-policy, .locked-badge,
+    .audit-banner, .wfh-quote, .attendance-audit-note, .view-toggle, .guideline-row
+  ) {
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+}
+html[data-theme='dark']
+  :is(
+    .settings-health-grid small, .locked-policy small, .locked-badge, .audit-banner p, .audit-banner > span,
+    .wfh-quote, .wfh-quote small, .attendance-audit-note p, .view-toggle button, .guideline-number,
+    .guideline-row p, .file-optional, .file-drop small, .request-kind-toggle button small, .drawer-tags span
+  ) {
+  color: var(--ui-text-muted) !important;
+}
+html[data-theme='dark']
+  :is(.settings-health-grid b, .locked-policy b, .attendance-audit-note b, .guideline-row b, .map-caption b) {
+  color: var(--ui-text) !important;
+}
+
+/* Hard-coded slate / grey / dark-on-dark text -> tokens */
+html[data-theme='dark']
+  :is(
+    .table-subline, .audit-event, .holiday-date small, .review-preview-item small, .stat-meta,
+    .presence-legend > div span, .summary-box small, .notification-page-copy small, .nav-caption,
+    .sidebar-note p, .map-caption, .notification-item small
+  ) {
+  color: var(--ui-text-muted) !important;
+}
+html[data-theme='dark']
+  :is(
+    td b, .review-preview-item b, .activity-item b, .stat-card b, .summary-box b, .report-filter-copy b,
+    .wfh-cap-row b, .kind-selected b, .mobile-request-card-meta b, .checkbox-line, .checkbox-line span,
+    .overview-attendance-copy h2, .out-card-content h2, .out-explainer h3
+  ) {
+  color: var(--ui-text) !important;
+}
+html[data-theme='dark'] #modal-title { color: var(--ui-text) !important; }
+/* 404 footer / workspace captions sit on near-black chrome */
+html[data-theme='dark'] :is(footer span, #primary-navigation .nav-caption, .nav-bottom .nav-caption) {
+  color: var(--ui-text-muted) !important;
+}
+
+/* Brand red / saffron that dropped below 4.5:1 on dark -> lighter brand tones */
+html[data-theme='dark'] :is(.brand-wordmark b, .employee-policy-summary div b) { color: #f08b84 !important; }
+html[data-theme='dark'] :is(.eyebrow, .wfh-usage-grid .eyebrow, .notification-page-state) { color: #ff8a6b !important; }
+
+/* Home hero CTA rendered dark-on-dark in dark theme */
+html[data-theme='dark'] .hero-actions .button-light {
+  background: #f4f4f5 !important;
+  color: #18181b !important;
+}
+
+/* Dark hero date tile */
+html[data-theme='dark'] .hero-date {
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+}
+html[data-theme='dark'] :is(.hero-date span, .hero-date b, .hero-date small) {
+  color: var(--ui-text) !important;
+}
+/* ---------- WAVE 2: straggler fixes after first recheck ---------- */
+
+/* LIGHT: remaining muted / gold text */
+html[data-theme='light'] :is(.drawer-tags span) {
+  color: var(--ui-text-muted) !important;
+}
+html[data-theme='light'] .text-link {
+  color: var(--fx-gold-text) !important;
+}
+
+/* Hero date tile — raise specificity (.hero-art ancestor) to beat responsive rules at every width */
+html[data-theme='light'] .hero-art .hero-date {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+html[data-theme='light'] .hero-art .hero-date :is(span, small) { color: var(--ui-text-muted) !important; }
+html[data-theme='light'] .hero-art .hero-date b { color: var(--ui-text) !important; }
+html[data-theme='dark'] .hero-art .hero-date {
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+}
+html[data-theme='dark'] .hero-art .hero-date :is(span, b, small) { color: var(--ui-text) !important; }
+
+/* Login panel keeps its dark surface in BOTH themes -> light text on it */
+html .login-panel .eyebrow { color: #ffb0ab !important; }
+html :is(.login-footer, .login-access-mark span, .login-auth-card .login-auth-assurance) {
+  color: #cfd4d1 !important;
+}
+
+/* DARK: light cards / toggles / chips that never re-themed -> dark surface */
+html[data-theme='dark']
+  :is(
+    .file-drop, .file-drop-icon, .request-kind-toggle button, .request-kind-toggle .kind-selected,
+    .guideline-number, .review-summary, .review-summary-icon, .view-toggle, .view-toggle button.active,
+    .drawer-tags span, .decision-toggle button:not(.decision-current)
+  ) {
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+}
+html[data-theme='dark']
+  :is(
+    .file-drop b, .guideline-number, .view-toggle button, .request-kind-toggle button b, .kind-selected b,
+    .drawer-tags span, .review-summary b, .decision-toggle button:not(.decision-current)
+  ) {
+  color: var(--ui-text) !important;
+}
+html[data-theme='dark'] :is(.file-drop small, .request-kind-toggle button small, .review-summary p) {
+  color: var(--ui-text-muted) !important;
+}
+
+/* DARK: semantic approve/decline chips -> dark-tinted with light text */
+html[data-theme='dark'] .decision-toggle .decision-current {
+  background: rgba(39, 103, 73, 0.3) !important;
+  color: #7bc99a !important;
+  border-color: transparent !important;
+}
+html[data-theme='dark'] .decision-toggle .decision-current.decision-no {
+  background: rgba(161, 36, 28, 0.3) !important;
+  color: #f0a6a2 !important;
+}
+
+/* DARK: form labels / switches / secondary text sitting on dark surfaces */
+html[data-theme='dark']
+  :is(
+    .form-field span, .form-field > span, label > span, form label span, .leave-type-group .form-field span,
+    .leave-type-switch button, .popover-heading small, .popover-heading div small, .overview-attendance-copy p,
+    .overview-attendance-action .report-window, .attendance-overview-card small, .brand-wordmark small
+  ) {
+  color: var(--ui-text-muted) !important;
+}
+html[data-theme='dark'] :is(.card b, .attendance-overview-card b, .audit-banner b) {
+  color: var(--ui-text) !important;
+}
+
+/* DARK: presence donut inner circle is white -> darken it, lighten its text */
+html[data-theme='dark'] .presence-donut:before { background: var(--ui-surface-muted) !important; }
+html[data-theme='dark']
+  :is(.presence-donut b, .presence-donut b small, .presence-donut span, .presence-legend b, .presence-legend > div) {
+  color: var(--ui-text) !important;
+}
+
+/* DARK: saffron / status colour bumps */
+html[data-theme='dark'] .hero-text .hero-kicker { color: #ff8a6b !important; }
+html[data-theme='dark'] .live-tag { color: #8fce98 !important; }
+
+/* ---------- WAVE 3: final stragglers after second recheck ---------- */
+
+/* Decorative aria-hidden date tile duplicates the page header; hide on mobile (fixes 390 contrast, both themes) */
+@media (max-width: 900px) {
+  html .day-hero .hero-art { display: none !important; }
+}
+
+/* Mobile leave request date: keep deep gold (the broad `.card b` rule had turned it white in dark) */
+html[data-theme='light'] .mobile-request-card .mobile-request-date :is(b, small),
+html[data-theme='dark'] .mobile-request-card .mobile-request-date :is(b, small) {
+  color: var(--fx-gold-text) !important;
+}
+
+/* Leave type switch: the active chip has a red fill -> white label */
+html[data-theme='dark'] .leave-type-switch button.active { color: var(--ui-text) !important; }
+
+/* Settings map label sits on a light stylised map in both themes -> dark label */
+html[data-theme='light'] .map-label,
+html[data-theme='dark'] .map-label {
+  color: #2e5d44 !important;
+}
+
+/* Attendance selected-day detail list (slate text on dark surface) */
+html[data-theme='dark'] .history-detail-list div small { color: var(--ui-text-muted) !important; }
+html[data-theme='dark'] .history-detail-list div b { color: var(--ui-text) !important; }
+
+/* Login panel is a fixed dark surface in both themes -> force readable text.
+   Specificity html[data-theme] body .login-panel .x = (0,3,2) beats the earlier (0,3,1) eyebrow rule. */
+html[data-theme] body .login-panel .eyebrow { color: #ffb0ab !important; }
+html[data-theme] body .login-panel :is(.login-footer, .login-footer span, .login-access-mark span, .login-auth-assurance) {
+  color: #cfd4d1 !important;
+}
+
+/* Collapsed sidebar: brand logo link is the only target -> guarantee a 40x40 hit area */
+.sidebar.collapsed .sidebar-brand-link {
+  min-height: 40px !important;
+  min-width: 40px !important;
+  justify-content: center !important;
+}
+
+/* Calendar day numbers stay muted in dark (the `.card b` catch-all above would otherwise whiten them;
+   the smoke contract pins #c7c7c7, and muted already passes contrast at ~10:1 on the dark surface). */
+html[data-theme='dark'] :is(.calendar-day b, .calendar-sunday b) {
+  color: var(--ui-text-muted) !important;
+}
+/* ===================== END CONTRAST REMEDIATION ===================== */
+
+/* ============================================================================
+   Modal stacking: confirm dialogs opened from inside the People drawer rendered
+   BEHIND it (.modal-overlay z-index 50 vs .drawer-backdrop 90), so the safeguard
+   on destructive actions was invisible and clicks fell through to the backdrop.
+   ============================================================================ */
+html body .modal-overlay {
+  z-index: 120;
 }

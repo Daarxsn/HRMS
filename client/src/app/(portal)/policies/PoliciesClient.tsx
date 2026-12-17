@@ -79,7 +79,7 @@ export function EmployeePoliciesPage() {
     <div className={`${styles.page} enterprise-page employee-policy-page`}>
       <section className="enterprise-hero employee-policy-hero">
         <div>
-          <div className="eyebrow" style={{ color: 'var(--fx-gold, #DAAF51)' }}>
+          <div className="eyebrow" style={{ color: 'var(--ui-accent-text)' }}>
             PEOPLE · 14 OFFICIAL POLICIES
           </div>
           <h1>Policies that stay clear.</h1>
@@ -205,7 +205,7 @@ export function EmployeePoliciesPage() {
                 <article className="employee-policy-card" key={p.id}>
                   <div className="employee-policy-content">
                     <div className="employee-policy-meta">
-                      <span className="eyebrow" style={{ color: 'var(--fx-gold, #DAAF51)' }}>
+                      <span className="eyebrow" style={{ color: 'var(--ui-accent-text)' }}>
                         {p.category || 'POLICY'}
                       </span>
                       <span className="policy-version">v{p.version || '2026.1'}</span>

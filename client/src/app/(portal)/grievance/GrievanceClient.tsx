@@ -73,7 +73,7 @@ export function GrievancePage() {
     <div className={`${styles.page} enterprise-page grievance-page`}>
       <section className="enterprise-hero grievance-hero">
         <div>
-          <div className="eyebrow" style={{ color: 'var(--fx-gold, #DAAF51)' }}>
+          <div className="eyebrow" style={{ color: 'var(--ui-accent-text)' }}>
             SECURITY · POSH & WHISTLEBLOWER CHANNELS
           </div>
           <h1>Speak up with cryptographic trust.</h1>
@@ -322,7 +322,7 @@ export function GrievancePage() {
                   marginBottom: '12px',
                 }}
               >
-                <code style={{ fontWeight: 800, color: 'var(--fx-gold, #DAAF51)' }}>
+                <code style={{ fontWeight: 800, color: 'var(--ui-accent-text)' }}>
                   {trackedRecord.reference_code}
                 </code>
                 <Status value={trackedRecord.status} />

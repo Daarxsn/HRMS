@@ -34,7 +34,7 @@
 }
 
 .sessionItemCurrent {
-  background: var(--ui-surface-subtle, #fafafb);
+  background: var(--ui-surface-muted);
 }
 
 .sessionInfo {
@@ -114,9 +114,9 @@
 
 .learningForm {
   padding: 16px;
-  background: var(--canvas-subtle, #f9fafb);
+  background: var(--ui-surface-muted);
   border-radius: 8px;
-  border: 1px solid var(--border-subtle, #eee);
+  border: 1px solid var(--ui-border);
   margin-bottom: 16px;
 }
 
@@ -140,6 +140,6 @@
 
 .emptyClaimsText {
   font-size: 13px;
-  color: var(--text-muted, #777);
+  color: var(--ui-text-muted);
   margin: 8px 0 0;
 }

@@ -95,7 +95,7 @@ export function AdminGrievancesTab({
                 {grievances.map((g) => (
                   <tr key={g.id}>
                     <td>
-                      <code style={{ fontWeight: 700, color: 'var(--fx-gold, #DAAF51)' }}>
+                      <code style={{ fontWeight: 700, color: 'var(--ui-accent-text)' }}>
                         {g.reference_code}
                       </code>
                     </td>
@@ -114,7 +114,7 @@ export function AdminGrievancesTab({
                           color:
                             g.category === 'POSH'
                               ? 'var(--fx-red, #931314)'
-                              : 'var(--fx-gold, #DAAF51)',
+                              : 'var(--ui-accent-text)',
                         }}
                       >
                         {g.category.replaceAll('_', ' ')}
