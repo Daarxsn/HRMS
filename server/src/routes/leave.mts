@@ -91,7 +91,7 @@ async function getLeaveBalances(employee, connection = null, requestedYear = nul
   const parsedYear = Number(requestedYear);
   const year = Number.isInteger(parsedYear) && parsedYear > 1970 ? parsedYear : currentYear;
   const policyRows = await execute(
-    `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year')`,
+    `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year','leave_el_max_carry_forward')`,
   );
   const policy = Object.fromEntries(
     (policyRows as any[]).map((row) => [row.setting_key, Number(row.setting_value)]),
@@ -99,6 +99,10 @@ async function getLeaveBalances(employee, connection = null, requestedYear = nul
   const carryFromYear = Number.isInteger(policy.leave_el_carry_from_year)
     ? policy.leave_el_carry_from_year
     : POLICY.elCarryFromYear;
+  // 0 or an unset value means no ceiling, which is how this behaved before migration 018.
+  const maxCarryForward = Number.isFinite(policy.leave_el_max_carry_forward)
+    ? policy.leave_el_max_carry_forward
+    : 0;
   const carryFromDate = `${carryFromYear}-01-01`;
   const [requests, earnedRows, encashmentRows, userRows] = await Promise.all([
     execute(
@@ -153,6 +157,7 @@ async function getLeaveBalances(employee, connection = null, requestedYear = nul
     earnedEntitlement,
     floatingEntitlement,
     carryFromYear,
+    maxCarryForward,
     openingBalance: Number(userRows[0]?.el_opening_balance || 0),
     yearUsage,
     earnedUsed: sumByStatus(earnedRows as any[], 'APPROVED'),

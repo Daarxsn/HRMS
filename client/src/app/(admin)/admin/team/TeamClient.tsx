@@ -101,6 +101,8 @@ export default function TeamClient() {
       if (selected?.id === person.id) setSelected({ ...person, ...changes });
     } catch (e: any) {
       setError(e.message);
+      // The page-level banner is hidden behind the drawer backdrop, so also toast it.
+      notify(e.message, 'error');
     } finally {
       setBusyId(null);
     }
@@ -831,6 +833,7 @@ function PersonDrawer({
           <div className={styles.drawerActions}>
             <button
               className="button button-soft"
+              disabled={busyId === person.id}
               onClick={() => onUpdate(person, { wfhEnabled: !person.wfh_enabled })}
             >
               {person.wfh_enabled ? 'Disable' : 'Enable'} WFH
@@ -839,6 +842,7 @@ function PersonDrawer({
               className={
                 'button ' + (person.status === 'ACTIVE' ? 'button-danger' : 'button-primary')
               }
+              disabled={busyId === person.id}
               onClick={() =>
                 onUpdate(person, { status: person.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })
               }

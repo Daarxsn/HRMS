@@ -91,7 +91,10 @@ async function effectiveAttendance(from, to) {
       { to },
     ),
     query(
-      `SELECT employee_id,DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE status='APPROVED' AND half_day IS NULL AND start_date<=:to AND end_date>=:from`,
+      // Half-days are deliberately included here: this drives the ON_LEAVE/ABSENT label, and a
+      // day with approved leave of any size must never be reported as an unexcused absence.
+      // (The blocking guards elsewhere DO filter half_day IS NULL, which is correct for them.)
+      `SELECT employee_id,DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE status='APPROVED' AND start_date<=:to AND end_date>=:from`,
       { from, to },
     ),
     query(
@@ -1458,7 +1461,7 @@ async function leaveAttendanceSummary(
   const includeInactive = ['1', 'true'].includes(String(filters.includeInactive));
   const year = today.slice(0, 4);
   const settingRows = await query(
-    `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year','fixed_lunch_minutes')`,
+    `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year','leave_el_max_carry_forward','fixed_lunch_minutes')`,
   );
   const settings = Object.fromEntries(settingRows.map((r) => [r.setting_key, r.setting_value]));
   const setting = (key: string) => {
@@ -1468,6 +1471,10 @@ async function leaveAttendanceSummary(
   const carryFromYear = Number.isInteger(setting('leave_el_carry_from_year'))
     ? Number(setting('leave_el_carry_from_year'))
     : POLICY.elCarryFromYear;
+  // 0 or an unset value means no ceiling, which is how this behaved before migration 018.
+  const maxCarryForward = Number.isFinite(setting('leave_el_max_carry_forward'))
+    ? Number(setting('leave_el_max_carry_forward'))
+    : 0;
   const carryFrom = `${carryFromYear}-01-01`;
   const byEmployee = employeeId ? ' AND employee_id=:employeeId' : '';
   const scoped = (params: Record<string, unknown>) =>
@@ -1477,8 +1484,14 @@ async function leaveAttendanceSummary(
       query(
         `SELECT e.id, e.employee_code, e.full_name, e.department, e.user_type, e.role, e.status, e.el_opening_balance,
         DATE_FORMAT(e.joined_on,'%Y-%m-%d') AS joined_on, DATE_FORMAT(e.probation_end_date,'%Y-%m-%d') AS probation_end_date,
-        (SELECT DATE_FORMAT(MAX(s.last_working_date),'%Y-%m-%d') FROM separation_cases s WHERE s.employee_id=e.id AND s.status IN ('OPEN','IN_PROGRESS','COMPLETED')) AS last_working_date
+        sep.last_working_date
         FROM employees e
+        LEFT JOIN (
+          SELECT employee_id, DATE_FORMAT(MAX(last_working_date),'%Y-%m-%d') AS last_working_date
+          FROM separation_cases
+          WHERE status IN ('OPEN','IN_PROGRESS','COMPLETED')
+          GROUP BY employee_id
+        ) sep ON sep.employee_id = e.id
         WHERE ${employeeId ? 'e.id=:employeeId' : `e.role IN ('EMPLOYEE','INTERN')${includeInactive ? '' : " AND e.status='ACTIVE'"}`}
         ORDER BY e.full_name`,
         scoped({}),
@@ -1518,8 +1531,11 @@ async function leaveAttendanceSummary(
     ]);
   const group = (rows: any[]) => {
     const groups = new Map<string, any[]>();
-    for (const row of rows)
-      groups.set(row.employee_id, [...(groups.get(row.employee_id) ?? []), row]);
+    for (const row of rows) {
+      const bucket = groups.get(row.employee_id);
+      if (bucket) bucket.push(row);
+      else groups.set(row.employee_id, [row]);
+    }
     return groups;
   };
   const yearUsageBy = group(yearUsage);
@@ -1546,6 +1562,7 @@ async function leaveAttendanceSummary(
       earnedEntitlement: setting('leave_earned_entitlement'),
       floatingEntitlement: setting('leave_floating_entitlement'),
       carryFromYear,
+      maxCarryForward,
       openingBalance: Number(person.el_opening_balance || 0),
       yearUsage: usage,
       earnedUsed: days(earnedBy.get(person.id), 'APPROVED'),
@@ -1553,7 +1570,8 @@ async function leaveAttendanceSummary(
       encashed: days(encashmentsBy.get(person.id), 'APPROVED'),
       encashmentPending: days(encashmentsBy.get(person.id), 'PENDING'),
     });
-    const { opening, accrued, used, encashed, pending, remaining } = balances.earned;
+    const { opening, accrued, used, encashed, pending, remaining, reviewRequired } =
+      balances.earned;
     return {
       employeeId: person.id,
       employeeCode: person.employee_code,
@@ -1561,7 +1579,7 @@ async function leaveAttendanceSummary(
       department: person.department,
       userType: person.user_type,
       status: person.status,
-      earned: { opening, accrued, used, encashed, pending, remaining },
+      earned: { opening, accrued, used, encashed, pending, remaining, reviewRequired },
       casualSick: balances.casualSick,
       floating: balances.floating,
       learning: balances.learning,

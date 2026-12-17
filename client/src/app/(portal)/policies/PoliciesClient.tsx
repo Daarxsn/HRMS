@@ -226,7 +226,7 @@ export function EmployeePoliciesPage() {
                     >
                       {p.published_at && <span>Published: {formatDate(p.published_at)}</span>}
                       {isAck && p.acknowledged_at && (
-                        <span style={{ color: '#16a34a', fontWeight: 600 }}>
+                        <span style={{ color: 'var(--fx-success-text)', fontWeight: 600 }}>
                           ✓ Digitally signed on {formatDate(p.acknowledged_at)}
                           {p.ip_address ? ` · IP: ${p.ip_address}` : ''}
                         </span>
@@ -248,7 +248,7 @@ export function EmployeePoliciesPage() {
                         className="employee-policy-acknowledged"
                         style={{
                           background: 'rgba(22, 163, 74, 0.1)',
-                          color: '#16a34a',
+                          color: 'var(--fx-success-text)',
                           padding: '8px 14px',
                           borderRadius: '8px',
                           fontWeight: 700,

@@ -148,7 +148,8 @@ router.get(
         },
       ),
       query(
-        `SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND half_day IS NULL AND start_date<=:to AND end_date>=:from`,
+        // Half-days included: this labels the day ON_LEAVE rather than ABSENT. See admin.mts.
+        `SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND start_date<=:to AND end_date>=:from`,
         { employee: req.user.id, from: date, to },
       ),
       query(

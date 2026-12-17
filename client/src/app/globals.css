@@ -1378,6 +1378,29 @@ td > b {
   color: #995c53;
   border: 1px solid #f4dfdc;
 }
+:root {
+  --fx-success-text: #126b33;
+}
+html[data-theme='dark'] {
+  --fx-success-text: #4ade80;
+}
+.alert-warning {
+  background: #fdf4e5;
+  color: #7c5410;
+  border: 1px solid #f0e0bf;
+}
+.alert-warning svg {
+  flex: 0 0 auto;
+  color: #9a6a14;
+}
+html[data-theme='dark'] .alert-warning {
+  background: #2a2419;
+  color: #e8c070;
+  border-color: #4a3d22;
+}
+html[data-theme='dark'] .alert-warning svg {
+  color: #e8c070;
+}
 .alert-error svg {
   flex: 0 0 auto;
   color: #bd7066;
@@ -2821,7 +2844,8 @@ td > b {
 .table-action {
   border: 0;
   background: transparent;
-  color: #bd7468;
+  /* #bd7468 was 3.58:1 on white; this clears AA while staying in the same red family. */
+  color: #99433a;
   font-size: 12px;
   font-weight: 700;
 }
@@ -6612,7 +6636,7 @@ table td {
   align-items: center;
   gap: 7px;
   font-size: 13px;
-  color: #3f744b;
+  color: var(--fx-success-text);
   font-weight: 700;
 }
 .profile-cover {
@@ -21297,7 +21321,9 @@ html[data-theme='dark'] .wfh-approved-today {
   --color-surface: var(--fx-card, #ffffff);
   --color-surface-raised: #ffffff;
   --color-text: var(--fx-neutral-900, #18181b);
-  --color-text-muted: var(--fx-neutral-500, #71717a);
+  /* Darker than --fx-neutral-500 (#71717a), which falls to 4.39:1 on the #f4f4f5 page
+     background. This token is used for muted body text, so it must clear AA on that surface. */
+  --color-text-muted: #5f5f68;
   --color-border: var(--fx-card-border, #e4e4e7);
   --color-success: #15803d;
   --color-warning: #b45309;
