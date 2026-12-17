@@ -1,13 +1,73 @@
 .profilePage {
   display: grid;
-  gap: 18px;
+  gap: 16px;
   max-width: 1240px;
 }
 
-.sessionHeaderCopy {
-  flex: 1;
+/* Identity: name, role, status and photo actions in one plain card. */
+.identity.identity::after {
+  display: none;
 }
 
+.avatar.avatar.avatar {
+  border: 1px solid var(--color-border) !important;
+  box-shadow: none !important;
+}
+
+.photoActions.photoActions {
+  margin-top: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.photoHint.photoHint {
+  margin-left: 0;
+}
+
+/* Personal details: one field, one action, one help line. */
+.contact.contact {
+  grid-template-columns: minmax(0, 360px) auto;
+  align-items: end;
+  margin-top: 18px;
+}
+
+.contact.contact > .button {
+  min-width: 0;
+}
+
+.help {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 560px) {
+  .contact.contact {
+    grid-template-columns: 1fr;
+  }
+
+  .contact.contact > .button {
+    width: 100%;
+  }
+}
+
+/* Appearance: a single row, no heading. */
+.appearance.appearance .preference-row {
+  margin: 0;
+  padding: 0;
+  border-top: 0;
+}
+
+.footnote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+/* Active devices: plain ruled list. */
 .sessionsLoading {
   padding: 20px 0;
 }
@@ -19,8 +79,7 @@
 .sessionsList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
 .sessionItem {
@@ -41,21 +100,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.sessionIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.05);
-  color: var(--ui-text-muted, #6b7280);
-}
-
-.sessionIconCurrent {
-  background: rgba(30, 90, 64, 0.1);
-  color: var(--green-primary, #1e5a40);
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
 }
 
 .sessionTitleRow {
@@ -66,7 +112,7 @@
 
 .sessionTitle {
   font-size: 13px;
-  color: var(--ui-text, #253831);
+  color: var(--color-text);
 }
 
 .sessionCurrentPill {
@@ -76,54 +122,46 @@
 
 .sessionSubMeta {
   font-size: 11px;
-  color: var(--ui-text-muted, #6b7280);
+  color: var(--color-text-muted);
 }
 
 .sessionMetaLine {
   font-size: 11px;
-  color: var(--ui-text-muted, #6b7280);
+  color: var(--color-text-muted);
   display: block;
   margin-top: 2px;
 }
 
 .revokeButton {
-  color: var(--red, #dc2626);
-  border-color: rgba(220, 38, 38, 0.2);
+  color: var(--badge-danger-text);
 }
 
-.learningCard {
-  margin-top: 20px;
-}
-
+/* Learning allowance: one summary line and a bar. */
 .learningLoading {
   padding: 24px;
   text-align: center;
+}
+
+.learningSummary {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.learningSummary b {
+  font-size: 18px;
+  color: var(--color-text);
 }
 
 .learningProgress {
   margin-bottom: 16px;
 }
 
-.learningGrid {
-  margin-bottom: 16px;
-}
-
-.learningRemaining {
-  color: var(--brand-gold, #daaf51);
-}
-
 .learningForm {
   padding: 16px;
-  background: var(--ui-surface-muted);
   border-radius: 8px;
-  border: 1px solid var(--ui-border);
+  border: 1px solid var(--color-border);
   margin-bottom: 16px;
-}
-
-.learningFormTitle {
-  font-size: 14px;
-  font-weight: 700;
-  margin: 0;
 }
 
 .learningFormActions {
@@ -133,13 +171,13 @@
 }
 
 .rejectionNote {
-  color: var(--brand-red, #931314);
+  color: var(--badge-danger-text);
   display: block;
   margin-top: 2px;
 }
 
 .emptyClaimsText {
   font-size: 13px;
-  color: var(--ui-text-muted);
+  color: var(--color-text-muted);
   margin: 8px 0 0;
 }

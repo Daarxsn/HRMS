@@ -7,9 +7,9 @@ import { audit, requireAuth, notify, notifyAdmins, requirePeople, isAdmin } from
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
 import {
   calculateTenureMonths,
-  earnedLeaveAccrualForEmployment,
   indiaDate,
-  internLeaveEntitlement,
+  leaveBalanceSummary,
+  POLICY,
   workingDaysInclusive,
 } from '../policy.mts';
 import { htmlEscape } from '../mailer.mts';
@@ -81,52 +81,51 @@ async function getLeaveBalances(employee, connection = null, requestedYear = nul
   const execute = async (sql: string, values: any = {}): Promise<any> =>
     connection ? (await connection.execute(sql, values))[0] : query(sql, values);
   const today = indiaDate();
-  const currentYear = Number(today.slice(0, 4));
-  // Guard against Number(null) === 0, which is finite: an omitted year must mean "this year",
-  // not year zero (which would match no rows and show everyone a full, unused balance).
-  const parsedYear = Number(requestedYear);
-  const year = Number.isInteger(parsedYear) && parsedYear > 1970 ? parsedYear : currentYear;
-  // Accrual is measured at today's date for the current year, and at the close of any other
-  // year, so a request dated in a later year is checked against that year's own pool.
-  const asOf = year === currentYear ? today : `${year}-12-31`;
-  const holidays = await execute(
-    `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date FROM company_holidays WHERE holiday_kind='FIXED' AND YEAR(holiday_date)=:year`,
-    { year },
+  const year = Number(today.slice(0, 4));
+  const policyRows = await execute(
+    `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year')`,
   );
-  const holidaySet = new Set(holidays.map((row) => row.date));
-  const [requests, policyRows] = await Promise.all([
+  const policy = Object.fromEntries(
+    (policyRows as any[]).map((row) => [row.setting_key, Number(row.setting_value)]),
+  );
+  const carryFromYear = Number.isInteger(policy.leave_el_carry_from_year)
+    ? policy.leave_el_carry_from_year
+    : POLICY.elCarryFromYear;
+  const carryFromDate = `${carryFromYear}-01-01`;
+  const [requests, earnedRows, encashmentRows, userRows] = await Promise.all([
     execute(
       `SELECT leave_type, status, SUM(days) AS days FROM leave_requests WHERE employee_id=:employee AND YEAR(start_date)=:year GROUP BY leave_type, status`,
       { employee, year },
     ),
+    // Earned Leave carries forward, so used/pending span every year from the carry-forward start.
     execute(
-      `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement')`,
+      `SELECT status, SUM(days) AS days FROM leave_requests WHERE employee_id=:employee AND leave_type='EARNED' AND status IN ('APPROVED','PENDING') AND start_date>=:carryFrom GROUP BY status`,
+      { employee, carryFrom: carryFromDate },
     ),
-  ]);
-  const byKey = new Map<string, number>();
-  for (const row of requests as any[])
-    byKey.set(`${row.leave_type}:${row.status}`, Number(row.days));
-  const userRows = await execute(
-    `SELECT joined_on, probation_end_date, status, role, user_type,
+    execute(
+      `SELECT status, SUM(days) AS days FROM leave_encashments WHERE employee_id=:employee AND status IN ('APPROVED','PENDING') AND created_at>=:carryFrom GROUP BY status`,
+      { employee, carryFrom: carryFromDate },
+    ),
+    execute(
+      `SELECT joined_on, probation_end_date, status, role, user_type, el_opening_balance,
     (SELECT DATE_FORMAT(MAX(s.last_working_date),'%Y-%m-%d') FROM separation_cases s WHERE s.employee_id=employees.id AND s.status IN ('OPEN','IN_PROGRESS','COMPLETED')) AS last_working_date
     FROM employees WHERE id=:employee`,
-    { employee },
-  );
+      { employee },
+    ),
+  ]);
+  const yearUsage: Record<string, number> = {};
+  for (const row of requests as any[])
+    yearUsage[`${row.leave_type}:${row.status}`] = Number(row.days);
+  const sumByStatus = (rows: any[], status: string) =>
+    Number(rows.find((row) => row.status === status)?.days || 0);
   const isIntern = userRows[0]?.user_type === 'INTERN' || userRows[0]?.role === 'INTERN';
-  const probation = userRows[0]?.probation_end_date;
   // A NULL probation end date means no probation end date was configured, not
   // that the employee is permanently ineligible for earned leave. In that case
   // accrue from the employee's join date using the same completed-month rule.
   // A NULL probation end date uses joining date as the accrual reference.
-  const policy = Object.fromEntries(
-    (policyRows as any[]).map((row) => [row.setting_key, Number(row.setting_value)]),
-  );
   const baseCasualEntitlement = Number.isFinite(policy.leave_casual_sl_entitlement)
     ? policy.leave_casual_sl_entitlement
     : 8;
-  const casualEntitlement = isIntern
-    ? internLeaveEntitlement(userRows[0]?.joined_on, asOf)
-    : baseCasualEntitlement;
   const earnedEntitlement = isIntern
     ? 0
     : Number.isFinite(policy.leave_earned_entitlement)
@@ -135,49 +134,67 @@ async function getLeaveBalances(employee, connection = null, requestedYear = nul
   const floatingEntitlement = Number.isFinite(policy.leave_floating_entitlement)
     ? policy.leave_floating_entitlement
     : 4;
-  const earnedAccrual = isIntern
-    ? { accrued: 0, reviewRequired: false, accrualAsOf: asOf }
-    : earnedLeaveAccrualForEmployment(
-        asOf,
-        userRows[0]?.joined_on,
-        probation,
-        userRows[0]?.status,
-        userRows[0]?.last_working_date,
-        earnedEntitlement,
-      );
-  const earnedAccrued = earnedAccrual.accrued;
-  const sharedUsed = (byKey.get('CASUAL:APPROVED') || 0) + (byKey.get('SICK:APPROVED') || 0);
-  const sharedPending = (byKey.get('CASUAL:PENDING') || 0) + (byKey.get('SICK:PENDING') || 0);
-  const definitions: Array<[string, string, number]> = [
-    ['CASUAL', 'Casual leave', casualEntitlement],
-    ['SICK', 'Sick leave', casualEntitlement],
-    ['EARNED', 'Earned leave', earnedEntitlement],
-    ['FLOATING', 'Floating leave', floatingEntitlement],
-    ['LEARNING', 'Learning time off', 8],
-  ];
-  return definitions.map(([type, label, entitlement]) => {
-    const accrued = type === 'EARNED' ? earnedAccrued : entitlement;
-    const used =
-      type === 'CASUAL' || type === 'SICK' ? sharedUsed : byKey.get(`${type}:APPROVED`) || 0;
-    const pending =
-      type === 'CASUAL' || type === 'SICK' ? sharedPending : byKey.get(`${type}:PENDING`) || 0;
-    const remaining = Math.max(0, accrued - used - pending);
-    const reviewRequired = type === 'EARNED' && earnedAccrual.reviewRequired;
-    const note = reviewRequired
-      ? 'HR review required: this employee is inactive but has no recorded last working date. The displayed accrual is provisional.'
-      : type === 'EARNED'
-        ? isIntern
-          ? 'Interns are not eligible for Earned Leave accrual.'
-          : `Accrues 1 day/month after probation, up to ${earnedEntitlement} days/year.`
-        : type === 'CASUAL' || type === 'SICK'
-          ? isIntern
-            ? 'Intern leave accrues at 1 day per month worked (up to 12 days/year).'
-            : 'Casual and sick leave share one 8-day annual balance.'
-          : type === 'LEARNING'
-            ? 'Up to 2 days per calendar quarter for professional development, courses, or certifications.'
-            : null;
-    return { type, label, entitlement, accrued, used, pending, remaining, reviewRequired, note };
+  const summary = leaveBalanceSummary({
+    asOfDate: today,
+    isIntern,
+    joinedOn: userRows[0]?.joined_on,
+    probationEndDate: userRows[0]?.probation_end_date,
+    employmentStatus: userRows[0]?.status,
+    lastWorkingDate: userRows[0]?.last_working_date,
+    casualSlEntitlement: baseCasualEntitlement,
+    earnedEntitlement,
+    floatingEntitlement,
+    carryFromYear,
+    openingBalance: Number(userRows[0]?.el_opening_balance || 0),
+    yearUsage,
+    earnedUsed: sumByStatus(earnedRows as any[], 'APPROVED'),
+    earnedPending: sumByStatus(earnedRows as any[], 'PENDING'),
+    encashed: sumByStatus(encashmentRows as any[], 'APPROVED'),
+    encashmentPending: sumByStatus(encashmentRows as any[], 'PENDING'),
   });
+  const { earned, casualSick, floating, learning } = summary;
+  const casualNote = isIntern
+    ? 'Intern leave accrues at 1 day per month worked (up to 12 days/year).'
+    : 'Casual and sick leave share one 8-day annual balance.';
+  const earnedNote = earned.reviewRequired
+    ? 'HR review required: this employee is inactive but has no recorded last working date. The displayed accrual is provisional.'
+    : isIntern
+      ? 'Interns are not eligible for Earned Leave accrual.'
+      : `Accrues 1 day/month after probation, up to ${earnedEntitlement} days/year. Unused days carry forward.`;
+  // Earned entry: accrued includes the opening balance, used includes encashed days.
+  const pool = (type: string, label: string, p: typeof casualSick, note: string | null) => ({
+    type,
+    label,
+    entitlement: p.entitlement,
+    accrued: p.entitlement,
+    used: p.used,
+    pending: p.pending,
+    remaining: p.remaining,
+    reviewRequired: false,
+    note,
+  });
+  return [
+    pool('CASUAL', 'Casual leave', casualSick, casualNote),
+    pool('SICK', 'Sick leave', casualSick, casualNote),
+    {
+      type: 'EARNED',
+      label: 'Earned leave',
+      entitlement: earned.entitlement,
+      accrued: earned.opening + earned.accrued,
+      used: earned.used + earned.encashed,
+      pending: earned.pending,
+      remaining: earned.remaining,
+      reviewRequired: earned.reviewRequired,
+      note: earnedNote,
+    },
+    pool('FLOATING', 'Floating leave', floating, null),
+    pool(
+      'LEARNING',
+      'Learning time off',
+      learning,
+      'Up to 2 days per calendar quarter for professional development, courses, or certifications.',
+    ),
+  ];
 }
 
 router.get(
@@ -188,7 +205,7 @@ router.get(
   '/',
   asyncRoute(async (req, res) => {
     const requests = await query(
-      `SELECT r.id, r.leave_type, r.start_date, r.end_date, r.days, r.reason, r.status, r.reviewer_note, r.created_at,
+      `SELECT r.id, r.leave_type, r.start_date, r.end_date, r.days, r.half_day, r.reason, r.status, r.reviewer_note, r.created_at,
       a.original_filename AS attachment_name
     FROM leave_requests r LEFT JOIN attachments a ON a.id=r.attachment_id
     WHERE r.employee_id=:employee ORDER BY r.created_at DESC LIMIT 100`,
@@ -209,9 +226,19 @@ router.post(
         endDate: dateSchema,
         reason: z.string().trim().min(8).max(1000),
         attachmentId: z.string().uuid().optional(),
+        halfDay: z.enum(['FIRST', 'SECOND']).optional(),
       }),
       req.body,
     );
+    if (input.halfDay && !['CASUAL', 'SICK', 'EARNED'].includes(input.type))
+      throw Object.assign(
+        new Error('Half-day leave is available for casual, sick and earned leave only.'),
+        { status: 400 },
+      );
+    if (input.halfDay && input.startDate !== input.endDate)
+      throw Object.assign(new Error('A half-day leave request must be for a single day.'), {
+        status: 400,
+      });
     if (input.startDate > input.endDate)
       throw Object.assign(new Error('End date must be the same as or after the start date.'), {
         status: 400,
@@ -241,11 +268,12 @@ router.post(
       holidaySet.add(
         `${holidayYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
       );
-    const days = workingDaysInclusive(input.startDate, input.endDate, holidaySet);
-    if (days < 1)
+    const workingDays = workingDaysInclusive(input.startDate, input.endDate, holidaySet);
+    if (workingDays < 1)
       throw Object.assign(new Error('The selected dates do not include a scheduled workday.'), {
         status: 400,
       });
+    const days = input.halfDay ? 0.5 : workingDays;
     const calendarDays =
       Math.round(
         (new Date(`${input.endDate}T12:00:00Z`).getTime() -
@@ -273,7 +301,7 @@ router.post(
         employee: req.user.id,
       });
       const [overlap] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND is_encashment=0 AND start_date<=:end AND end_date>=:start LIMIT 1`,
+        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND start_date<=:end AND end_date>=:start LIMIT 1`,
         {
           employee: req.user.id,
           start: input.startDate,
@@ -285,66 +313,70 @@ router.post(
           new Error('You already have a pending or approved leave request during those dates.'),
           { status: 409 },
         );
-      const [wfhOverlap] = await connection.execute(
-        `SELECT id FROM wfh_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND request_date BETWEEN :start AND :end LIMIT 1`,
-        {
-          employee: req.user.id,
-          start: input.startDate,
-          end: input.endDate,
-        },
-      );
-      if (wfhOverlap[0])
-        throw Object.assign(
-          new Error(
-            'A pending or approved WFH request already exists during those dates. Cancel or resolve it before requesting leave.',
-          ),
-          { status: 409 },
+      // A half-day leave coexists with attendance, WFH, flex-start and correction records
+      // for the same day (check-in is allowed on a half-day leave), so those guards are skipped.
+      if (!input.halfDay) {
+        const [wfhOverlap] = await connection.execute(
+          `SELECT id FROM wfh_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND request_date BETWEEN :start AND :end LIMIT 1`,
+          {
+            employee: req.user.id,
+            start: input.startDate,
+            end: input.endDate,
+          },
         );
-      const [flexOverlap] = await connection.execute(
-        `SELECT id FROM flex_start_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND request_date BETWEEN :start AND :end LIMIT 1`,
-        {
-          employee: req.user.id,
-          start: input.startDate,
-          end: input.endDate,
-        },
-      );
-      if (flexOverlap[0])
-        throw Object.assign(
-          new Error(
-            'A pending or approved flex-start request exists during those dates. Resolve it before requesting leave.',
-          ),
-          { status: 409 },
+        if (wfhOverlap[0])
+          throw Object.assign(
+            new Error(
+              'A pending or approved WFH request already exists during those dates. Cancel or resolve it before requesting leave.',
+            ),
+            { status: 409 },
+          );
+        const [flexOverlap] = await connection.execute(
+          `SELECT id FROM flex_start_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND request_date BETWEEN :start AND :end LIMIT 1`,
+          {
+            employee: req.user.id,
+            start: input.startDate,
+            end: input.endDate,
+          },
         );
-      const [correctionOverlap] = await connection.execute(
-        `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND status='PENDING' AND attendance_date BETWEEN :start AND :end LIMIT 1`,
-        {
-          employee: req.user.id,
-          start: input.startDate,
-          end: input.endDate,
-        },
-      );
-      if (correctionOverlap[0])
-        throw Object.assign(
-          new Error(
-            'A pending attendance correction exists during those dates. Resolve it before requesting leave.',
-          ),
-          { status: 409 },
+        if (flexOverlap[0])
+          throw Object.assign(
+            new Error(
+              'A pending or approved flex-start request exists during those dates. Resolve it before requesting leave.',
+            ),
+            { status: 409 },
+          );
+        const [correctionOverlap] = await connection.execute(
+          `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND status='PENDING' AND attendance_date BETWEEN :start AND :end LIMIT 1`,
+          {
+            employee: req.user.id,
+            start: input.startDate,
+            end: input.endDate,
+          },
         );
-      const [attendanceOverlap] = await connection.execute(
-        `SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date BETWEEN :start AND :end LIMIT 1`,
-        {
-          employee: req.user.id,
-          start: input.startDate,
-          end: input.endDate,
-        },
-      );
-      if (attendanceOverlap[0])
-        throw Object.assign(
-          new Error(
-            'Attendance has already been recorded during those dates. Submit an attendance correction or contact HR instead.',
-          ),
-          { status: 409 },
+        if (correctionOverlap[0])
+          throw Object.assign(
+            new Error(
+              'A pending attendance correction exists during those dates. Resolve it before requesting leave.',
+            ),
+            { status: 409 },
+          );
+        const [attendanceOverlap] = await connection.execute(
+          `SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date BETWEEN :start AND :end LIMIT 1`,
+          {
+            employee: req.user.id,
+            start: input.startDate,
+            end: input.endDate,
+          },
         );
+        if (attendanceOverlap[0])
+          throw Object.assign(
+            new Error(
+              'Attendance has already been recorded during those dates. Submit an attendance correction or contact HR instead.',
+            ),
+            { status: 409 },
+          );
+      }
       if (
         input.type === 'EARNED' &&
         (req.user.user_type === 'INTERN' || req.user.role === 'INTERN')
@@ -399,8 +431,8 @@ router.post(
           );
       }
       await connection.execute(
-        `INSERT INTO leave_requests (id, employee_id, leave_type, start_date, end_date, days, reason, attachment_id)
-      VALUES (:id, :employee, :type, :start, :end, :days, :reason, :attachment)`,
+        `INSERT INTO leave_requests (id, employee_id, leave_type, start_date, end_date, days, half_day, reason, attachment_id)
+      VALUES (:id, :employee, :type, :start, :end, :days, :halfDay, :reason, :attachment)`,
         {
           id,
           employee: req.user.id,
@@ -408,6 +440,7 @@ router.post(
           start: input.startDate,
           end: input.endDate,
           days,
+          halfDay: input.halfDay || null,
           reason: input.reason,
           attachment: input.attachmentId || null,
         },
@@ -418,7 +451,13 @@ router.post(
       action: 'LEAVE_REQUESTED',
       entityType: 'leave_request',
       entityId: id,
-      details: { type: input.type, from: input.startDate, to: input.endDate, days },
+      details: {
+        type: input.type,
+        from: input.startDate,
+        to: input.endDate,
+        days,
+        halfDay: input.halfDay || null,
+      },
       ipAddress: req.ip,
     });
     await notifyAdmins(
@@ -482,13 +521,14 @@ router.get(
     const tenureMonths = calculateTenureMonths(emp?.joined_on);
     const balances = await getLeaveBalances(req.user.id);
     const earned = balances.find((b) => b.type === 'EARNED');
-    const earnedBalance = earned?.remaining || 0;
-    const pendingRows = await query(
+    const [pendingRow] = await query(
       "SELECT COALESCE(SUM(days), 0) AS pending FROM leave_encashments WHERE employee_id=:employee AND status='PENDING'",
       { employee: req.user.id },
     );
-    const pendingDays = Number(pendingRows[0]?.pending || 0);
-    const maxEncashableDays = Math.max(0, Math.floor(earnedBalance - pendingDays));
+    const pendingDays = Number(pendingRow?.pending || 0);
+    // The EARNED balance already nets out pending encashments, so what is left is encashable.
+    const maxEncashableDays = Math.max(0, Math.floor(earned?.remaining || 0));
+    const earnedBalance = (earned?.remaining || 0) + pendingDays;
     const isEligible = tenureMonths >= 12 && maxEncashableDays >= 1;
     res.json({
       isEligible,
@@ -528,15 +568,14 @@ router.post(
 
     const id = crypto.randomUUID();
     await transaction(async (connection) => {
+      // Serialize against other leave/encashment requests for this employee.
+      await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
+        employee: req.user.id,
+      });
       const balances = await getLeaveBalances(req.user.id, connection);
       const earned = balances.find((b) => b.type === 'EARNED');
-      const earnedBalance = earned?.remaining || 0;
-      const [pendingRows] = await connection.execute(
-        "SELECT COALESCE(SUM(days), 0) AS pending FROM leave_encashments WHERE employee_id=:employee AND status='PENDING' FOR UPDATE",
-        { employee: req.user.id },
-      );
-      const pendingDays = Number((pendingRows as any)[0]?.pending || 0);
-      const available = Math.max(0, Math.floor(earnedBalance - pendingDays));
+      // The EARNED balance already nets out pending encashments.
+      const available = Math.max(0, Math.floor(earned?.remaining || 0));
 
       if (input.days > available) {
         throw Object.assign(
@@ -641,21 +680,18 @@ router.post(
       req.body,
     );
 
-    const today = indiaDate();
-    const encashment = await transaction(async (connection) => {
-      // Lock the row and re-check status inside the transaction. Previously the check sat
-      // outside it and the UPDATE was unguarded, so two admins approving at the same moment
-      // both passed and each inserted a deduction row - double-debiting the employee.
-      const [locked] = await connection.execute(
-        'SELECT id, employee_id, days, status, created_at FROM leave_encashments WHERE id=:id LIMIT 1 FOR UPDATE',
-        { id: req.params.id },
-      );
-      const row = locked[0];
-      if (!row) throw Object.assign(new Error('Encashment request not found.'), { status: 404 });
-      if (row.status !== 'PENDING')
-        throw Object.assign(new Error('Only pending encashments can be reviewed.'), {
-          status: 409,
-        });
+    const [encashment] = await query(
+      'SELECT id, employee_id, days, status FROM leave_encashments WHERE id=:id LIMIT 1',
+      { id: req.params.id },
+    );
+    if (!encashment)
+      throw Object.assign(new Error('Encashment request not found.'), { status: 404 });
+    if (encashment.status !== 'PENDING')
+      throw Object.assign(new Error('Only pending encashments can be reviewed.'), { status: 409 });
+
+    // No leave_requests row is created: the Earned Leave balance subtracts approved
+    // encashments directly, and a fake leave row would block that day's check-in.
+    await transaction(async (connection) => {
       const [updated] = await connection.execute(
         `UPDATE leave_encashments
        SET status=:status, reviewed_by=:admin, reviewed_at=UTC_TIMESTAMP(), rejection_reason=:reason
@@ -667,24 +703,12 @@ router.post(
           reason: input.rejection_reason || null,
         },
       );
-      if (input.status === 'APPROVED') {
-        const deductionId = crypto.randomUUID();
-        // Debit the year the days were earned in: an encashment requested in December but
-        // approved in January must not consume the new year's pool.
-        const requestedYear = Number(String(row.created_at || today).slice(0, 4));
-        const deductionDate =
-          Number.isFinite(requestedYear) && requestedYear < Number(today.slice(0, 4))
-            ? `${requestedYear}-12-31`
-            : today;
-        // is_encashment keeps this payout out of every attendance/WFH/leave conflict check
-        // while getLeaveBalances still counts it as Earned Leave consumed.
-        await connection.execute(
-          `INSERT INTO leave_requests (id, employee_id, leave_type, start_date, end_date, days, reason, status, is_encashment)
-         VALUES (:id, :employee, 'EARNED', :date, :date, :days, 'Approved Earned Leave Encashment', 'APPROVED', 1)`,
-          { id: deductionId, employee: row.employee_id, date: deductionDate, days: row.days },
-        );
-      }
-      return row;
+      // The PENDING check above runs outside this transaction, so without this assertion two
+      // reviewers could both act and the employee would receive two contradictory emails.
+      if ((updated as any).affectedRows !== 1)
+        throw Object.assign(new Error('Only pending encashments can be reviewed.'), {
+          status: 409,
+        });
     });
 
     await audit({
