@@ -34,6 +34,8 @@ export function Drawer({
     previousActiveElement.current = document.activeElement as HTMLElement;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // A confirm dialog opened from inside the drawer owns Escape and Tab until it closes.
+      if (document.querySelector('.modal-overlay')) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();

@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronDown, CircleAlert, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { get, post, patch, put, formatDate, initials, assetUrl } from '@/lib/api';
-import { useApp, today } from '@/lib/app-context';
+import { useApp, today, getToday } from '@/lib/app-context';
 import { isSuperAdminUser } from '@/lib/auth-utils';
 import { roleInfo } from '@/lib/role-info';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { InlineError } from '@/components/ui/InlineError';
 import { Modal } from '@/components/ui/Modal';
+import { Drawer } from '@/components/ui/Drawer';
 import { StatusPill } from '@/components/ui/StatusPill';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './team.module.css';
@@ -31,7 +32,8 @@ export default function TeamClient() {
   const [addOpen, setAddOpen] = useState(false);
   const [deactivatingPerson, setDeactivatingPerson] = useState<any>(null);
   const [roleChangeTarget, setRoleChangeTarget] = useState<any>(null);
-  const [filter, setFilter] = useState('ALL');
+  // People who left stay on record but are off the default list; "Inactive / left" shows them.
+  const [filter, setFilter] = useState('ACTIVE');
   const [view, setView] = useState('cards');
   const [selected, setSelected] = useState<any>(null);
   const [photoVersion, setPhotoVersion] = useState(() => Date.now());
@@ -89,6 +91,18 @@ export default function TeamClient() {
       if (p) router.push('/admin/team/' + p.id);
       else router.push('/admin/team');
     } catch {}
+  };
+
+  // Stable, so the shared Drawer does not re-run its focus handling on every render.
+  const closePerson = useCallback(() => {
+    setSelected(null);
+    router.push('/admin/team');
+  }, [router]);
+
+  const removed = async (person: any) => {
+    notify(person.full_name + ' was removed. Their record stays under “Inactive / left”.');
+    await load();
+    setSelected((s: any) => (s?.id === person.id ? { ...s, status: 'INACTIVE' } : s));
   };
 
   const performUpdate = async (person: any, changes: any) => {
@@ -288,7 +302,7 @@ export default function TeamClient() {
               >
                 <option value="ALL">All people</option>
                 <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
+                <option value="INACTIVE">Inactive / left</option>
               </select>
               <ChevronDown size={14} />
             </div>
@@ -516,8 +530,9 @@ export default function TeamClient() {
       {selected && (
         <PersonDrawer
           person={selected}
-          close={() => selectPerson(null)}
+          close={closePerson}
           onUpdate={update}
+          onRemoved={removed}
           onRoleChange={(person: any, role: string) =>
             setRoleChangeTarget({ person, targetRole: role })
           }
@@ -700,6 +715,7 @@ function PersonDrawer({
   close,
   onUpdate,
   onRoleChange,
+  onRemoved,
   isSuperAdmin,
   currentUser,
   busyId,
@@ -731,124 +747,383 @@ function PersonDrawer({
         ? 'INTERN'
         : 'EMPLOYEE';
 
+  // Employment history and any exit case come from the existing lifecycle endpoint.
+  const [lifecycle, setLifecycle] = useState<any>(null);
+  const [lifecycleError, setLifecycleError] = useState('');
+  const [removing, setRemoving] = useState(false);
+  const lifecycleRequest = useRef(0);
+
+  const loadLifecycle = async () => {
+    const requestId = ++lifecycleRequest.current;
+    setLifecycleError('');
+    try {
+      const r = await get(
+        '/enterprise/admin/employees/' + encodeURIComponent(person.id) + '/lifecycle',
+      );
+      if (requestId === lifecycleRequest.current) setLifecycle(r);
+    } catch (e: any) {
+      if (requestId === lifecycleRequest.current)
+        setLifecycleError(e.message || 'History could not be loaded.');
+    }
+  };
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        close();
-      }
+    setLifecycle(null);
+    void loadLifecycle();
+    return () => {
+      lifecycleRequest.current += 1;
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [close]);
+  }, [person.id]);
+
+  const separation = lifecycle?.separation;
+  const left = separation?.status === 'COMPLETED' ? separation : null;
+  const openCase =
+    separation && ['OPEN', 'IN_PROGRESS'].includes(separation.status) ? separation : null;
+  const history: any[] = lifecycle?.history || [];
+  const joined = person.joined_on ? String(person.joined_on).slice(0, 10) : '';
+  const busy = busyId === person.id;
+  const canRemove = !left && !isSelf && (isSuperAdmin || !isTargetSuper);
+  const active = person.status === 'ACTIVE';
 
   return (
-    <div className="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <aside
-        className={`${styles.drawer} person-drawer`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={person.full_name + ' details'}
+    <>
+      <Drawer
+        isOpen
+        onClose={close}
+        title={person.full_name}
+        subtitle={
+          (person.position || person.title || 'Employee') + ' · ' + (person.department || 'General')
+        }
+        badge={<StatusPill value={person.status} />}
+        footer={
+          <>
+            <Button
+              variant="soft"
+              size="small"
+              disabled={busy}
+              onClick={() => onUpdate(person, { wfhEnabled: !person.wfh_enabled })}
+            >
+              {person.wfh_enabled ? 'Disable' : 'Enable'} WFH
+            </Button>
+            <Button
+              variant="soft"
+              size="small"
+              disabled={busy}
+              onClick={() => onUpdate(person, { status: active ? 'INACTIVE' : 'ACTIVE' })}
+            >
+              {active ? 'Deactivate' : 'Reactivate'}
+            </Button>
+            {canRemove && (
+              <Button
+                variant="danger"
+                size="small"
+                disabled={busy}
+                onClick={() => setRemoving(true)}
+              >
+                Remove employee
+              </Button>
+            )}
+          </>
+        }
       >
-        <div className={styles.drawerHead}>
+        <div className={styles.profileTop}>
           <span className={`avatar ${styles.drawerAvatar} ${info.avatarClass}`}>
             {photo ? <img src={photo} alt="" /> : initials(person.full_name)}
           </span>
-          <div className={styles.drawerTitle}>
-            <h2>{person.full_name}</h2>
-            <p>
-              {person.position || person.title || 'Employee'} · {person.department || 'General'}
-            </p>
+          <div>
+            <b>{person.employee_code}</b>
+            <small>{person.email}</small>
           </div>
-          <button className="icon-button" onClick={close} aria-label="Close">
-            <X size={18} />
-          </button>
         </div>
-        <div className={styles.drawerBody}>
-          <StatusPill value={person.status} />
+
+        {left && (
+          <p className={styles.leftNote} role="note">
+            <b>Left on {formatDate(left.last_working_date)}</b> ·{' '}
+            {separationLabel(left.separation_type)}
+            {left.reason ? ' — ' + left.reason : ''}
+          </p>
+        )}
+        {openCase && (
+          <p className={styles.muted}>
+            Exit in progress · last working day {formatDate(openCase.last_working_date)}
+          </p>
+        )}
+
+        <section className={styles.section} aria-label="Employment details">
+          <h3>Employment</h3>
           <dl className={styles.facts}>
             <div>
-              <dt>Employee ID</dt>
-              <dd>{person.employee_code}</dd>
+              <dt>Position</dt>
+              <dd>{person.position || person.title || 'Employee'}</dd>
             </div>
             <div>
-              <dt>Email</dt>
-              <dd>{person.email}</dd>
+              <dt>Department</dt>
+              <dd>{person.department || 'General'}</dd>
+            </div>
+            <div>
+              <dt>Joined on</dt>
+              <dd>
+                {joined ? formatDate(joined) : '—'}
+                {joined && (
+                  <small>
+                    {tenure(joined, left ? String(left.last_working_date).slice(0, 10) : '')}
+                  </small>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>{left ? 'Last working day' : 'Probation ends'}</dt>
+              <dd>
+                {left
+                  ? formatDate(left.last_working_date)
+                  : person.probation_end_date
+                    ? formatDate(person.probation_end_date)
+                    : '—'}
+              </dd>
             </div>
             <div>
               <dt>Branch</dt>
               <dd>{person.branch || 'Pune'}</dd>
             </div>
             <div>
-              <dt>Joined</dt>
-              <dd>{person.joined_on ? formatDate(person.joined_on) : '—'}</dd>
+              <dt>Access</dt>
+              <dd>{info.fullLabel}</dd>
             </div>
             <div>
-              <dt>Probation ends</dt>
-              <dd>{person.probation_end_date ? formatDate(person.probation_end_date) : '—'}</dd>
+              <dt>Phone</dt>
+              <dd>{person.phone || '—'}</dd>
             </div>
             <div>
               <dt>Late entries · 30d</dt>
               <dd>{person.late_count ?? 0}</dd>
             </div>
           </dl>
-          <LeaveSummary
-            key={person.id}
-            personId={person.id}
-            personName={person.full_name}
-            canEdit={canModifyRole}
-          />
-          {canModifyRole ? (
-            <label className="form-field">
-              <span>Role</span>
-              <div className="select-wrap">
-                <select
-                  value={currentVal}
-                  onChange={(e) => {
-                    if (e.target.value !== currentVal && onRoleChange)
-                      onRoleChange(person, e.target.value);
-                  }}
-                  disabled={busyId === person.id}
-                  aria-label="Change employee role"
-                >
-                  {options.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} />
-              </div>
-            </label>
+        </section>
+
+        <LeaveSummary
+          key={person.id}
+          personId={person.id}
+          personName={person.full_name}
+          canEdit={canModifyRole}
+        />
+
+        <section className={styles.section} aria-label="Employment history" aria-busy={!lifecycle}>
+          <h3>History</h3>
+          {lifecycleError ? (
+            <InlineError>{lifecycleError}</InlineError>
+          ) : !lifecycle ? (
+            <Spinner />
+          ) : history.length ? (
+            <ol className={styles.history}>
+              {history.map((h) => (
+                <li key={h.id}>
+                  <time dateTime={String(h.effective_date).slice(0, 10)}>
+                    {formatDate(h.effective_date)}
+                  </time>
+                  <div>
+                    <b>{HISTORY_LABELS[h.event_type] || 'Update'}</b>
+                    {(h.title || h.department) && (
+                      <span>{[h.title, h.department].filter(Boolean).join(' · ')}</span>
+                    )}
+                    {h.notes && <small>{h.notes}</small>}
+                  </div>
+                </li>
+              ))}
+            </ol>
           ) : (
-            <p className={styles.muted}>
-              <span className={'role-chip ' + (info.className || '')}>{info.fullLabel}</span>{' '}
-              {isSelf
-                ? 'Self-privilege alteration is restricted.'
-                : 'Super Administrator accounts are protected.'}
-            </p>
+            <p className={styles.muted}>No history recorded yet.</p>
           )}
-          <div className={styles.drawerActions}>
-            <button
-              className="button button-soft"
-              onClick={() => onUpdate(person, { wfhEnabled: !person.wfh_enabled })}
-            >
-              {person.wfh_enabled ? 'Disable' : 'Enable'} WFH
-            </button>
-            <button
-              className={
-                'button ' + (person.status === 'ACTIVE' ? 'button-danger' : 'button-primary')
-              }
-              onClick={() =>
-                onUpdate(person, { status: person.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })
-              }
-            >
-              {person.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
-            </button>
+        </section>
+
+        {canModifyRole ? (
+          <label className="form-field">
+            <span>Role</span>
+            <div className="select-wrap">
+              <select
+                value={currentVal}
+                onChange={(e) => {
+                  if (e.target.value !== currentVal && onRoleChange)
+                    onRoleChange(person, e.target.value);
+                }}
+                disabled={busyId === person.id}
+                aria-label="Change employee role"
+              >
+                {options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} />
+            </div>
+          </label>
+        ) : (
+          <p className={styles.muted}>
+            <span className={'role-chip ' + (info.className || '')}>{info.fullLabel}</span>{' '}
+            {isSelf
+              ? 'Self-privilege alteration is restricted.'
+              : 'Super Administrator accounts are protected.'}
+          </p>
+        )}
+      </Drawer>
+      {removing && (
+        <RemoveEmployeeModal
+          person={person}
+          openCase={openCase}
+          close={() => setRemoving(false)}
+          onDone={async () => {
+            setRemoving(false);
+            await onRemoved(person);
+            await loadLifecycle();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+const SEPARATION_TYPES = [
+  ['RESIGNATION', 'Resigned'],
+  ['TERMINATION', 'Terminated'],
+  ['CONTRACT_END', 'Contract ended'],
+  ['RETIREMENT', 'Retired'],
+  ['OTHER', 'Other'],
+];
+const separationLabel = (type: string) =>
+  SEPARATION_TYPES.find(([value]) => value === type)?.[1] || 'Left';
+
+const HISTORY_LABELS: Record<string, string> = {
+  JOINED: 'Joined',
+  PROMOTED: 'Promoted',
+  TRANSFERRED: 'Transferred',
+  ROLE_CHANGED: 'Role changed',
+  PROBATION_COMPLETED: 'Probation completed',
+  STATUS_CHANGED: 'Status changed',
+  OTHER: 'Note',
+};
+
+// "2 yrs 3 mos" between two YYYY-MM-DD dates; `to` defaults to today.
+function tenure(from: string, to = '') {
+  const a = new Date(from + 'T00:00:00');
+  const b = to ? new Date(to + 'T00:00:00') : new Date();
+  const months =
+    (b.getFullYear() - a.getFullYear()) * 12 +
+    b.getMonth() -
+    a.getMonth() -
+    (b.getDate() < a.getDate() ? 1 : 0);
+  if (!(months >= 1)) return 'Under a month';
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y && `${y} yr${y > 1 ? 's' : ''}`, m && `${m} mo${m > 1 ? 's' : ''}`]
+    .filter(Boolean)
+    .join(' ');
+}
+
+// "Remove" = the existing HR separation flow: open a case (or reuse an open one), then complete it.
+// Completing sets the account INACTIVE and signs them out; attendance, leave and history are kept.
+function RemoveEmployeeModal({ person, openCase, close, onDone }: any) {
+  const [type, setType] = useState(openCase?.separation_type || 'RESIGNATION');
+  const [date, setDate] = useState(
+    openCase ? String(openCase.last_working_date).slice(0, 10) : getToday(),
+  );
+  const [reason, setReason] = useState(openCase?.reason || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      let caseId = openCase?.id;
+      if (!caseId) {
+        const r = await post('/enterprise/admin/separations', {
+          employeeId: person.id,
+          separationType: type,
+          lastWorkingDate: date,
+          reason: reason.trim() || null,
+        });
+        caseId = r.id;
+      }
+      await patch('/enterprise/admin/separations/' + caseId, { status: 'COMPLETED' });
+      await onDone();
+    } catch (err: any) {
+      setError(err?.message || 'The employee could not be removed.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Remove employee"
+      subtitle={person.full_name + ' · ' + person.employee_code}
+      close={close}
+    >
+      <ValidatedForm className="form-stack" onSubmit={submit}>
+        <div className="inline-alert alert-warning" role="alert">
+          <div>
+            <strong>Their record is kept.</strong>
+            <p className={styles.modalNote}>
+              {person.full_name} leaves the active list and can no longer sign in. Attendance, leave
+              and history stay on file with the date they left.
+            </p>
           </div>
         </div>
-      </aside>
-    </div>
+        {openCase && (
+          <p className={styles.muted}>
+            This person already has an open exit case. It will be completed.
+          </p>
+        )}
+        {error && <InlineError>{error}</InlineError>}
+        <label className="form-field">
+          <span>Reason for leaving</span>
+          <div className="select-wrap">
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              disabled={!!openCase}
+              aria-label="Reason for leaving"
+            >
+              {SEPARATION_TYPES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
+          </div>
+        </label>
+        <label className="form-field">
+          <span>Last working day</span>
+          <input
+            type="date"
+            required
+            max={getToday()}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            disabled={!!openCase}
+          />
+        </label>
+        <label className="form-field">
+          <span>Note (optional)</span>
+          <textarea
+            maxLength={1000}
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            disabled={!!openCase}
+          />
+        </label>
+        <div className="form-modal-actions">
+          <Button variant="soft" type="button" onClick={close} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="danger" loading={busy}>
+            Remove employee
+          </Button>
+        </div>
+      </ValidatedForm>
+    </Modal>
   );
 }
 
