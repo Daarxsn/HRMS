@@ -1,27 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import {
-  BriefcaseBusiness,
-  GraduationCap,
-  Plus,
-  Send,
-  FileText,
-  Camera,
-  CheckCircle2,
-  CircleAlert,
-  CircleUserRound,
-  Laptop,
-  Moon,
-  RefreshCw,
-  Settings,
-  ShieldCheck,
-  Sun,
-} from 'lucide-react';
+import { Send, CircleAlert, RefreshCw } from 'lucide-react';
 import { get, post, patch, del, formatDate, initials, assetUrl } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
-import { Card } from '@/components/ui/Card';
+import { Card, CardHeading } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { InlineError } from '@/components/ui/InlineError';
@@ -135,25 +119,9 @@ export default function ProfileClient() {
       : profile.user_type === 'INTERN'
         ? 'Intern'
         : 'Employee';
-  const profileCompletion =
-    ([
-      Boolean(profile.full_name),
-      Boolean(profile.email),
-      Boolean(profile.profile_photo_available),
-      Boolean(profile.phone),
-      Boolean(profile.department),
-      Boolean(profile.position),
-    ].filter(Boolean).length *
-      100) /
-    6;
-
   return (
     <>
-      <PageTitle
-        eyebrow="YOUR DETAILS, YOURS TO UPDATE"
-        title="My profile"
-        description="Keep your work identity, contact details and organization information current."
-      />
+      <PageTitle eyebrow="YOUR PROFILE" title="My profile" />
 
       {profileLoading && (
         <div className="profile-loading-strip" role="status">
@@ -183,59 +151,10 @@ export default function ProfileClient() {
       )}
       {error && <InlineError>{error}</InlineError>}
 
-      {profileCompletion < 100 && (
-        <Card className="profile-onboarding-card">
-          <div className="profile-onboarding-icon">
-            <CheckCircle2 size={18} />
-          </div>
-          <div className="profile-onboarding-copy">
-            <span className="eyebrow">WORKSPACE SETUP</span>
-            <h2>Make your profile feel complete.</h2>
-            <p>
-              Add a photo and mobile number so your People Portal identity is ready when your team
-              needs it.
-            </p>
-            <div
-              className="profile-onboarding-progress"
-              role="progressbar"
-              aria-label="Profile completion"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(profileCompletion)}
-            >
-              <i style={{ width: profileCompletion + '%' }} />
-            </div>
-            <small>
-              {Math.round(profileCompletion)}% complete ·{' '}
-              {profile.profile_photo_available ? 'Photo added' : 'Photo missing'} ·{' '}
-              {profile.phone ? 'Mobile added' : 'Mobile missing'}
-            </small>
-          </div>
-          <div className="profile-onboarding-actions">
-            {!profile.profile_photo_available && (
-              <label className="photo-button">
-                <Camera size={14} /> Add photo
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={uploadPhoto}
-                  disabled={photoBusy}
-                />
-              </label>
-            )}{' '}
-            {!profile.phone && (
-              <a className="button button-soft button-small" href="#contact-details">
-                Add mobile
-              </a>
-            )}
-          </div>
-        </Card>
-      )}
-
       <div className={`${styles.profilePage} profile-page`} aria-busy={profileLoading}>
-        <Card className="profile-identity-card">
+        <Card className={`${styles.identity} profile-identity-card`}>
           <div className="profile-identity">
-            <div className="profile-identity-avatar">
+            <div className={`${styles.avatar} profile-identity-avatar`}>
               {photoSrc ? (
                 <img src={photoSrc} alt={profile.full_name || 'Profile photo'} decoding="async" />
               ) : (
@@ -245,53 +164,45 @@ export default function ProfileClient() {
             <div className="profile-identity-copy">
               <h2>{profile.full_name || 'Your profile'}</h2>
               <p>
-                {profile.position || profile.title || 'Team member'} <span>·</span> {displayRole}
+                {profile.position || profile.title || 'Team member'} · {displayRole}
               </p>
-              <div className="profile-identity-meta">
-                <span>{profile.employee_code || 'Employee ID pending'}</span>
-                <span>{profile.department || 'General'}</span>
-                <span>{profile.branch || 'Pune'}</span>
+              <div
+                className={`${styles.photoActions} profile-photo-actions profile-photo-actions-clean`}
+              >
+                <label className={'photo-button' + (photoBusy ? ' photo-button-busy' : '')}>
+                  {photoBusy
+                    ? 'Updating…'
+                    : profile.profile_photo_available
+                      ? 'Change photo'
+                      : 'Add photo'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={uploadPhoto}
+                    disabled={photoBusy}
+                  />
+                </label>
+                {profile.profile_photo_available && (
+                  <button
+                    className="photo-remove-button"
+                    type="button"
+                    onClick={removePhoto}
+                    disabled={photoBusy}
+                  >
+                    {photoBusy ? 'Please wait…' : 'Remove photo'}
+                  </button>
+                )}
+                <span className={`${styles.photoHint} profile-photo-hint`}>
+                  JPG, PNG or WebP · Up to 4 MB
+                </span>
               </div>
             </div>
             <StatusPill value={profile.status} />
           </div>
-          <div className="profile-photo-actions profile-photo-actions-clean">
-            <label className={'photo-button' + (photoBusy ? ' photo-button-busy' : '')}>
-              <Camera size={15} />
-              {photoBusy ? 'Updating…' : 'Change photo'}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={uploadPhoto}
-                disabled={photoBusy}
-              />
-            </label>
-            {profile.profile_photo_available && (
-              <button
-                className="photo-remove-button"
-                type="button"
-                onClick={removePhoto}
-                disabled={photoBusy}
-              >
-                {photoBusy ? 'Please wait…' : 'Remove photo'}
-              </button>
-            )}
-            <span className="profile-photo-hint">JPG, PNG or WebP · Up to 4 MB</span>
-          </div>
         </Card>
 
         <Card className="profile-info-card">
-          <div className="profile-info-heading">
-            <div>
-              <span className="profile-info-icon">
-                <BriefcaseBusiness size={18} />
-              </span>
-              <div>
-                <h2>Work information</h2>
-                <p>Your organization and employment details.</p>
-              </div>
-            </div>
-          </div>
+          <CardHeading title="Work information" />
           <div className="profile-info-grid">
             <div>
               <span>Employee ID</span>
@@ -300,10 +211,6 @@ export default function ProfileClient() {
             <div>
               <span>Work email</span>
               <b className="profile-value-wrap">{profile.email || '—'}</b>
-            </div>
-            <div>
-              <span>Position</span>
-              <b>{profile.position || profile.title || 'Employee'}</b>
             </div>
             <div>
               <span>Department</span>
@@ -341,50 +248,12 @@ export default function ProfileClient() {
               <span>WFH access</span>
               <b>{profile.wfh_enabled ? 'Enabled' : 'Not enabled'}</b>
             </div>
-            <div>
-              <span>Status</span>
-              <b>
-                <StatusPill value={profile.status} />
-              </b>
-            </div>
           </div>
         </Card>
 
-        <Card id="contact-details" className="profile-info-card profile-contact-card">
-          <div className="profile-info-heading">
-            <div>
-              <span className="profile-info-icon">
-                <CircleUserRound size={18} />
-              </span>
-              <div>
-                <h2>Personal details</h2>
-                <p>
-                  Your name and work email are controlled by administrators. You can update your
-                  mobile number.
-                </p>
-              </div>
-            </div>
-          </div>
-          <form className="profile-contact-form" onSubmit={save}>
-            <label className="form-field">
-              <span>Full name</span>
-              <input
-                aria-label="Full name"
-                value={profile.full_name || ''}
-                disabled
-                autoComplete="name"
-              />
-            </label>
-            <label className="form-field">
-              <span>Work email</span>
-              <input
-                aria-label="Work email"
-                type="email"
-                value={profile.email || ''}
-                disabled
-                autoComplete="email"
-              />
-            </label>
+        <Card className="profile-info-card profile-contact-card">
+          <CardHeading title="Personal details" />
+          <form className={`${styles.contact} profile-contact-form`} onSubmit={save}>
             <label className="form-field">
               <span>Mobile number</span>
               <input
@@ -398,34 +267,18 @@ export default function ProfileClient() {
                 aria-describedby="profile-phone-help"
               />
             </label>
-            <div id="profile-phone-help" className="profile-security">
-              <ShieldCheck size={16} />
-              <span>
-                Google Sign-In secures access. Role, branch, department and position remain
-                administrator-controlled.
-              </span>
-            </div>
             <Button type="submit" loading={busy} disabled={!phoneChanged || profileLoading}>
               Save mobile number
             </Button>
+            <p id="profile-phone-help" className={styles.help}>
+              Name, work email, role, branch, department and position are managed by administrators.
+            </p>
           </form>
         </Card>
 
-        <Card className="profile-preferences-card">
-          <div className="profile-preferences-heading">
-            <span className="profile-info-icon">
-              <Settings size={18} />
-            </span>
-            <div>
-              <h2>Workspace preferences</h2>
-              <p>Personalize how the People Portal feels on your devices.</p>
-            </div>
-          </div>
+        <Card className={`${styles.appearance} profile-preferences-card`}>
           <div className="preference-row">
-            <div>
-              <b>Appearance</b>
-              <small>Choose the visual mode for this browser.</small>
-            </div>
+            <b>Appearance</b>
             <div className="preference-segment" role="group" aria-label="Appearance">
               <button
                 className={theme === 'light' ? 'active' : ''}
@@ -433,7 +286,7 @@ export default function ProfileClient() {
                 onClick={() => setTheme('light')}
                 type="button"
               >
-                <Sun size={14} /> Light
+                Light
               </button>
               <button
                 className={theme === 'dark' ? 'active' : ''}
@@ -441,18 +294,9 @@ export default function ProfileClient() {
                 onClick={() => setTheme('dark')}
                 type="button"
               >
-                <Moon size={14} /> Dark
+                Dark
               </button>
             </div>
-          </div>
-          <div className="preference-row">
-            <div>
-              <b>Motion</b>
-              <small>Interface animations respect your system accessibility settings.</small>
-            </div>
-            <span className="preference-note">
-              <ShieldCheck size={14} /> Accessible by default
-            </span>
           </div>
         </Card>
 
@@ -460,18 +304,10 @@ export default function ProfileClient() {
 
         <ActiveDevicesCard notify={notify} />
 
-        <Card className="privacy-card">
-          <div className="privacy-icon">
-            <ShieldCheck size={18} />
-          </div>
-          <div>
-            <b>Trust is part of how we work.</b>
-            <p>
-              Falchion Xeniaa does not use spyware, screen recording, webcam watching or keyboard
-              tracking. Location is requested only when you choose an attendance action.
-            </p>
-          </div>
-        </Card>
+        <p className={styles.footnote}>
+          Falchion Xeniaa does not use spyware, screen recording, webcam watching or keyboard
+          tracking. Location is requested only when you choose an attendance action.
+        </p>
       </div>
     </>
   );
@@ -535,20 +371,16 @@ function ActiveDevicesCard({ notify }: { notify: (message: string, type?: string
 
   return (
     <Card className="profile-preferences-card profile-sessions-card">
-      <div className="profile-preferences-heading">
-        <span className="profile-info-icon">
-          <Laptop size={18} />
-        </span>
-        <div className={styles.sessionHeaderCopy}>
-          <h2>Active devices & sessions</h2>
-          <p>Manage devices authorized to access your account with 30-day Remember Me.</p>
-        </div>
-        {otherSessions.length > 0 && (
-          <Button variant="soft" size="small" onClick={revokeAllOther} loading={revokingAll}>
-            Sign out other devices
-          </Button>
-        )}
-      </div>
+      <CardHeading
+        title="Active devices & sessions"
+        action={
+          otherSessions.length > 0 ? (
+            <Button variant="soft" size="small" onClick={revokeAllOther} loading={revokingAll}>
+              Sign out other devices
+            </Button>
+          ) : undefined
+        }
+      />
 
       {loading ? (
         <div className={`${styles.sessionsLoading} table-message`}>
@@ -562,38 +394,26 @@ function ActiveDevicesCard({ notify }: { notify: (message: string, type?: string
       ) : (
         <div className={`${styles.sessionsList} device-sessions-list`}>
           {sessions.map((session) => (
-            <div
-              key={session.id}
-              className={`${styles.sessionItem}${session.isCurrent ? ` ${styles.sessionItemCurrent}` : ''} device-session-item`}
-            >
-              <div className={styles.sessionInfo}>
-                <div
-                  className={`${styles.sessionIcon}${session.isCurrent ? ` ${styles.sessionIconCurrent}` : ''}`}
-                >
-                  <Laptop size={18} />
+            <div key={session.id} className={`${styles.sessionItem} device-session-item`}>
+              <div>
+                <div className={styles.sessionTitleRow}>
+                  <b className={styles.sessionTitle}>{session.deviceName || 'Web Device'}</b>
+                  {session.isCurrent ? (
+                    <span className={`${styles.sessionCurrentPill} status-pill status-pill-active`}>
+                      This device
+                    </span>
+                  ) : (
+                    <span className={styles.sessionSubMeta}>
+                      {session.isRememberMe ? 'Remembered · 30d' : 'Standard session'}
+                    </span>
+                  )}
                 </div>
-                <div>
-                  <div className={styles.sessionTitleRow}>
-                    <b className={styles.sessionTitle}>{session.deviceName || 'Web Device'}</b>
-                    {session.isCurrent ? (
-                      <span
-                        className={`${styles.sessionCurrentPill} status-pill status-pill-active`}
-                      >
-                        This device
-                      </span>
-                    ) : (
-                      <span className={styles.sessionSubMeta}>
-                        {session.isRememberMe ? 'Remembered · 30d' : 'Standard session'}
-                      </span>
-                    )}
-                  </div>
-                  <small className={styles.sessionMetaLine}>
-                    {session.ipAddress ? `IP: ${session.ipAddress} · ` : ''}
-                    {session.isCurrent
-                      ? 'Active now'
-                      : `Last active ${formatDate(session.lastActiveAt)}`}
-                  </small>
-                </div>
+                <small className={styles.sessionMetaLine}>
+                  {session.ipAddress ? `IP: ${session.ipAddress} · ` : ''}
+                  {session.isCurrent
+                    ? 'Active now'
+                    : `Last active ${formatDate(session.lastActiveAt)}`}
+                </small>
               </div>
               {!session.isCurrent && (
                 <button
@@ -686,30 +506,22 @@ function LearningAllowanceSection({
     : 0;
 
   return (
-    <Card className={`${styles.learningCard} profile-info-card learning-allowance-card`}>
-      <div className="profile-info-heading">
-        <div>
-          <span className="profile-info-icon">
-            <GraduationCap size={18} />
-          </span>
-          <div>
-            <h2>Learning & Development Allowance</h2>
-            <p>
-              Annual budget of ₹24,000 (₹2,000/month) for books, courses, certifications, and
-              conferences.
-            </p>
-          </div>
-        </div>
-        {!showForm && data && data.remaining_balance > 0 && (
-          <button
-            type="button"
-            className="button button-soft button-small"
-            onClick={() => setShowForm(true)}
-          >
-            <Plus size={14} /> New claim
-          </button>
-        )}
-      </div>
+    <Card className="profile-info-card learning-allowance-card">
+      <CardHeading
+        title="Learning & Development Allowance"
+        subtitle="For books, courses, certifications and conferences."
+        action={
+          !showForm && data && data.remaining_balance > 0 ? (
+            <button
+              type="button"
+              className="button button-soft button-small"
+              onClick={() => setShowForm(true)}
+            >
+              New claim
+            </button>
+          ) : undefined
+        }
+      />
 
       {error && <InlineError>{error}</InlineError>}
 
@@ -719,33 +531,18 @@ function LearningAllowanceSection({
         </div>
       ) : data ? (
         <div>
+          <p className={styles.learningSummary}>
+            <b>₹{data.remaining_balance.toLocaleString('en-IN')}</b> left of ₹
+            {data.annual_allowance.toLocaleString('en-IN')} · ₹
+            {data.approved_amount.toLocaleString('en-IN')} approved · ₹
+            {data.pending_amount.toLocaleString('en-IN')} pending review
+          </p>
           <div className={`${styles.learningProgress} leave-progress`}>
-            <span style={{ width: `${percentUsed}%`, background: 'var(--brand-gold, #DAAF51)' }} />
-          </div>
-          <div className={`${styles.learningGrid} profile-info-grid`}>
-            <div>
-              <span>Annual allowance</span>
-              <b>₹{data.annual_allowance.toLocaleString('en-IN')}</b>
-            </div>
-            <div>
-              <span>Approved claims</span>
-              <b>₹{data.approved_amount.toLocaleString('en-IN')}</b>
-            </div>
-            <div>
-              <span>Pending review</span>
-              <b>₹{data.pending_amount.toLocaleString('en-IN')}</b>
-            </div>
-            <div>
-              <span>Remaining balance</span>
-              <b className={styles.learningRemaining}>
-                ₹{data.remaining_balance.toLocaleString('en-IN')}
-              </b>
-            </div>
+            <span style={{ width: `${percentUsed}%` }} />
           </div>
 
           {showForm && (
             <ValidatedForm onSubmit={handleSubmit} className={`${styles.learningForm} form-stack`}>
-              <h3 className={styles.learningFormTitle}>Submit L&D Reimbursement Claim</h3>
               <div className="form-two">
                 <label className="form-field">
                   <span>Course / Certification Title</span>
@@ -835,9 +632,7 @@ function LearningAllowanceSection({
                       <td>
                         <b>{c.title}</b>
                         {c.attachment_name && (
-                          <small className="table-subline">
-                            <FileText size={12} /> {c.attachment_name}
-                          </small>
+                          <small className="table-subline">{c.attachment_name}</small>
                         )}
                         {c.rejection_reason && (
                           <small className={styles.rejectionNote}>Note: {c.rejection_reason}</small>

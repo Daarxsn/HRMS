@@ -1,15 +1,105 @@
-.wfhUsageGrid {
-  width: 100%;
-}
-
-.wfhBanner {
-  position: relative;
-}
-
 .wfhLayout {
   width: 100%;
+  margin-top: 15px;
 }
 
 .wfhTableCard {
   width: 100%;
+}
+
+/* Status: one card, one line of usage, one action. Same pattern as Attendance. */
+.status.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 28px;
+  min-height: 0;
+  margin-bottom: 0;
+}
+
+.statusCopy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.status.status h2 {
+  margin: 10px 0 4px;
+  font-size: 20px;
+  letter-spacing: normal;
+  color: var(--color-text) !important;
+}
+
+.status.status p {
+  margin: 0;
+  max-width: none;
+  font-size: 14px;
+  color: var(--color-text-muted) !important;
+}
+
+.pill.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pill.pending {
+  background: var(--badge-pending-bg);
+  color: var(--badge-pending-text) !important;
+}
+
+.pill.active {
+  background: var(--badge-active-bg);
+  color: var(--badge-active-text) !important;
+}
+
+.pill.neutral {
+  background: var(--badge-neutral-bg);
+  color: var(--badge-neutral-text) !important;
+}
+
+@media (max-width: 640px) {
+  .status.status > a {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Remote work rules: one plain list instead of a numbered guideline card and a quote. */
+.rules {
+  align-self: start;
+  padding: 18px 20px;
+}
+
+.rules h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.rules ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.rules b {
+  display: block;
+  color: var(--color-text);
+  font-weight: 600;
 }

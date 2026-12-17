@@ -17,19 +17,17 @@ import {
   Megaphone,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
-import { get, post, formatDate, formatTime, formatMinutes, initials } from '@/lib/api';
+import { get, post, formatDate, formatTime, initials } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
+import { isSuperAdminUser } from '@/lib/auth-utils';
 import { locationFailureMessage } from '@/lib/location';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card, CardHeading } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Spinner } from '@/components/ui/Spinner';
 import { Modal } from '@/components/ui/Modal';
-import { StatusPill } from '@/components/ui/StatusPill';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './admin-home.module.css';
 
@@ -41,7 +39,6 @@ function AdminSelfAttendanceCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attendanceProgress, setAttendanceProgress] = useState('');
-  const [time, setTime] = useState(new Date());
   const remoteCheckInAvailable = Boolean(user?.wfh_enabled);
 
   const load = async () => {
@@ -71,13 +68,9 @@ function AdminSelfAttendanceCard() {
     };
     refreshWhenVisible();
     const timer = window.setInterval(refreshWhenVisible, 30000);
-    const clock = window.setInterval(() => {
-      if (document.visibilityState === 'visible') setTime(new Date());
-    }, 30000);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       window.clearInterval(timer);
-      window.clearInterval(clock);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, []);
@@ -161,134 +154,81 @@ function AdminSelfAttendanceCard() {
     }
   };
 
-  const state = holiday
-    ? {
-        label: 'Holiday',
-        title: holiday.name || 'Office holiday',
-        body: 'Attendance is not expected today.',
-      }
-    : row?.check_in_at
-      ? row.check_out_at
-        ? {
-            label: 'Complete',
-            title: 'Your workday is complete.',
-            body: `Checked in at ${formatTime(row.check_in_at)} · checked out at ${formatTime(row.check_out_at)}.`,
-          }
-        : {
-            label: 'In progress',
-            title: `Checked in at ${formatTime(row.check_in_at)}.`,
-            body:
-              row.check_in_method === 'WFH'
-                ? 'Your remote workday is underway. Check out when you finish.'
-                : 'Your workday is underway. Check out when you leave the office.',
-          }
-      : {
-          label: 'Ready',
-          title: remoteCheckInAvailable
-            ? 'WFH enabled · ready to check in.'
-            : 'Ready to start your workday.',
-          body: remoteCheckInAvailable
-            ? 'Remote check-in is enabled for your account. You can check in directly without office geofencing.'
-            : 'Check in when you arrive at the Pune office. GPS check-in requires office geofencing and the approved office network; if GPS is inaccurate, the approved office network can verify the check-in.',
-        };
+  const checkedIn = Boolean(row?.check_in_at);
+  const checkedOut = Boolean(row?.check_out_at);
+  const tone = holiday || checkedOut ? styles.neutral : checkedIn ? styles.active : styles.pending;
+  const summary = holiday
+    ? `${holiday.name || 'Office holiday'} · attendance not expected`
+    : checkedOut
+      ? `Checked in ${formatTime(row.check_in_at)} · out ${formatTime(row.check_out_at)}`
+      : checkedIn
+        ? `Checked in ${formatTime(row.check_in_at)}${row.check_in_method === 'WFH' ? ' · WFH' : ''}`
+        : loading
+          ? 'Loading…'
+          : 'Not checked in yet · report 9:00–9:30 AM';
 
+  // One line: who you are today, and the single action that fits.
   return (
-    <Card className={`${styles.selfAttendanceCard} admin-self-attendance-card`}>
-      <div className="admin-self-attendance-copy">
-        <div className="admin-self-attendance-kicker">
-          <span className="pulse-dot" />
-          <span>YOUR ATTENDANCE</span>
-          <small>
-            {new Intl.DateTimeFormat('en-IN', {
-              hour: 'numeric',
-              minute: '2-digit',
-              timeZone: 'Asia/Kolkata',
-            }).format(time)}{' '}
-            IST
-          </small>
-        </div>
-        <div className="admin-self-attendance-heading">
-          <div>
-            <h2>{state.title}</h2>
-            <p>{state.body}</p>
-          </div>
-          <span
-            className={`admin-self-attendance-status admin-self-attendance-status-${state.label.toLowerCase().replaceAll(' ', '-')}`}
-          >
-            {state.label}
-          </span>
-        </div>
+    <Card className={styles.selfStrip} aria-label="Your attendance">
+      <span className={`${styles.selfDot} ${tone}`} aria-hidden="true" />
+      <div className={styles.selfText}>
+        <b>Your attendance</b>
+        <span>{summary}</span>
         {attendanceProgress && (
-          <small className="attendance-progress" role="status" aria-live="polite">
+          <small role="status" aria-live="polite">
             {attendanceProgress}
           </small>
         )}
         {error && (
-          <div className="admin-self-attendance-error">
-            <CircleAlert size={15} />
-            {error}
+          <small className={styles.selfError} role="alert">
+            <CircleAlert size={13} /> {error}{' '}
             <button type="button" className="text-button" onClick={load}>
               Retry
             </button>
-          </div>
+          </small>
         )}
-        {!holiday && (
-          <div className="admin-self-attendance-actions">
+      </div>
+      {!holiday && (
+        <div className={styles.selfActions}>
+          {!checkedIn ? (
+            <>
+              {remoteCheckInAvailable && (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => punch('check-in', 'OFFICE')}
+                  disabled={busy}
+                >
+                  At the office? Check in with office verification
+                </button>
+              )}
+              <Button
+                size="small"
+                onClick={() => punch('check-in')}
+                loading={busy}
+                disabled={loading}
+                icon={LogIn}
+              >
+                {remoteCheckInAvailable ? 'Check in remotely' : 'Check in'}
+              </Button>
+            </>
+          ) : !checkedOut ? (
             <Button
-              variant={row?.check_in_at ? 'soft' : 'primary'}
-              onClick={() => punch('check-in')}
-              loading={busy}
-              disabled={loading || Boolean(row?.check_in_at)}
-              icon={LogIn}
-            >
-              {remoteCheckInAvailable ? 'Check in remotely' : 'Check in'}
-            </Button>
-            <Button
-              variant={row?.check_in_at && !row?.check_out_at ? 'primary' : 'soft'}
+              size="small"
               onClick={() => punch('check-out')}
               loading={busy}
-              disabled={loading || !row?.check_in_at || Boolean(row?.check_out_at)}
+              disabled={loading}
               icon={LogOut}
             >
               Check out
             </Button>
-          </div>
-        )}
-        {!holiday && !row?.check_in_at && remoteCheckInAvailable && (
-          <button
-            type="button"
-            className="text-link attendance-office-alternative"
-            onClick={() => punch('check-in', 'OFFICE')}
-            disabled={busy}
-          >
-            At the office? Check in with office verification
-          </button>
-        )}
-        {holiday && (
-          <div className="admin-self-attendance-holiday">
-            <CalendarDays size={15} />
-            <span>Today is a scheduled company holiday.</span>
-          </div>
-        )}
-      </div>
-      <div className="admin-self-attendance-facts">
-        <div>
-          <span>CHECK-IN</span>
-          <b>{row?.check_in_at ? formatTime(row.check_in_at) : '—'}</b>
+          ) : (
+            <span className={styles.selfDone}>
+              <Check size={15} /> Done for today
+            </span>
+          )}
         </div>
-        <div>
-          <span>CHECK-OUT</span>
-          <b>{row?.check_out_at ? formatTime(row.check_out_at) : '—'}</b>
-        </div>
-        <div>
-          <span>VERIFY</span>
-          <b>{row?.check_in_method || 'Not recorded'}</b>
-        </div>
-        <div>
-          <span>WORKDAY</span>
-          <b>9:00 AM — 6:00 PM</b>
-        </div>
-      </div>
+      )}
     </Card>
   );
 }
@@ -379,6 +319,17 @@ export default function AdminHomeClient() {
   const adminGreeting =
     adminHour < 12 ? 'Good morning' : adminHour < 17 ? 'Good afternoon' : 'Good evening';
 
+  const presentPct = stats.employees ? Math.round((stats.present / stats.employees) * 100) : 0;
+  const exits: any[] = data?.temporaryExits || [];
+  // System health: silent when fine, one warning bar when a real check fails.
+  const healthIssues = !adminSections.health
+    ? []
+    : [
+        health?.status !== 'ok' && 'database is not responding',
+        !health?.officeNetwork?.configured && 'office network needs setup',
+      ].filter(Boolean);
+  const canOpenSettings = isSuperAdminUser(user) || user?.capabilities?.includes('office_settings');
+
   return (
     <div className={`${styles.adminOverviewPage} admin-overview-page`}>
       {error && (
@@ -404,11 +355,19 @@ export default function AdminHomeClient() {
           year: 'numeric',
         }).toUpperCase()}
         title={`${adminGreeting}, ${user?.full_name?.split(' ')[0] || ''}.`}
-        description="Your people, today’s pulse, and the decisions that need you."
         action={
-          <Link href="/admin/team" className="button button-primary">
-            <Plus size={17} /> Add a person
-          </Link>
+          <div className={styles.titleActions}>
+            <button
+              type="button"
+              className="button button-soft"
+              onClick={() => setAnnouncementOpen(true)}
+            >
+              <Megaphone size={16} /> New announcement
+            </button>
+            <Link href="/admin/team" className="button button-primary">
+              <Plus size={17} /> Add a person
+            </Link>
+          </div>
         }
       />
       <div className="admin-mobile-command-strip" aria-label="Admin quick actions">
@@ -431,128 +390,69 @@ export default function AdminHomeClient() {
           <span>Reports</span>
         </Link>
       </div>
+      {healthIssues.length > 0 && (
+        <div className={styles.healthWarning} role="status">
+          <CircleAlert size={16} />
+          <span>
+            <b>System health:</b> {healthIssues.join(' · ')}.
+          </span>
+          {canOpenSettings && (
+            <Link className="text-link" href="/admin/settings">
+              Open settings <ArrowRight size={14} />
+            </Link>
+          )}
+        </div>
+      )}
       <AdminSelfAttendanceCard />
-      <section className={`${styles.hero} admin-hero`}>
-        <div className="admin-hero-copy">
-          <span className="admin-hero-kicker">
-            <i className="pulse-dot" /> LIVE WORKFORCE BRIEF{' '}
-            <small>
-              {lastUpdated
+      <div className={`${styles.sectionHead} section-head`}>
+        <div>
+          <h2>Workplace pulse</h2>
+          <p className={styles.updated}>
+            {data?.officeHoliday
+              ? `${data.holidayName || 'Office holiday'} · attendance not expected`
+              : lastUpdated
                 ? 'Updated ' +
                   new Intl.DateTimeFormat('en-IN', {
                     hour: 'numeric',
                     minute: '2-digit',
-                    second: '2-digit',
                     timeZone: 'Asia/Kolkata',
                   }).format(lastUpdated) +
                   ' IST'
                 : 'Updating…'}
-            </small>
-          </span>
-          <h2>
-            {!adminSections.dashboard
-              ? 'Workplace metrics are temporarily unavailable.'
-              : data?.officeHoliday
-                ? String(data.holidayName || 'Office holiday') + ' today.'
-                : 'Your workplace, in one calm view.'}
-          </h2>
-          <p>
-            {!adminSections.dashboard
-              ? 'Retry to refresh the workplace snapshot.'
-              : data?.officeHoliday
-                ? 'Attendance is not expected today. Use the day to keep your team aligned and requests moving.'
-                : String(stats.present || 0) +
-                  ' of ' +
-                  String(stats.employees || 0) +
-                  ' active people are checked in. ' +
-                  String(stats.pending || 0) +
-                  ' request' +
-                  (stats.pending === 1 ? ' is waiting for review.' : 's are waiting for review.')}
           </p>
-          <div className="admin-hero-actions">
-            <Link className="button button-light" href="/admin/attendance">
-              Open live attendance <ArrowRight size={16} />
-            </Link>
-            <Link className="admin-hero-secondary" href="/admin/approvals">
-              Review queue <span>{stats.pending || 0}</span>
-            </Link>
-          </div>
         </div>
-        <div className="admin-hero-score">
-          <span>ATTENDANCE TODAY</span>
-          <b>
-            {adminSections.dashboard && stats.employees
-              ? Math.round((stats.present / stats.employees) * 100) + '%'
-              : '—'}
-          </b>
-          <small>
-            {adminSections.dashboard
-              ? String(stats.present || 0) +
-                ' checked in · ' +
-                String(stats.absent || 0) +
-                ' not checked in'
-              : 'Waiting for workplace metrics'}
-          </small>
-          <div>
-            <i
-              style={{
-                width:
-                  (adminSections.dashboard && stats.employees
-                    ? Math.round((stats.present / stats.employees) * 100)
-                    : 0) + '%',
-              }}
-            />
-          </div>
-        </div>
-      </section>
-      <div className="admin-intro">
-        <div className="intro-icon">
-          <Activity size={18} />
-        </div>
-        <div>
-          <b>
-            {data?.officeHoliday
-              ? `${data.holidayName || 'Office holiday'} · attendance not expected`
-              : 'Floor operations & workforce status.'}
-          </b>
-          <span>
-            {data?.officeHoliday
-              ? 'Today is a scheduled non-working day for Falchion Xeniaa.'
-              : 'Live Pune HQ presence logs, review queues, and real-time floor metrics.'}
-          </span>
-        </div>
-        <span className="intro-date">
-          <span className="pulse-dot" /> {data?.officeHoliday ? 'SCHEDULED HOLIDAY' : 'LIVE TODAY'}
-        </span>
+        <Link className="text-link" href="/admin/attendance">
+          Open attendance <ArrowRight size={14} />
+        </Link>
       </div>
       <div className={`${styles.statGrid} stat-grid`}>
         {[
           {
-            label: 'Team members',
-            value: stats.employees,
-            meta: 'Across employees & interns',
-            icon: Users,
-            tone: 'blue',
-          },
-          {
-            label: 'Checked in today',
+            label: 'In office',
             value: stats.present,
-            meta: `${stats.employees ? Math.round((stats.present / stats.employees) * 100) : 0}% of active team`,
+            meta: `${presentPct}% of ${stats.employees || 0} people`,
             icon: Fingerprint,
             tone: 'green',
           },
           {
-            label: 'Needs your attention',
-            value: stats.pending,
-            meta: 'Requests waiting for review',
-            icon: ClipboardCheck,
+            label: 'Remote',
+            value: stats.approvedWfh,
+            meta: 'Approved WFH',
+            icon: House,
+            tone: 'blue',
+          },
+          {
+            label: 'On leave',
+            value: stats.onLeave,
+            meta: 'Approved leave',
+            icon: CalendarDays,
             tone: 'gold',
           },
           {
-            label: 'Late entries today',
-            value: stats.late,
-            meta: 'After 9:30 AM',
-            icon: Clock3,
+            label: 'Absent',
+            value: stats.absent,
+            meta: 'After cutoff',
+            icon: CircleAlert,
             tone: 'rose',
           },
         ].map((item) => (
@@ -568,55 +468,7 @@ export default function AdminHomeClient() {
           </Card>
         ))}
       </div>
-      <div className={`${styles.pulseGrid} admin-pulse-grid`}>
-        <Card className="admin-pulse-card">
-          <CardHeading
-            title="Workplace pulse"
-            subtitle="A simple read on today’s working pattern."
-          />
-          <div className="admin-pulse-metrics">
-            <div>
-              <span className="pulse-metric-icon pulse-green">
-                <Fingerprint size={16} />
-              </span>
-              <small>IN OFFICE</small>
-              <b>{loading ? '—' : stats.present || 0}</b>
-              <em>checked in</em>
-            </div>
-            <div>
-              <span className="pulse-metric-icon pulse-blue">
-                <House size={16} />
-              </span>
-              <small>REMOTE</small>
-              <b>{loading ? '—' : stats.approvedWfh || 0}</b>
-              <em>approved WFH</em>
-            </div>
-            <div>
-              <span className="pulse-metric-icon pulse-gold">
-                <CalendarDays size={16} />
-              </span>
-              <small>ON LEAVE</small>
-              <b>{loading ? '—' : stats.onLeave || 0}</b>
-              <em>approved leave</em>
-            </div>
-            <div>
-              <span className="pulse-metric-icon pulse-rose">
-                <CircleAlert size={16} />
-              </span>
-              <small>ABSENT</small>
-              <b>{loading ? '—' : stats.absent || 0}</b>
-              <em>after cutoff</em>
-            </div>
-          </div>
-          <div className="admin-pulse-foot">
-            <span>
-              <ShieldCheck size={14} /> Approved leave and WFH are separated from attendance.
-            </span>
-            <Link className="text-link" href="/admin/attendance">
-              Open attendance <ArrowRight size={14} />
-            </Link>
-          </div>
-        </Card>
+      <div className={`${styles.homeGrid} admin-home-grid`}>
         <Card className="admin-review-preview">
           <CardHeading
             title="Next to review"
@@ -687,19 +539,14 @@ export default function AdminHomeClient() {
               <small>No pending requests right now.</small>
             </div>
           )}
-          <Link href="/admin/approvals" className="button button-soft full-button">
-            Open review queue <ArrowRight size={16} />
-          </Link>
         </Card>
-      </div>
-      <div className={`${styles.homeGrid} admin-home-grid`}>
         <Card className="team-presence">
           <CardHeading
             title="Today at Pune HQ"
             subtitle={
               data?.officeHoliday
                 ? `${data.holidayName || 'Office closed'} · attendance not expected.`
-                : 'A quiet snapshot of check-ins.'
+                : 'Standard hours 9:00 AM — 6:00 PM'
             }
             action={
               <Link
@@ -714,11 +561,7 @@ export default function AdminHomeClient() {
           <div className="presence-visual">
             <div
               className="presence-donut"
-              style={
-                {
-                  '--progress': `${stats.employees ? Math.round((stats.present / stats.employees) * 100) : 0}%`,
-                } as React.CSSProperties
-              }
+              style={{ '--progress': `${presentPct}%` } as React.CSSProperties}
             >
               <div>
                 <b>
@@ -755,89 +598,28 @@ export default function AdminHomeClient() {
               </div>
             </div>
           </div>
-          <div className="attendance-window">
-            <span>
-              <Clock3 size={15} /> Standard hours
-            </span>
-            <b>9:00 AM — 6:00 PM</b>
-          </div>
-        </Card>
-        <Card className="approval-card">
-          <CardHeading
-            title="Your review queue"
-            subtitle="A timely response goes a long way."
-            action={
-              <Link className="tiny-arrow" href="/admin/approvals" aria-label="Open review queue">
-                <ArrowUpRight size={17} />
-              </Link>
-            }
-          />
-          {Number(stats.pending) > 0 ? (
-            <>
-              <div className="approval-highlight">
-                <div className="approval-stack">
+          {exits.length > 0 && (
+            <ul className={styles.exitList} aria-label="Currently out employees">
+              {exits.map((row: any) => (
+                <li key={row.id}>
+                  <span className="avatar avatar-table">{initials(row.full_name)}</span>
                   <span>
-                    <CalendarDays size={17} />
+                    <b>{row.full_name}</b>
+                    <small>
+                      Out since {formatTime(row.left_at)}
+                      {row.reason ? ` · ${row.reason}` : ''}
+                    </small>
                   </span>
-                  <span>
-                    <House size={17} />
-                  </span>
-                  <span>
-                    <Clock3 size={17} />
-                  </span>
-                </div>
-                <div>
-                  <b>
-                    {stats.pending} request{stats.pending === 1 ? '' : 's'} to review
-                  </b>
-                  <small>Leave, WFH, attendance and flex starts</small>
-                </div>
-              </div>
-              <Link href="/admin/approvals" className="button button-primary full-button">
-                Review requests <ArrowRight size={16} />
-              </Link>
-            </>
-          ) : (
-            <div className="queue-clear">
-              <span>
-                <Check size={17} />
-              </span>
-              <b>All caught up</b>
-              <small>No pending requests right now.</small>
-            </div>
+                </li>
+              ))}
+            </ul>
           )}
-          <div className="review-reminder">
-            <ShieldCheck size={15} />
-            <span>Keep flexibility and individual context in mind when reviewing.</span>
-          </div>
         </Card>
       </div>
-      <Card className="announcement-card">
-        <CardHeading
-          title="Workplace announcement"
-          subtitle="Send a useful note to every active employee."
-        />
-        <div className="announcement-launch">
-          <div className="announcement-launch-icon">
-            <Megaphone size={18} />
-          </div>
-          <div>
-            <b>Share something that matters</b>
-            <small>Holiday reminders, office updates or team notes.</small>
-          </div>
-          <button
-            className="button button-soft button-small"
-            onClick={() => setAnnouncementOpen(true)}
-          >
-            New announcement
-          </button>
-        </div>
-      </Card>
-      <div className={`${styles.lowerGrid} admin-lower-grid`}>
+      <div className={styles.lowerGrid}>
         <Card className="activity-card">
           <CardHeading
             title="Recent activity"
-            subtitle="Latest meaningful changes across the workspace."
             action={
               user?.capabilities?.includes('audit_trail') ? (
                 <Link className="tiny-arrow" href="/admin/audit" aria-label="Open audit trail">
@@ -856,7 +638,7 @@ export default function AdminHomeClient() {
             </div>
           ) : activity.length ? (
             <div className="activity-feed">
-              {activity.map((item) => (
+              {activity.slice(0, 4).map((item) => (
                 <div className="activity-item" key={item.id}>
                   <span className="activity-dot" />
                   <div>
@@ -884,209 +666,7 @@ export default function AdminHomeClient() {
             </div>
           )}
         </Card>
-        <Card className="system-health-card">
-          <CardHeading
-            title="System health"
-            subtitle="A quick signal that the workspace is ready."
-          />
-          <div className="health-grid">
-            <div>
-              <span>
-                <i className="health-good" /> Database
-              </span>
-              <b>
-                {!adminSections.health
-                  ? 'Unavailable'
-                  : health?.status === 'ok'
-                    ? 'Healthy'
-                    : 'Unavailable'}
-              </b>
-              <small>
-                {health?.databaseLatencyMs
-                  ? Math.round(health.databaseLatencyMs) + ' ms latency'
-                  : '—'}
-              </small>
-            </div>
-            <div>
-              <span>
-                <i className="health-good" /> Storage
-              </span>
-              <b>Configured</b>
-              <small>Private object storage</small>
-            </div>
-            <div>
-              <span>
-                <i className="health-good" /> Authentication
-              </span>
-              <b>Ready</b>
-              <small>Google sign-in</small>
-            </div>
-            <div>
-              <span>
-                <i className="health-good" /> Office network
-              </span>
-              <b>
-                {!adminSections.health
-                  ? 'Unavailable'
-                  : health?.officeNetwork?.configured
-                    ? 'Configured'
-                    : 'Needs setup'}
-              </b>
-              <small>
-                {!adminSections.health
-                  ? 'Could not verify'
-                  : health?.officeNetwork?.configured
-                    ? health.officeNetwork.configuredIpCount +
-                      ' allowed source' +
-                      (health.officeNetwork.configuredIpCount === 1 ? '' : 's')
-                    : 'Admin action needed'}
-              </small>
-            </div>
-          </div>
-        </Card>
       </div>
-      <div className="section-head">
-        <div>
-          <h2>Temporary exits</h2>
-          <p>Only employees who marked themselves as currently out appear here.</p>
-        </div>
-      </div>
-      <Card className="table-card">
-        <div className="table-scroll">
-          <table aria-label="Currently out employees">
-            <thead>
-              <tr>
-                <th scope="col">PERSON</th>
-                <th scope="col">LEFT AT</th>
-                <th scope="col">NOTE</th>
-                <th scope="col">STATUS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="table-message">
-                    <Spinner />
-                  </td>
-                </tr>
-              ) : !adminSections.dashboard ? (
-                <tr>
-                  <td colSpan={4}>
-                    <div className="table-message">
-                      Workplace data is unavailable. Retry to refresh.
-                    </div>
-                  </td>
-                </tr>
-              ) : data?.temporaryExits?.length ? (
-                data.temporaryExits.map((row: any) => (
-                  <tr key={row.id}>
-                    <td>
-                      <div className="person-cell">
-                        <span className="avatar avatar-table">{initials(row.full_name)}</span>
-                        <span>
-                          <b>{row.full_name}</b>
-                          <small>{row.employee_code}</small>
-                        </span>
-                      </div>
-                    </td>
-                    <td>{formatTime(row.left_at)}</td>
-                    <td>{row.reason || '—'}</td>
-                    <td>
-                      <span className="status status-on-time">Currently out</span>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={4}>
-                    <div className="table-message">No one is currently marked as out.</div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      <div className="section-head">
-        <div>
-          <h2>Today’s attendance</h2>
-          <p>Check-in, check-out and worked time for every active employee.</p>
-        </div>
-        <Link className="text-link" href="/admin/attendance">
-          Open attendance management <ArrowRight size={15} />
-        </Link>
-      </div>
-      <Card className="table-card admin-dashboard-attendance">
-        <div className="table-scroll">
-          <table aria-label="Today team attendance overview">
-            <thead>
-              <tr>
-                <th scope="col">PERSON</th>
-                <th scope="col">CHECK IN</th>
-                <th scope="col">CHECK OUT</th>
-                <th scope="col">WORKED</th>
-                <th scope="col">STATUS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="table-message">
-                    <Spinner />
-                  </td>
-                </tr>
-              ) : !adminSections.dashboard ? (
-                <tr>
-                  <td colSpan={5}>
-                    <div className="table-message">
-                      Attendance data is unavailable. Retry to refresh.
-                    </div>
-                  </td>
-                </tr>
-              ) : data?.recent?.length ? (
-                data.recent.map((row: any) => (
-                  <tr key={row.id}>
-                    <td>
-                      <div className="person-cell">
-                        <span className="avatar avatar-table">{initials(row.full_name)}</span>
-                        <span>
-                          <b>{row.full_name}</b>
-                          <small>
-                            {row.employee_code} ·{' '}
-                            {row.user_type === 'INTERN' ? 'Intern' : 'Employee'}
-                          </small>
-                        </span>
-                      </div>
-                    </td>
-                    <td>{formatTime(row.check_in_at)}</td>
-                    <td>{formatTime(row.check_out_at)}</td>
-                    <td>
-                      {row.worked_minutes == null
-                        ? row.check_in_at
-                          ? 'In progress'
-                          : '—'
-                        : formatMinutes(row.worked_minutes)}
-                    </td>
-                    <td>
-                      {row.status ? (
-                        <StatusPill value={row.status} />
-                      ) : (
-                        <span className="status status-pending">Not checked in</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={5}>
-                    <div className="table-message">No active employees are configured.</div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>{' '}
       {announcementOpen && (
         <Modal
           title="Publish an announcement"

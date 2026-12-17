@@ -652,7 +652,7 @@ async function main() {
   }
   await zeroCount(
     'Active WFH overlapping pending/approved leave',
-    "SELECT COUNT(*) AS count FROM wfh_requests w JOIN leave_requests l ON l.employee_id = w.employee_id AND l.start_date <= w.request_date AND l.end_date >= w.request_date WHERE w.status IN ('PENDING','APPROVED') AND l.status IN ('PENDING','APPROVED')",
+    "SELECT COUNT(*) AS count FROM wfh_requests w JOIN leave_requests l ON l.employee_id = w.employee_id AND l.start_date <= w.request_date AND l.end_date >= w.request_date WHERE w.status IN ('PENDING','APPROVED') AND l.status IN ('PENDING','APPROVED') AND l.half_day IS NULL",
     ['wfh_requests', 'leave_requests'],
     true,
   );

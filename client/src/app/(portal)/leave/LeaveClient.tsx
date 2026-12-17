@@ -6,8 +6,6 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   CalendarDays,
-  CalendarHeart,
-  Check,
   ChevronDown,
   CircleAlert,
   CircleHelp,
@@ -16,8 +14,6 @@ import {
   Plus,
   RefreshCw,
   Send,
-  ShieldCheck,
-  Sun,
   X,
 } from 'lucide-react';
 import { del, formatDate, get, post } from '@/lib/api';
@@ -31,6 +27,19 @@ import { Spinner } from '@/components/ui/Spinner';
 import { StatusPill } from '@/components/ui/StatusPill';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './leave.module.css';
+
+// Balances and day counts can be halves (4.5): show at most one decimal, drop a trailing .0.
+const fmt = (n: unknown) => {
+  const v = Number(n);
+  return Number.isFinite(v) ? String(Math.round(v * 10) / 10) : String(n ?? '');
+};
+const HALF_DAY_TYPES = ['CASUAL', 'SICK', 'EARNED'];
+const halfLabel = (r: { half_day?: string | null }) =>
+  r.half_day === 'FIRST'
+    ? 'Half day (first half)'
+    : r.half_day === 'SECOND'
+      ? 'Half day (second half)'
+      : '';
 
 function EarnedLeaveEncashmentSection({
   notify,
@@ -114,8 +123,8 @@ function EarnedLeaveEncashmentSection({
                   Tenure: {eligibility.tenureMonths} months (Eligible)
                 </span>
                 <span className={styles.encashmentBalanceMeta}>
-                  Available EL: <b>{eligibility.earnedBalance} days</b> · Max encashable now:{' '}
-                  <b>{eligibility.maxEncashableDays} days</b>
+                  Available EL: <b>{fmt(eligibility.earnedBalance)} days</b> · Max encashable now:{' '}
+                  <b>{fmt(eligibility.maxEncashableDays)} days</b>
                 </span>
               </div>
               <ValidatedForm onSubmit={handleSubmit} className={styles.encashmentForm}>
@@ -155,7 +164,7 @@ function EarnedLeaveEncashmentSection({
                 <b>Not currently eligible for encashment:</b>{' '}
                 {eligibility?.tenureMonths < 12
                   ? `Continuous tenure is currently ${eligibility?.tenureMonths || 0} of 12 required months.`
-                  : `No available Earned Leave balance to encash (EL balance: ${eligibility?.earnedBalance || 0}, pending: ${eligibility?.pendingDays || 0}).`}
+                  : `No available Earned Leave balance to encash (EL balance: ${fmt(eligibility?.earnedBalance || 0)}, pending: ${fmt(eligibility?.pendingDays || 0)}).`}
               </p>
             </div>
           )}
@@ -221,6 +230,7 @@ export default function LeaveClient() {
   const [type, setType] = useState('CASUAL');
   const [startDate, setStart] = useState('');
   const [endDate, setEnd] = useState('');
+  const [half, setHalf] = useState<'' | 'FIRST' | 'SECOND'>('');
   const [reason, setReason] = useState('');
 
   const load = async () => {
@@ -253,10 +263,17 @@ export default function LeaveClient() {
     };
   }, []);
 
+  // A half day is always a single day: the last day follows the first day.
+  const halfDay = HALF_DAY_TYPES.includes(type) ? half : '';
+  const lastDay = halfDay ? startDate : endDate;
+  const pickType = (next: string) => {
+    setType(next);
+    if (!HALF_DAY_TYPES.includes(next)) setHalf('');
+  };
   const sickDays =
-    type === 'SICK' && startDate && endDate
+    type === 'SICK' && startDate && lastDay
       ? Math.round(
-          (new Date(`${endDate}T12:00:00`).getTime() -
+          (new Date(`${lastDay}T12:00:00`).getTime() -
             new Date(`${startDate}T12:00:00`).getTime()) /
             86400000,
         ) + 1
@@ -266,11 +283,11 @@ export default function LeaveClient() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!startDate || !endDate) {
+    if (!startDate || !lastDay) {
       setError('Choose both the first and last day of your leave.');
       return;
     }
-    if (endDate < startDate) {
+    if (lastDay < startDate) {
       setError('The last day cannot be before the first day.');
       return;
     }
@@ -287,7 +304,14 @@ export default function LeaveClient() {
         const upload = await post('/files', form);
         attachmentId = upload.id;
       }
-      const result = await post('/leave', { type, startDate, endDate, reason, attachmentId });
+      const result = await post('/leave', {
+        type,
+        startDate,
+        endDate: lastDay,
+        reason,
+        attachmentId,
+        ...(halfDay ? { halfDay } : {}),
+      });
       notify(
         result?.emailDelivery?.sent
           ? `Leave request submitted and HR email notification delivered (${result.emailDelivery.sent}).`
@@ -295,6 +319,7 @@ export default function LeaveClient() {
       );
       setStart('');
       setEnd('');
+      setHalf('');
       setReason('');
       setFile(null);
       await load();
@@ -334,16 +359,7 @@ export default function LeaveClient() {
 
   return (
     <>
-      <PageTitle
-        eyebrow="TIME TO REST & RESET"
-        title="Leave & time off"
-        description="Your balances, requests and time away—all in one place."
-        action={
-          <span className="policy-chip">
-            <ShieldCheck size={14} /> Clear balances, no surprises
-          </span>
-        }
-      />
+      <PageTitle eyebrow="TIME OFF" title="Leave & time off" />
       {error && <InlineError>{error}</InlineError>}
       {loadError && (
         <div className="employee-page-error" role="alert">
@@ -370,18 +386,9 @@ export default function LeaveClient() {
             <Card className={`leave-balance-tile leave-balance-${i}`} key={b.type}>
               <div className="leave-tile-top">
                 <span>{b.type === 'CASUAL' ? 'Casual + sick' : b.label}</span>
-                <span className="leave-tile-icon">
-                  {b.type === 'CASUAL' ? (
-                    <Sun size={17} />
-                  ) : b.type === 'EARNED' ? (
-                    <BriefcaseBusiness size={17} />
-                  ) : (
-                    <CalendarHeart size={17} />
-                  )}
-                </span>
               </div>
               <div className="leave-tile-value">
-                {b.reviewRequired ? 'HR review' : b.remaining}
+                {b.reviewRequired ? 'HR review' : fmt(b.remaining)}
                 <small>{b.reviewRequired ? 'balance provisional' : 'days available'}</small>
               </div>
               <div className="leave-progress">
@@ -392,18 +399,11 @@ export default function LeaveClient() {
                 />
               </div>
               <div className="leave-tile-foot">
-                <span>{b.used} used</span>
-                <span>{b.pending ? `${b.pending} pending` : `${b.accrued} allocated`}</span>
+                <span>{fmt(b.used)} used</span>
+                <span>
+                  {b.pending ? `${fmt(b.pending)} pending` : `${fmt(b.accrued)} allocated`}
+                </span>
               </div>
-              <p className="leave-tile-note">
-                {b.type === 'CASUAL'
-                  ? 'Shared 8-day annual balance for casual and sick leave.'
-                  : b.type === 'EARNED'
-                    ? b.reviewRequired
-                      ? 'HR review required before using this provisional balance.'
-                      : 'Accrues 1 day/month after probation, up to 15 days/year.'
-                    : 'For cultural, religious or personal days.'}
-              </p>
             </Card>
           ))
         )}
@@ -411,9 +411,7 @@ export default function LeaveClient() {
       {upcomingLeave.length > 0 && (
         <section className={`${styles.leaveUpcomingStrip} leave-upcoming-strip`}>
           <div className="leave-upcoming-heading">
-            <span className="eyebrow">UP NEXT</span>
-            <b>Your approved time away</b>
-            <small>Planned days already cleared by your approver.</small>
+            <b>Coming up</b>
           </div>
           <div className="leave-upcoming-list">
             {upcomingLeave.map((r) => (
@@ -438,7 +436,7 @@ export default function LeaveClient() {
                       : formatDate(r.start_date, { day: 'numeric', month: 'short' }) +
                         ' – ' +
                         formatDate(r.end_date, { day: 'numeric', month: 'short' })}{' '}
-                    · {r.days} day{Number(r.days) === 1 ? '' : 's'}
+                    · {fmt(r.days)} day{Number(r.days) === 1 ? '' : 's'}
                   </small>
                 </span>
                 <ArrowRight size={14} />
@@ -462,14 +460,14 @@ export default function LeaveClient() {
                   <button
                     type="button"
                     className={type === 'CASUAL' ? 'active' : ''}
-                    onClick={() => setType('CASUAL')}
+                    onClick={() => pickType('CASUAL')}
                   >
                     Casual
                   </button>
                   <button
                     type="button"
                     className={type === 'SICK' ? 'active' : ''}
-                    onClick={() => setType('SICK')}
+                    onClick={() => pickType('SICK')}
                   >
                     Sick
                   </button>
@@ -486,7 +484,7 @@ export default function LeaveClient() {
                     aria-label="Other leave type"
                     value={type === 'CASUAL' || type === 'SICK' ? '' : type}
                     onChange={(e) => {
-                      if (e.target.value) setType(e.target.value);
+                      if (e.target.value) pickType(e.target.value);
                     }}
                   >
                     <option value="" disabled>
@@ -500,6 +498,40 @@ export default function LeaveClient() {
                 </div>
               </div>
             </div>
+            {HALF_DAY_TYPES.includes(type) && (
+              <div className="form-field">
+                <span>Length</span>
+                <div
+                  className={`leave-type-switch ${styles.halfSwitch}`}
+                  role="group"
+                  aria-label="Full day or half day"
+                >
+                  {(
+                    [
+                      ['', 'Full day'],
+                      ['FIRST', 'First half'],
+                      ['SECOND', 'Second half'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={half === value ? 'active' : ''}
+                      aria-pressed={half === value}
+                      onClick={() => setHalf(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {halfDay && (
+                  <small className="field-help">
+                    0.5 day, {halfDay === 'FIRST' ? 'first' : 'second'} half. A half day is a single
+                    date.
+                  </small>
+                )}
+              </div>
+            )}
             <div className="form-two">
               <label className="form-field">
                 <span>First day</span>
@@ -517,9 +549,10 @@ export default function LeaveClient() {
                 <input
                   aria-label="Last day"
                   type="date"
-                  value={endDate}
+                  value={lastDay}
                   min={startDate || today}
                   onChange={(e) => setEnd(e.target.value)}
+                  disabled={!!halfDay}
                   required
                 />
               </label>
@@ -611,100 +644,36 @@ export default function LeaveClient() {
                 your balance.
               </span>
             </div>
-            {(startDate || endDate || reason) && (
-              <div className="leave-request-preview">
-                <div className="leave-request-preview-head">
-                  <span className="eyebrow">REQUEST PREVIEW</span>
-                  <Check size={15} />
-                </div>
-                <div className="leave-request-preview-main">
-                  <span>
-                    <CalendarDays size={16} />
-                    <b>
-                      {startDate
-                        ? formatDate(startDate, { day: 'numeric', month: 'short', year: 'numeric' })
-                        : 'Choose your first day'}
-                      {endDate
-                        ? ' – ' +
-                          formatDate(endDate, { day: 'numeric', month: 'short', year: 'numeric' })
-                        : ''}
-                    </b>
-                  </span>
-                  <span>
-                    <b>
-                      {{
-                        CASUAL: 'Casual',
-                        SICK: 'Sick',
-                        EARNED: 'Earned',
-                        FLOATING: 'Floating',
-                        LEARNING: 'Learning',
-                      }[type] || 'Leave'}
-                    </b>
-                    <small>
-                      {reason ? reason.length + ' characters added' : 'Add a short note'}
-                    </small>
-                  </span>
-                </div>
-              </div>
-            )}
             <Button type="submit" loading={busy} icon={Send}>
               Send leave request
             </Button>
           </ValidatedForm>
         </Card>
-        <div className="leave-side">
-          <Card className="policy-card">
-            <div className="policy-card-icon">
-              <ShieldCheck size={18} />
-            </div>
-            <h3>Time away is time gained.</h3>
-            <p>
-              We encourage advance notice where you can, and understand that emergencies happen.
-            </p>
-            <div className="policy-rule">
-              <b>01</b>
-              <span>
-                <strong>Casual + sick</strong>
-                <small>Shared 8 days/year. No note for up to 2 consecutive sick days.</small>
-              </span>
-            </div>
-            <div className="policy-rule">
-              <b>02</b>
-              <span>
-                <strong>Earned leave</strong>
-                <small>15 days/year entitlement; accrues 1 day/month after probation.</small>
-              </span>
-            </div>
-            <div className="policy-rule">
-              <b>03</b>
-              <span>
-                <strong>Floating days</strong>
-                <small>4 days each calendar year for meaningful observances.</small>
-              </span>
-            </div>
-            <div className="policy-rule">
-              <b>04</b>
-              <span>
-                <strong>Learning time off</strong>
-                <small>Up to 2 days/quarter for training and certifications.</small>
-              </span>
-            </div>
-          </Card>
-          <Card className="leave-help-card">
-            <span className="help-leaf">
-              <Sun size={18} />
-            </span>
-            <div>
-              <b>Plans change. That’s okay.</b>
-              <p>Pending requests can be withdrawn and sent again with new dates.</p>
-            </div>
-          </Card>
-        </div>
+        <Card className={styles.rules}>
+          <h3>Leave rules</h3>
+          <ul>
+            <li>
+              <b>Casual + sick</b> 8 days a year, shared. No note needed for up to 2 sick days in a
+              row.
+            </li>
+            <li>
+              <b>Earned</b> 15 days a year, 1 day a month after probation. Unused days carry
+              forward.
+            </li>
+            <li>
+              <b>Floating</b> 4 days a year for observances that matter to you.
+            </li>
+            <li>
+              <b>Learning</b> Up to 2 days a quarter for training.
+            </li>
+            <li>Casual, sick and earned leave can be taken as a half day.</li>
+            <li>Pending requests can be withdrawn and sent again.</li>
+          </ul>
+        </Card>
       </div>
       <div className="section-head">
         <div>
           <h2>Your requests</h2>
-          <p>See what’s coming up and what’s been approved.</p>
         </div>
         <span className="history-count">
           {requests.length} {requests.length === 1 ? 'request' : 'requests'}
@@ -754,8 +723,9 @@ export default function LeaveClient() {
                       {r.start_date !== r.end_date
                         ? ` – ${formatDate(r.end_date, { day: 'numeric', month: 'short' })}`
                         : ''}
+                      {halfLabel(r) && <small className="table-subline">{halfLabel(r)}</small>}
                     </td>
-                    <td>{r.days}</td>
+                    <td>{fmt(r.days)}</td>
                     <td>
                       {formatDate(String(r.created_at).slice(0, 10), {
                         day: 'numeric',
@@ -825,13 +795,14 @@ export default function LeaveClient() {
                       : formatDate(r.start_date, { day: 'numeric', month: 'short' }) +
                         ' – ' +
                         formatDate(r.end_date, { day: 'numeric', month: 'short' })}
+                    {halfLabel(r) && ` · ${halfLabel(r)}`}
                   </small>
                 </div>
                 <StatusPill value={r.status} />
               </div>
               <div className="mobile-request-card-meta">
                 <span>
-                  <b>{r.days}</b> day{Number(r.days) === 1 ? '' : 's'}
+                  <b>{fmt(r.days)}</b> day{Number(r.days) === 1 ? '' : 's'}
                 </span>
                 <span>
                   Requested{' '}

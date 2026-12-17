@@ -31,7 +31,7 @@ test('theme has semantic light/dark tokens and stylesheet loads them before lega
     '--focus-ring',
   ])
     assert.ok(css.includes(token), 'Missing ' + token);
-  assert.match(css, /html\[data-theme="dark"\]/);
+  assert.match(css, /html\[data-theme=["']dark["']\]/);
   assert.match(layout, /import '\.\/globals\.css';/);
   assert.match(css, /overflow-x:\s*auto/);
   assert.match(css, /forced-colors:\s*active/);

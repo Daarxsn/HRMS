@@ -1,26 +1,231 @@
-.dayHero {
-  position: relative;
-}
-
-.mobileQuickActions {
-  width: 100%;
-}
-
-.overviewAttendanceCard {
-  position: relative;
-}
-
-.announcementBanner {
-  position: relative;
-}
-
 .actionCenter {
   width: 100%;
 }
 
+/* Today card: one status, one action, one quiet meta line. */
+.today {
+  margin-top: 0;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pending {
+  background: var(--badge-pending-bg);
+  color: var(--badge-pending-text);
+}
+
+.active {
+  background: var(--badge-active-bg);
+  color: var(--badge-active-text);
+}
+
+.neutral {
+  background: var(--badge-neutral-bg);
+  color: var(--badge-neutral-text);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.meta b {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.metaLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Attention list: only things that actually need a step. */
+.attentionList {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attentionItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  color: var(--color-text);
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.attentionItem:hover {
+  border-color: var(--accent);
+}
+
+.attentionItem > svg:first-child {
+  flex: 0 0 auto;
+  color: var(--accent-text);
+}
+
+.attentionItem > svg:last-child {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+
+.attentionItem span {
+  flex: 1;
+  min-width: 0;
+}
+
+.attentionItem b,
+.attentionItem small {
+  display: block;
+}
+
+.attentionItem b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.attentionItem small {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.quickLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.quickLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.quickLinks a:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.quickLinks svg {
+  color: var(--accent-text);
+}
+
+/* Coming up: next holiday + latest announcement in one quiet card. */
+.upcoming {
+  padding: 18px 19px;
+}
+
+.sideTitle {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.upcomingRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.sideTitle + .upcomingRow {
+  border-top: 0;
+}
+
+.upcomingRow > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+
+.upcomingRow span {
+  min-width: 0;
+}
+
+.upcomingRow small,
+.upcomingRow b,
+.upcomingRow em {
+  display: block;
+}
+
+.upcomingRow small {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+
+.upcomingRow b {
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.upcomingRow em {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upcomingRow:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .birthdayCard {
   background: linear-gradient(135deg, rgba(218, 175, 81, 0.16) 0%, rgba(147, 19, 20, 0.08) 100%);
-  border: 1.5px solid var(--fx-gold, #DAAF51);
+  border: 1.5px solid var(--fx-gold, #daaf51);
   margin-bottom: 20px;
   padding: 20px 24px;
 }
