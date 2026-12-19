@@ -19253,6 +19253,9 @@ html[data-theme='dark'] .day-hero {
 .history-empty b {
   color: var(--ui-text);
 }
+.history-empty small {
+  color: var(--ui-text-muted);
+}
 .leave-balance-tile,
 .leave-form-card,
 .policy-card,
