@@ -6,7 +6,7 @@ Statuses use the §23 vocabulary. Nothing is marked complete without evidence.
 |---|---|---|
 | **01 — Discovery & baseline** | **Implemented** | `01-BASELINE-AUDIT.md`, `06-SCREEN-INVENTORY.md`. Read-only; no code changed. |
 | **02 — Creative direction & UX architecture** | **Under verification** | `02-CREATIVE-DIRECTION.md` + prototype artifact. Three concepts built and scored; C recommended. Awaiting your approval of the direction and the accent ruling. |
-| 03 — Design system & motion laboratory | Not started | Depends on 02 and on a dependency decision. |
+| **03 — Design system & motion laboratory** | **Under verification** | `04-DESIGN-SYSTEM.md`, `05-MOTION-SYSTEM.md`. Scales measured from 27,241 lines of real CSS and derived; motion system specified CSS-only, no dependency needed. Not yet implemented in code. |
 | 04 — Complete product design | Not started | |
 | 05 — Production engineering | Not started | |
 | 06 — Cinematic integration | Not started | |
@@ -55,7 +55,12 @@ The palette has been verified against the official SVG assets and the implemente
 instead, and they agree on gold `#daaf51` and charcoal `#111111`. **Needed:** either the official
 palette, type scale and logo rules confirmed in text, or authorization to install a PDF renderer.
 
-## Decision 3 — Dependencies (§22)
+## Decision 3 — Dependencies (§22) — partly resolved
+
+**Resolved:** the motion system is specified CSS/SVG-only and needs nothing new. It covers every
+item in §13.1 and §13.2 except shared-element transitions. See `05-MOTION-SYSTEM.md`.
+
+**Still open:** charts, shared-element transitions, and 3D.
 
 No motion library is installed. Scope beyond CSS/SVG motion requires new dependencies, which §22
 classes as requiring explicit approval:
