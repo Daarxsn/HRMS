@@ -147,12 +147,32 @@ With `OFFICE_NETWORK_IPS` empty or unparseable in production, `verifyOfficeNetwo
 risk here is not that outsiders get in; it is a 09:00 outage on launch day affecting
 everyone.
 
+### Measured on 19 December 2026, from the office wifi
+
+```
+OFFICE_NETWORK_IPS=117.198.198.52
+```
+
+Sampled 20 times over two minutes on separate connections: `117.198.198.52` every time, so the
+router is **not** load-balancing per connection. That rules out the worst case, where check-in
+would fail on roughly every other attempt no matter what the list contained.
+
+**But the egress changed once that morning**, from `152.58.17.50` to `117.198.198.52` — two
+entirely different carrier ranges, both reported as being on office wifi. Either the router
+failed over between two uplinks, or the laptop briefly preferred a tethered phone
+(`152.58.x.x` looks like mobile carrier space, `117.198.x.x` like fixed broadband). **This was
+not resolved**, and it decides whether one address is enough.
+
+No public IPv6 egress, so an IPv4-only list is sufficient.
+
 So before Monday:
 
-- [ ] Get the office's **static public IP(s)** — `curl ifconfig.me` from the office network.
-- [ ] Confirm with whoever owns the connection that it **is** static. On dynamic business
-      broadband this whole feature breaks silently whenever the ISP rotates the address,
-      and the symptom is every employee seeing the same 403.
+- [ ] **Ask the ISP whether `117.198.198.52` is static or DHCP-assigned.** This is the single
+      question whose wrong answer takes attendance down for the whole office.
+- [ ] **Ask whether there is a second uplink or failover line.** If so, add its public address
+      too — otherwise check-in dies the next time the router flips.
+- [ ] Re-run `curl -4 ifconfig.me` from the office on Monday morning before go-live. If it has
+      changed over the weekend, the address is dynamic and this control cannot be relied on.
 - [ ] Set them as plain literals, semicolon-separated.
 - [ ] Test **both directions**: check-in succeeds on office wifi, and is refused on mobile
       data. The success case alone cannot tell a correct allow-list from a broken one.
