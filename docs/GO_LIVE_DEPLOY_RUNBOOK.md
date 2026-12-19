@@ -34,9 +34,11 @@ Deploy first and the new code queries `half_day`, `el_opening_balance` and
       Its final `UPDATE` cancels rows by free-text match and writes no audit row, so the
       `SELECT` must be eyeballed first. **Do not skip this because the migration runner
       will happily run it.**
-- [ ] Decide the Earned Leave ceiling (migration 018 defaults
-      `leave_el_max_carry_forward` to `30`). Changing it later is just a settings update,
-      but decide deliberately rather than inheriting a default.
+- [x] ~~Decide the Earned Leave ceiling.~~ **Confirmed as 30 days by the owner on 19 December
+      2026**, which is what migration 018 sets `leave_el_max_carry_forward` to, so nothing needs
+      changing. It is twice the 15-day annual entitlement and above every current balance, so it
+      affects nobody today and first binds in 2028. Changing it later is a settings update, not a
+      migration.
 
 ## 2. Migrate
 
@@ -53,7 +55,7 @@ protection you want. Pending for this release:
 | Migration | Adds |
 |---|---|
 | `017_leave_carry_forward_and_half_days.sql` | `half_day`, EL carry-forward columns, `leave_el_carry_from_year`, and the cancelling `UPDATE` from step 1 |
-| `018_el_carry_forward_ceiling_and_encashment_index.sql` | `leave_el_max_carry_forward`, and an index on `leave_encashments (status, created_at)` |
+| `018_el_carry_forward_ceiling_and_encashment_index.sql` | `leave_el_max_carry_forward` (**30 days, confirmed policy**), and an index on `leave_encashments (status, created_at)` |
 
 If it refuses with a checksum error, **stop**. Do not edit the file to make it pass; that
 breaks every other environment. Work out why the file differs first.
