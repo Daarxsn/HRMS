@@ -5,7 +5,7 @@ Statuses use the §23 vocabulary. Nothing is marked complete without evidence.
 | Stage | Status | Evidence |
 |---|---|---|
 | **01 — Discovery & baseline** | **Implemented** | `01-BASELINE-AUDIT.md`, `06-SCREEN-INVENTORY.md`. Read-only; no code changed. |
-| 02 — Creative direction & UX architecture | **Awaiting approval** | Blocked on the two decisions below. |
+| **02 — Creative direction & UX architecture** | **Under verification** | `02-CREATIVE-DIRECTION.md` + prototype artifact. Three concepts built and scored; C recommended. Awaiting your approval of the direction and the accent ruling. |
 | 03 — Design system & motion laboratory | Not started | Depends on 02 and on a dependency decision. |
 | 04 — Complete product design | Not started | |
 | 05 — Production engineering | Not started | |
