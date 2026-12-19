@@ -27,6 +27,9 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusPill } from '@/components/ui/StatusPill';
 import styles from './admin-attendance.module.css';
 
+// Job title for the line under the name; falls back to the account type when none is set.
+const designation = (r: any) => r.position || (r.user_type === 'INTERN' ? 'Intern' : 'Employee');
+
 export default function AdminAttendanceClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -137,6 +140,7 @@ export default function AdminAttendanceClient() {
         (statusFilter === 'PRESENT' && ['ON_TIME', 'LATE_ENTRY'].includes(r.status)) ||
         (statusFilter === 'LATE' && r.status === 'LATE_ENTRY') ||
         (statusFilter === 'ABSENT' && r.status === 'ABSENT') ||
+        (statusFilter === 'LEAVE' && r.status === 'ON_LEAVE') ||
         (statusFilter === 'WFH' && r.status === 'WFH')),
   );
   const present = rows.filter((r) => ['ON_TIME', 'LATE_ENTRY'].includes(r.status)).length;
@@ -235,6 +239,7 @@ export default function AdminAttendanceClient() {
                 <option value="LATE">Late</option>
                 <option value="ABSENT">Absent</option>
                 <option value="WFH">Remote</option>
+                <option value="LEAVE">On leave</option>
               </select>
               <ChevronDown size={14} />
             </div>
@@ -247,6 +252,12 @@ export default function AdminAttendanceClient() {
           <table aria-label="Workforce attendance management records">
             <thead>
               <tr>
+                <th scope="col" className={styles.num}>
+                  #
+                </th>
+                <th scope="col" className={styles.code}>
+                  ID
+                </th>
                 <th scope="col">PERSON</th>
                 <th scope="col">DATE</th>
                 <th scope="col">CHECK IN</th>
@@ -260,21 +271,21 @@ export default function AdminAttendanceClient() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="table-message">
+                  <td colSpan={10} className="table-message">
                     <Spinner />
                   </td>
                 </tr>
               ) : filteredRows.length ? (
-                filteredRows.map((r) => (
+                filteredRows.map((r, index) => (
                   <tr key={r.id} className="table-row-click" onClick={() => selectRecord(r)}>
+                    <td className={styles.num}>{index + 1}</td>
+                    <td className={styles.code}>{r.employee_code}</td>
                     <td>
                       <div className="person-cell">
                         <span className="avatar avatar-table">{initials(r.full_name)}</span>
                         <span>
                           <b>{r.full_name}</b>
-                          <small>
-                            {r.employee_code} · {r.user_type === 'INTERN' ? 'Intern' : 'Employee'}
-                          </small>
+                          <small>{designation(r)}</small>
                         </span>
                       </div>
                     </td>
@@ -299,15 +310,20 @@ export default function AdminAttendanceClient() {
                       )}
                     </td>
                     <td>
-                      <StatusPill value={r.status} />
-                      {r.correction_pending && <span className="correction-mark">Correction</span>}
+                      <div className={styles.statusCell}>
+                        <StatusPill value={r.status} />
+                        {/* MySQL sends 0/1; `0 && …` would print a stray "0". */}
+                        {Boolean(r.correction_pending) && (
+                          <span className="correction-mark">Correction</span>
+                        )}
+                      </div>
                     </td>
                     <td>{r.exit_count || 0}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={8}>
+                  <td colSpan={10}>
                     <div className="table-message">No attendance records match these filters.</div>
                   </td>
                 </tr>
@@ -342,7 +358,7 @@ export default function AdminAttendanceClient() {
                   <span>
                     <b>{r.full_name}</b>
                     <small>
-                      {r.employee_code} · {r.user_type === 'INTERN' ? 'Intern' : 'Employee'}
+                      {r.employee_code} · {designation(r)}
                     </small>
                   </span>
                 </div>

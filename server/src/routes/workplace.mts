@@ -141,10 +141,7 @@ router.get(
       { employee: req.user.id, id: req.params.id },
     );
     const file = rows[0];
-    if (
-      !file ||
-      (!isAdmin(req.user) && file.uploaded_by !== req.user.id && !file.attached_to_user)
-    )
+    if (!file || (!isAdmin(req.user) && file.uploaded_by !== req.user.id && !file.attached_to_user))
       throw Object.assign(new Error('File not found.'), { status: 404 });
     res.setHeader('Content-Type', file.content_type);
     res.setHeader(

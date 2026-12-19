@@ -1,0 +1,151 @@
+/* Brand calendar: Saffron Red selection, small gold mark for today, charcoal text. */
+.popover {
+  position: fixed;
+  z-index: 300;
+  padding: 12px;
+  border: 1px solid var(--color-border, #e4e4e7);
+  border-radius: 14px;
+  background: var(--fx-card, #ffffff);
+  box-shadow: 0 12px 32px rgba(17, 17, 17, 0.16);
+  color: var(--color-text, #111111);
+  font-family: inherit;
+  animation: pop 0.14s ease-out;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.head b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.head button,
+.day,
+.link {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.head button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--color-text-muted, #52525b);
+}
+
+.head button:hover {
+  background: var(--accent-subtle, rgba(147, 19, 20, 0.07));
+  color: var(--accent, #931314);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.weekday {
+  padding: 4px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-text-muted, #52525b);
+}
+
+.day {
+  position: relative;
+  height: 36px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.day:hover:not(:disabled) {
+  background: var(--accent-subtle, rgba(147, 19, 20, 0.07));
+  color: var(--accent, #931314);
+}
+
+.day:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* Sundays are off days: muted. */
+.sunday {
+  color: var(--color-text-muted, #52525b);
+}
+
+/* Today: a small gold dot under the number. */
+.today::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--fx-gold, #daaf51);
+}
+
+.selected.selected {
+  background: var(--accent, #931314);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.day:focus-visible,
+.head button:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--accent, #931314);
+  outline-offset: 1px;
+}
+
+.foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border, #e4e4e7);
+}
+
+.link {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent, #931314);
+}
+
+.link:hover:not(:disabled) {
+  background: var(--accent-subtle, rgba(147, 19, 20, 0.07));
+}
+
+.link:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+:global(html[data-theme='dark']) .popover {
+  border-color: #27272a;
+  background: #18181b;
+  color: #f4f4f5;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}

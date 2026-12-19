@@ -58,7 +58,7 @@ export default function ApprovalsClient() {
     else router.push(url, { scroll: false });
   };
 
-   const [modalError, setModalError] = useState('');
+  const [modalError, setModalError] = useState('');
   useEffect(() => {
     if (!targetId || items.length === 0 || deepLinkedProcessed.current) return;
     const found = items.find(
@@ -77,7 +77,6 @@ export default function ApprovalsClient() {
       setModalError('');
     }
   }, [targetId]);
-
 
   const openReview = (item: any, decision: string) => {
     setModalError('');

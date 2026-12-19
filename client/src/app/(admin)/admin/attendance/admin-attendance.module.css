@@ -13,3 +13,55 @@
 .drawer {
   position: relative;
 }
+
+/* Records table: even 16px cell gutters, 24px at the card edges, one line per cell. */
+.card :global(table) {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.card :global(th) {
+  height: 44px;
+  padding: 0 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.card :global(td) {
+  height: 60px;
+  padding: 8px 16px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.card :global(th:first-child),
+.card :global(td:first-child) {
+  padding-left: 24px;
+}
+
+.card :global(th:last-child),
+.card :global(td:last-child) {
+  padding-right: 24px;
+  text-align: right;
+}
+
+.card :global(.person-cell) {
+  min-width: 200px;
+}
+
+.num.num {
+  width: 1%;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.code.code {
+  width: 1%;
+  font-variant-numeric: tabular-nums;
+}
+
+.statusCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

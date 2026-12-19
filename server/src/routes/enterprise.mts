@@ -1046,7 +1046,7 @@ router.patch(
     );
     const result = await transaction(async (connection) => {
       const [rows] = await connection.execute(
-        'SELECT id,employee_id,status FROM separation_cases WHERE id=? LIMIT 1 FOR UPDATE',
+        "SELECT id,employee_id,status,separation_type,reason,DATE_FORMAT(last_working_date,'%Y-%m-%d') AS last_working_date FROM separation_cases WHERE id=? LIMIT 1 FOR UPDATE",
         [req.params.id],
       );
       if (!rows[0]) throw Object.assign(new Error('Separation case not found.'), { status: 404 });
@@ -1077,6 +1077,28 @@ router.patch(
               new Error('Employee record was not found; separation was not completed.'),
               { status: 404 },
             );
+        }
+        // Keep the exit in the person's employment history, so their record still shows when they left.
+        if (rows[0].status !== 'COMPLETED') {
+          const type = String(rows[0].separation_type || 'OTHER')
+            .replaceAll('_', ' ')
+            .toLowerCase();
+          await connection.execute(
+            `INSERT INTO employment_history (id,employee_id,event_type,effective_date,title,department,branch,notes,created_by)
+            SELECT ?,id,'STATUS_CHANGED',?,COALESCE(position,title),department,branch,?,? FROM employees WHERE id=?`,
+            [
+              crypto.randomUUID(),
+              rows[0].last_working_date,
+              (
+                'Left the company (' +
+                type +
+                ').' +
+                (rows[0].reason ? ' ' + rows[0].reason : '')
+              ).slice(0, 1000),
+              req.user.id,
+              rows[0].employee_id,
+            ],
+          );
         }
       }
       return { previousStatus: rows[0].status };

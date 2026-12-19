@@ -9,11 +9,14 @@ import { asyncRoute } from '../validate.mts';
 
 const router = Router();
 // Keep login attempts stricter than authenticated session-management requests.
+// Counts failed sign-ins only: staff share the office IP, so counting successes would cap
+// the whole office at 10 sign-ins per 15 minutes.
 const googleLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  skipSuccessfulRequests: true,
 });
 const googleClient = new OAuth2Client();
 const userSelect = `id, employee_code, full_name, email, role, user_type, status, title, phone, branch, department, position, profile_photo_key, wfh_enabled, joined_on, probation_end_date, session_version`;

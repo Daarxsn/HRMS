@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { query } from './db.mts';
 
 // Generated once per process and never shared. A constant fallback would let anyone mint
@@ -14,6 +15,25 @@ const secret = () => {
   }
   return value;
 };
+
+// Rate-limit key: the signed-in employee when the session cookie's signature verifies, else the client IP.
+// Office staff share one public IP (check-in needs the office network), so an IP-only key would put the
+// whole office in one bucket and lock everyone out together.
+export function rateLimitKey(req: any): string {
+  const token = req.cookies?.fx_session;
+  if (token) {
+    try {
+      const payload: any = jwt.verify(token, secret(), {
+        issuer: 'falchion-xeniaa',
+        algorithms: ['HS256'],
+      });
+      if (payload?.sub) return `user:${payload.sub}`;
+    } catch {
+      // Expired or forged cookie: fall back to the IP bucket.
+    }
+  }
+  return `ip:${ipKeyGenerator(req.ip || '')}`;
+}
 
 export function isSuperAdmin(user: any): boolean {
   return Boolean(user && (user.role === 'SUPER_ADMIN' || user.user_type === 'SUPER_ADMIN'));

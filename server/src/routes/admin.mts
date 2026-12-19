@@ -82,12 +82,12 @@ async function effectiveAttendance(from, to) {
   const [records, people, leaves, wfh, customHolidays, scheduleExceptions] = await Promise.all([
     query(
       `SELECT a.id,a.employee_id,a.attendance_date,a.check_in_at,a.check_out_at,a.check_in_method,a.check_out_method,a.check_in_latitude,a.check_in_longitude,a.check_in_accuracy_m,a.check_in_distance_m,a.status,a.correction_pending,
-      e.full_name,e.employee_code,e.user_type,(SELECT COUNT(*) FROM temporary_exits x WHERE x.attendance_id=a.id) AS exit_count
+      e.full_name,e.employee_code,e.user_type,COALESCE(e.position,e.title) AS position,(SELECT COUNT(*) FROM temporary_exits x WHERE x.attendance_id=a.id) AS exit_count
       FROM attendance_records a JOIN employees e ON e.id=a.employee_id WHERE a.attendance_date BETWEEN :from AND :to ORDER BY a.attendance_date DESC,a.check_in_at DESC`,
       { from, to },
     ),
     query(
-      `SELECT id,full_name,employee_code,user_type,DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on FROM employees WHERE role IN ('EMPLOYEE','INTERN') AND status='ACTIVE' AND joined_on<=:to ORDER BY full_name`,
+      `SELECT id,full_name,employee_code,user_type,COALESCE(position,title) AS position,DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on FROM employees WHERE role IN ('EMPLOYEE','INTERN') AND status='ACTIVE' AND joined_on<=:to ORDER BY full_name`,
       { to },
     ),
     query(
@@ -164,6 +164,7 @@ async function effectiveAttendance(from, to) {
         full_name: person.full_name,
         employee_code: person.employee_code,
         user_type: person.user_type,
+        position: person.position,
         exit_count: 0,
       });
     }

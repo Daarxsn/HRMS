@@ -352,7 +352,14 @@ export function lifetimeEarnedLeave(input: EarnedLeaveInput) {
   const uncapped = round2(opening + accrued);
   const cap = Number(input.maxCarryForward);
   const total = Number.isFinite(cap) && cap > 0 ? Math.min(round2(cap), uncapped) : uncapped;
-  return { opening, accrued, total, cappedAt: total < uncapped ? round2(cap) : null, reviewRequired, accrualAsOf };
+  return {
+    opening,
+    accrued,
+    total,
+    cappedAt: total < uncapped ? round2(cap) : null,
+    reviewRequired,
+    accrualAsOf,
+  };
 }
 
 /** Earned Leave position: remaining = max(0, opening + accrued - used - encashed - pending). */

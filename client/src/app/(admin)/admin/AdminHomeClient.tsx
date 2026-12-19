@@ -357,15 +357,11 @@ export default function AdminHomeClient() {
         title={`${adminGreeting}, ${user?.full_name?.split(' ')[0] || ''}.`}
         action={
           <div className={styles.titleActions}>
-            <button
-              type="button"
-              className="button button-soft"
-              onClick={() => setAnnouncementOpen(true)}
-            >
-              <Megaphone size={16} /> New announcement
-            </button>
-            <Link href="/admin/team" className="button button-primary">
+            <Link href="/admin/team" className="button button-soft">
               <Plus size={17} /> Add a person
+            </Link>
+            <Link href="/admin/attendance" className="button button-primary">
+              <Fingerprint size={17} /> Open attendance
             </Link>
           </div>
         }
@@ -421,9 +417,6 @@ export default function AdminHomeClient() {
                 : 'Updating…'}
           </p>
         </div>
-        <Link className="text-link" href="/admin/attendance">
-          Open attendance <ArrowRight size={14} />
-        </Link>
       </div>
       <div className={`${styles.statGrid} stat-grid`}>
         {[
@@ -433,6 +426,7 @@ export default function AdminHomeClient() {
             meta: `${presentPct}% of ${stats.employees || 0} people`,
             icon: Fingerprint,
             tone: 'green',
+            status: 'PRESENT',
           },
           {
             label: 'Remote',
@@ -440,6 +434,7 @@ export default function AdminHomeClient() {
             meta: 'Approved WFH',
             icon: House,
             tone: 'blue',
+            status: 'WFH',
           },
           {
             label: 'On leave',
@@ -447,6 +442,7 @@ export default function AdminHomeClient() {
             meta: 'Approved leave',
             icon: CalendarDays,
             tone: 'gold',
+            status: 'LEAVE',
           },
           {
             label: 'Absent',
@@ -454,18 +450,27 @@ export default function AdminHomeClient() {
             meta: 'After cutoff',
             icon: CircleAlert,
             tone: 'rose',
+            status: 'ABSENT',
           },
         ].map((item) => (
-          <Card className="stat-card" key={item.label}>
-            <div className={`stat-icon stat-${item.tone}`}>
-              <item.icon size={18} />
-            </div>
-            <div className="stat-label">{item.label}</div>
-            <div className="stat-value">
-              {loading || !adminSections.dashboard ? '—' : (item.value ?? 0)}
-            </div>
-            <div className="stat-meta">{item.meta}</div>
-          </Card>
+          // Each tile opens today's attendance table filtered to the people it counts.
+          <Link
+            key={item.label}
+            className={styles.statLink}
+            href={'/admin/attendance?status=' + item.status}
+            aria-label={'See who is ' + item.label.toLowerCase() + ' today'}
+          >
+            <Card className="stat-card">
+              <div className={`stat-icon stat-${item.tone}`}>
+                <item.icon size={18} />
+              </div>
+              <div className="stat-label">{item.label}</div>
+              <div className="stat-value">
+                {loading || !adminSections.dashboard ? '—' : (item.value ?? 0)}
+              </div>
+              <div className="stat-meta">{item.meta}</div>
+            </Card>
+          </Link>
         ))}
       </div>
       <div className={`${styles.homeGrid} admin-home-grid`}>
@@ -621,11 +626,20 @@ export default function AdminHomeClient() {
           <CardHeading
             title="Recent activity"
             action={
-              user?.capabilities?.includes('audit_trail') ? (
-                <Link className="tiny-arrow" href="/admin/audit" aria-label="Open audit trail">
-                  <ArrowUpRight size={17} />
-                </Link>
-              ) : undefined
+              <div className={styles.titleActions}>
+                <button
+                  type="button"
+                  className="button button-soft button-small"
+                  onClick={() => setAnnouncementOpen(true)}
+                >
+                  <Megaphone size={15} /> New announcement
+                </button>
+                {user?.capabilities?.includes('audit_trail') && (
+                  <Link className="tiny-arrow" href="/admin/audit" aria-label="Open audit trail">
+                    <ArrowUpRight size={17} />
+                  </Link>
+                )}
+              </div>
             }
           />
           {!adminSections.activity ? (

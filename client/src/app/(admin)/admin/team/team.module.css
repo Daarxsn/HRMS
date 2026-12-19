@@ -103,17 +103,99 @@
   }
 }
 
-/* Drawer: name, status, a handful of facts, role, two actions. */
-.drawer {
-  position: relative;
-}
-
-.drawerHead {
+/* Person drawer (shared ui/Drawer): who, employment facts, leave, history; actions in the footer. */
+.profileTop {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--color-border);
+}
+
+.profileTop > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profileTop b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.profileTop small {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.leftNote {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-surface-muted, rgba(17, 17, 17, 0.05));
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border);
+}
+
+.section h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.facts dd small {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history li {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.history time {
+  color: var(--color-text-muted);
+}
+
+.history li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.history b {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.history span,
+.history small {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .drawerAvatar.drawerAvatar {
@@ -128,31 +210,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.drawerTitle {
-  flex: 1;
-  min-width: 0;
-}
-
-.drawerTitle h2 {
-  margin: 0;
-  font-size: 20px;
-  color: var(--color-text);
-}
-
-.drawerTitle p {
-  margin: 2px 0 0;
-  font-size: 13px;
-  color: var(--color-text-muted);
-}
-
-.drawerBody {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 18px;
-  padding: 20px 24px 28px;
 }
 
 .facts {
@@ -175,29 +232,20 @@
   overflow-wrap: anywhere;
 }
 
-.drawerBody > label {
-  width: 100%;
-}
-
 .muted {
   margin: 0;
   font-size: 13px;
   color: var(--color-text-muted);
 }
 
-.drawerActions {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-}
-
-.drawerActions > button {
-  flex: 1;
-}
-
 @media (max-width: 720px) {
   .facts {
     grid-template-columns: 1fr;
+  }
+
+  .history li {
+    grid-template-columns: 1fr;
+    gap: 2px;
   }
 }
 

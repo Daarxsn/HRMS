@@ -7,6 +7,7 @@ import {
   platformFor,
   signToken,
   parseDeviceName,
+  rateLimitKey,
 } from '../src/security.mts';
 import { assertProductionConfiguration } from '../src/production-config.mts';
 
@@ -132,4 +133,13 @@ test('production configuration requires portal origin and Google client id', () 
     }),
   );
   assert.doesNotThrow(() => assertProductionConfiguration({ NODE_ENV: 'development' }));
+});
+
+test('rate limit buckets signed-in staff per person, everyone else per IP', () => {
+  const officeIp = '203.0.113.7';
+  const token = signToken({ id: 42, role: 'EMPLOYEE', user_type: 'EMPLOYEE' });
+  assert.equal(rateLimitKey({ ip: officeIp, cookies: { fx_session: token } }), 'user:42');
+  assert.equal(rateLimitKey({ ip: officeIp, cookies: {} }), `ip:${officeIp}`);
+  const forged = jwt.sign({ sub: 42 }, 'x'.repeat(48), { issuer: 'falchion-xeniaa' });
+  assert.equal(rateLimitKey({ ip: officeIp, cookies: { fx_session: forged } }), `ip:${officeIp}`);
 });
