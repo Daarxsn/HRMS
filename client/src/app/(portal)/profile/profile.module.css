@@ -86,6 +86,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border, #e5e7eb);
+  background: var(--ui-surface, #ffffff);
+}
+
+.sessionItemCurrent {
+  background: var(--ui-surface-muted);
+}
+
+.sessionInfo {
+  display: flex;
+  align-items: center;
   gap: 12px;
   padding: 12px 0;
   border-top: 1px solid var(--color-border);

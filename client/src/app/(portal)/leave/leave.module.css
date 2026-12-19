@@ -37,12 +37,12 @@
 
 .encashmentTenureLabel {
   font-weight: 700;
-  color: var(--brand-dark, #111);
+  color: var(--ui-text);
 }
 
 .encashmentBalanceMeta {
   font-size: 13px;
-  color: #666;
+  color: var(--ui-text-muted);
 }
 
 .encashmentForm {
@@ -54,14 +54,14 @@
 
 .encashmentIneligibleBox {
   padding: 16px;
-  background: var(--canvas-subtle, #f8f9fa);
+  background: var(--ui-surface-muted);
   border-radius: 10px;
-  border: 1px solid var(--border-subtle, #e5e7eb);
+  border: 1px solid var(--ui-border);
 }
 
 .encashmentIneligibleText {
   margin: 0;
-  color: var(--text-muted, #666);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 

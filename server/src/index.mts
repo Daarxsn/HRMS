@@ -10,6 +10,7 @@ import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
 import { pool } from './db.mts';
 import { errorHandler } from './validate.mts';
+import { rateLimitKey } from './security.mts';
 import authRoutes from './routes/auth.mts';
 import attendanceRoutes from './routes/attendance.mts';
 import leaveRoutes from './routes/leave.mts';
@@ -134,6 +135,8 @@ const apiRequestLimit =
   requestedE2EApiLimit <= 5000
     ? requestedE2EApiLimit
     : 600;
+// Cookies are parsed first so the limiter can bucket signed-in staff per person, not per office IP.
+app.use(cookieParser());
 app.use(
   '/api',
   rateLimit({
@@ -141,6 +144,7 @@ app.use(
     limit: apiRequestLimit,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: rateLimitKey,
   }),
 );
 app.use('/api', (req, res, next) => {
@@ -153,7 +157,6 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '100kb', strict: true }));
-app.use(cookieParser());
 // Keep production authentication throttling strict. The elevated override is accepted
 // only for the isolated, seeded demo/E2E environment and is capped to prevent abuse.
 const requestedE2EAuthLimit = Number(process.env.HRMS_E2E_AUTH_RATE_LIMIT || 0);
@@ -166,6 +169,7 @@ const authRequestLimit =
     : 40;
 // GET /auth/me is the session check the client runs on every full page load. Staff behind one office IP
 // share this bucket, so counting it here would lock people out; it still falls under the general /api limiter.
+// Only failed requests count, so a morning of normal sign-ins from the office cannot use up the bucket.
 app.use(
   '/api/auth',
   rateLimit({
@@ -173,6 +177,7 @@ app.use(
     limit: authRequestLimit,
     standardHeaders: true,
     legacyHeaders: false,
+    skipSuccessfulRequests: true,
     skip: (req) => req.method === 'GET' && req.path === '/me',
   }),
 );

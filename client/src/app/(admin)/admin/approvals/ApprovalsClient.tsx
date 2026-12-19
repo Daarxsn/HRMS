@@ -58,6 +58,7 @@ export default function ApprovalsClient() {
     else router.push(url, { scroll: false });
   };
 
+  const [modalError, setModalError] = useState('');
   useEffect(() => {
     if (!targetId || items.length === 0 || deepLinkedProcessed.current) return;
     const found = items.find(
@@ -76,8 +77,6 @@ export default function ApprovalsClient() {
       setModalError('');
     }
   }, [targetId]);
-
-  const [modalError, setModalError] = useState('');
 
   const openReview = (item: any, decision: string) => {
     setModalError('');
@@ -349,8 +348,9 @@ function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: stri
     if (!item.attachment_id) return;
     setDownloading(true);
     try {
-      const response = await get('/files/' + item.attachment_id);
-      const blob = await response.blob();
+      const payload = await get('/files/' + item.attachment_id);
+      // api.ts returns a Blob for PDF/CSV and a raw Response for other types.
+      const blob = payload instanceof Blob ? payload : await payload.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -379,7 +379,8 @@ function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: stri
             {formatDate(String(item.created_at).slice(0, 10), { day: 'numeric', month: 'short' })}
           </span>
         </div>
-        <h3>
+        {/* No h2 sits between the page h1 and the cards, so announce them as level 2 (same as the EmptyState). */}
+        <h3 aria-level={2}>
           {item.full_name}
           <small>{item.employee_code}</small>
         </h3>

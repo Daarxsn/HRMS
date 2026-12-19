@@ -109,7 +109,7 @@ export function AdminLearningClaimsTab({
                       </div>
                     </td>
                     <td>
-                      <b style={{ color: 'var(--fx-gold, #DAAF51)' }}>
+                      <b style={{ color: 'var(--ui-accent-text)' }}>
                         ₹{Number(c.amount_inr).toLocaleString('en-IN')}
                       </b>
                     </td>
@@ -117,7 +117,7 @@ export function AdminLearningClaimsTab({
                       {c.invoice_attachment_id ? (
                         <a
                           className="button button-soft button-small"
-                          href={assetUrl(`/workplace/files/${c.invoice_attachment_id}`)}
+                          href={assetUrl(`/files/${c.invoice_attachment_id}`)}
                           target="_blank"
                           rel="noreferrer"
                         >
@@ -142,7 +142,7 @@ export function AdminLearningClaimsTab({
                             Approve
                           </button>
                           <button
-                            className="button button-secondary button-small"
+                            className="button button-danger button-small"
                             type="button"
                             onClick={() => {
                               setRejectionModal(c);

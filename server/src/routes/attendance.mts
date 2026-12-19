@@ -148,7 +148,8 @@ router.get(
         },
       ),
       query(
-        `SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND half_day IS NULL AND start_date<=:to AND end_date>=:from`,
+        // Half-days included: this labels the day ON_LEAVE rather than ABSENT. See admin.mts.
+        `SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND start_date<=:to AND end_date>=:from`,
         { employee: req.user.id, from: date, to },
       ),
       query(
@@ -191,7 +192,7 @@ router.get(
       const day = d.toISOString().slice(0, 10);
       if (
         day > today ||
-        holidaySet.has(day) ||
+        !isScheduledWorkday(day, holidaySet) ||
         day < (person[0]?.joined_on || '') ||
         existing.has(day)
       )
@@ -267,6 +268,17 @@ router.post(
     );
     // WFH access is an explicit administrator permission. Promote stale clients that still submit GPS
     // to the remote path before any GPS/IP verification, unless the employee chose the office path.
+    //
+    // POLICY, confirmed by the owner 2026-12-19 -- the `|| wfhEnabled` below is INTENDED, not a gap.
+    // There are two routes to a remote day, and they are governed differently on purpose:
+    //   1. Anyone may REQUEST work from home. That path is capped (wfhTypicalMonthlyCap, enforced in
+    //      workplace.mts over APPROVED+PENDING) and needs administrator approval.
+    //   2. `wfh_enabled` is a STANDING permission: that employee may work remotely whenever, with no
+    //      request, until an administrator turns the flag off. The monthly cap and the approval step
+    //      deliberately do not apply to them.
+    // So an employee with the flag checking in remotely on an uncapped, unapproved day is correct
+    // behaviour. Do not "fix" this by dropping `|| wfhEnabled` -- that would block every standing-
+    // permission employee from checking in, and it is a policy change, not a bug fix.
     const wfhEnabled = req.user.wfh_enabled === true || Number(req.user.wfh_enabled) === 1;
     let method =
       input.workLocation !== 'OFFICE' && (approvedWfhToday[0] || wfhEnabled) ? 'WFH' : input.method;

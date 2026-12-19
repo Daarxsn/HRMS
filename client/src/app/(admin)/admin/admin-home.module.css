@@ -167,3 +167,28 @@
   font-weight: 600;
   color: var(--color-success);
 }
+
+/* Pulse tiles are links into the filtered attendance table. */
+.statLink {
+  display: flex;
+  color: inherit;
+  text-decoration: none;
+  /* Literal on purpose. This used to read var(--radius-card, 18px) and resolved to its 18px
+     fallback; the Design System 2.0 token layer then defined --radius-card as 12px and silently
+     changed this focus outline. 18px is the value that was verified. */
+  border-radius: 18px;
+}
+
+.statLink > :global(.stat-card) {
+  flex: 1;
+  transition: border-color 0.15s ease;
+}
+
+.statLink:hover > :global(.stat-card) {
+  border-color: var(--accent);
+}
+
+.statLink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

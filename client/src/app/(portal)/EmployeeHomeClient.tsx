@@ -9,10 +9,12 @@ import {
   Check,
   CircleAlert,
   Clock3,
+  Fingerprint,
   FileText,
   House,
   LogIn,
   LogOut,
+  MapPin,
   Megaphone,
   RefreshCw,
   ShieldCheck,
@@ -406,6 +408,171 @@ export default function EmployeeHomeClient() {
         }).toUpperCase()}
         title={`${greeting}, ${name}.`}
       />
+      <div
+        className={`${styles.mobileQuickActions} employee-mobile-quick-actions`}
+        aria-label="Quick actions"
+      >
+        <Link href="/attendance">
+          <Fingerprint size={17} />
+          <span>Attendance</span>
+        </Link>
+        <Link href="/leave">
+          <CalendarDays size={17} />
+          <span>Leave</span>
+        </Link>
+        {wfhData.enabled && (
+          <Link href="/wfh">
+            <House size={17} />
+            <span>WFH</span>
+          </Link>
+        )}
+        <Link href="/notifications">
+          <Bell size={17} />
+          <span>Alerts{unread > 0 ? <i>{unread > 9 ? '9+' : unread}</i> : null}</span>
+        </Link>
+      </div>
+      <section className={`${styles.dayHero} day-hero`}>
+        <div className="hero-text">
+          <div className="hero-kicker">
+            <span className="hero-sun">
+              <Sun size={15} />
+            </span>{' '}
+            {holiday ? 'A DAY SET ASIDE TO PAUSE' : 'YOUR WORKDAY, AT A GLANCE'}
+          </div>
+          <h2>
+            {holiday
+              ? 'Enjoy ' + holiday.name + '.'
+              : todayRow?.check_in_at
+                ? todayRow.check_out_at
+                  ? 'Day wrapped up.'
+                  : 'You’re in for the day.'
+                : 'Ready when you are.'}
+          </h2>
+          <p>
+            {holiday
+              ? holiday.name +
+                ' is on the company holiday calendar. Attendance isn’t expected today.'
+              : todayRow?.check_in_at
+                ? 'You checked in at ' +
+                  formatTime(todayRow.check_in_at) +
+                  '. Your day is yours to focus on.'
+                : remoteCheckInAvailable
+                  ? 'WFH access is enabled. Check in remotely without GPS, office Wi-Fi, or office geofencing.'
+                  : 'Check in when you arrive. Office attendance uses the office geofence or approved office network.'}
+          </p>
+          <div className="hero-actions">
+            {holiday ? (
+              <Link className="button button-light" href="/calendar">
+                <CalendarDays size={16} /> View holiday calendar <ArrowRight size={16} />
+              </Link>
+            ) : todayRow?.check_in_at ? (
+              <Link className="button button-light" href="/attendance">
+                {todayRow.check_out_at ? 'Review today' : 'Check out when you leave'}
+                <ArrowRight size={16} />
+              </Link>
+            ) : (
+              <Link className="button button-light" href="/attendance">
+                <LogIn size={16} /> {remoteCheckInAvailable ? 'Check in remotely' : 'Check in'}{' '}
+                <ArrowRight size={16} />
+              </Link>
+            )}
+            <span className="hero-time">
+              {new Intl.DateTimeFormat('en-IN', {
+                hour: 'numeric',
+                minute: '2-digit',
+                timeZone: 'Asia/Kolkata',
+              }).format(time)}{' '}
+              IST
+            </span>
+          </div>
+        </div>
+        {/* Decorative date tile: today's full date is already in the page header, so keep it out of the accessibility tree. */}
+        <div className="hero-art" aria-hidden="true">
+          <div className="hero-date">
+            <span>
+              {new Intl.DateTimeFormat('en-IN', {
+                weekday: 'short',
+                timeZone: 'Asia/Kolkata',
+              }).format(time)}
+            </span>
+            <b>
+              {new Intl.DateTimeFormat('en-IN', {
+                day: '2-digit',
+                timeZone: 'Asia/Kolkata',
+              }).format(time)}
+            </b>
+            <small>
+              {new Intl.DateTimeFormat('en-IN', {
+                month: 'short',
+                timeZone: 'Asia/Kolkata',
+              }).format(time)}
+            </small>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="hero-pulse-strip hero-pulse-interactive"
+          onClick={() => setTodayOpen(true)}
+          aria-label="Today's pulse - Open today attendance details"
+        >
+          <div className="hero-pulse-status">
+            <span className="hero-pulse-live">
+              <i className="pulse-dot" /> TODAY&apos;S PULSE
+            </span>
+            <b>
+              {todayRow?.check_in_at
+                ? todayRow.check_out_at
+                  ? 'Day complete'
+                  : 'In progress'
+                : holiday
+                  ? 'Holiday'
+                  : 'Ready to begin'}
+            </b>
+            <small>
+              {holiday
+                ? 'No attendance is expected today.'
+                : todayRow?.check_in_at
+                  ? 'Your workday is underway.'
+                  : 'Your next step is one tap away.'}
+            </small>
+          </div>
+          <div className="hero-pulse-stat">
+            <small>LEAVE</small>
+            <b>
+              {earned?.remaining ?? '—'} <em>days</em>
+            </b>
+          </div>
+          <div className="hero-pulse-stat">
+            <small>WEEK</small>
+            <b>
+              {completedDays}
+              <em> / {week.filter((d) => d.working).length}</em>
+            </b>
+          </div>
+          <div className="hero-pulse-stat">
+            <small>NEXT HOLIDAY</small>
+            <b>
+              {nextHoliday
+                ? formatDate(nextHoliday.date, { day: 'numeric', month: 'short' })
+                : 'Clear'}
+            </b>
+          </div>
+        </button>
+        <div className="hero-bottom">
+          <span>
+            {remoteCheckInAvailable ? <House size={14} /> : <MapPin size={14} />}{' '}
+            {remoteCheckInAvailable
+              ? 'WFH access enabled · remote check-in available'
+              : 'Falchion Xeniaa · Pune HQ'}
+          </span>
+          <span>
+            Mon–Sat <b>·</b> Report by 9:30 AM
+          </span>
+        </div>
+      </section>
+      {todayOpen && (
+        <TodayDrawer row={todayRow} holiday={holiday} close={() => setTodayOpen(false)} />
+      )}
       {birthdayPass?.isBirthday && (
         <Card className={styles.birthdayCard}>
           <div className={styles.birthdayHeader}>
@@ -519,9 +686,6 @@ export default function EmployeeHomeClient() {
           <span className="report-window">Report time · 9:00–9:30 AM</span>
         </div>
       </Card>
-      {todayOpen && (
-        <TodayDrawer row={todayRow} holiday={holiday} close={() => setTodayOpen(false)} />
-      )}
       <section className={`${styles.actionCenter} employee-action-center`}>
         <Card className="action-center-card">
           <CardHeading

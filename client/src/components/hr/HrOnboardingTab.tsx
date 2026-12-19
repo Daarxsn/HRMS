@@ -185,7 +185,7 @@ export function Onboarding({
         <p className="muted-copy" role="alert">
           {taskError}{' '}
           <button
-            className="button button-secondary button-sm"
+            className="button button-soft button-small"
             type="button"
             onClick={load}
             disabled={taskLoading}

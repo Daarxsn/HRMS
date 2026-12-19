@@ -1,13 +1,39 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { query } from './db.mts';
 
+// Generated once per process and never shared. A constant fallback would let anyone mint
+// sessions on any deployment whose NODE_ENV is not exactly 'production'.
+const ephemeralDevSecret = crypto.randomBytes(48).toString('hex');
 const secret = () => {
   const value = process.env.JWT_SECRET;
-  if (process.env.NODE_ENV === 'production' && (!value || Buffer.byteLength(value) < 32))
-    throw new Error('JWT_SECRET must be configured with at least 32 bytes in production');
-  return value || 'local-development-secret-change-before-deploy-32chars';
+  if (!value || Buffer.byteLength(value) < 32) {
+    if (process.env.NODE_ENV === 'production')
+      throw new Error('JWT_SECRET must be configured with at least 32 bytes in production');
+    return ephemeralDevSecret;
+  }
+  return value;
 };
+
+// Rate-limit key: the signed-in employee when the session cookie's signature verifies, else the client IP.
+// Office staff share one public IP (check-in needs the office network), so an IP-only key would put the
+// whole office in one bucket and lock everyone out together.
+export function rateLimitKey(req: any): string {
+  const token = req.cookies?.fx_session;
+  if (token) {
+    try {
+      const payload: any = jwt.verify(token, secret(), {
+        issuer: 'falchion-xeniaa',
+        algorithms: ['HS256'],
+      });
+      if (payload?.sub) return `user:${payload.sub}`;
+    } catch {
+      // Expired or forged cookie: fall back to the IP bucket.
+    }
+  }
+  return `ip:${ipKeyGenerator(req.ip || '')}`;
+}
 
 export function isSuperAdmin(user: any): boolean {
   return Boolean(user && (user.role === 'SUPER_ADMIN' || user.user_type === 'SUPER_ADMIN'));
@@ -278,6 +304,25 @@ export async function audit({
     },
   );
 }
+// One chunked multi-row insert instead of a query per recipient. A per-user Promise.all
+// issued every INSERT in the same tick, which exhausted the pool's wait queue once a company
+// grew past ~30 active people - failing the request after committing a partial notification set.
+export async function notifyMany(userIds, title, body, kind = 'UPDATE', entity = null) {
+  const ids = [...new Set((userIds || []).filter(Boolean))];
+  if (!ids.length) return;
+  const entityJson = entity ? JSON.stringify(entity) : null;
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const values = chunk.map(() => '(?,?,?,?,?,?,UTC_TIMESTAMP())').join(',');
+    const params: any[] = [];
+    for (const userId of chunk)
+      params.push(crypto.randomUUID(), userId, title, body, kind, entityJson);
+    await query(
+      `INSERT INTO notifications (id, employee_id, title, body, kind, entity_json, created_at) VALUES ${values}`,
+      params,
+    );
+  }
+}
 export async function notify(userId, title, body, kind = 'UPDATE', entity = null) {
   await query(
     `INSERT INTO notifications (id, employee_id, title, body, kind, entity_json, created_at)
@@ -296,5 +341,11 @@ export async function notifyAdmins(title, body, kind = 'REQUEST', entity = null)
   const admins = await query(
     `SELECT id FROM employees WHERE role IN ('SUPER_ADMIN','ADMIN') AND status='ACTIVE'`,
   );
-  await Promise.all(admins.map((admin) => notify(admin.id, title, body, kind, entity)));
+  await notifyMany(
+    admins.map((admin) => admin.id),
+    title,
+    body,
+    kind,
+    entity,
+  );
 }

@@ -77,13 +77,21 @@ async function emailLeaveRequestToAdmin(request) {
   }
 }
 
-async function getLeaveBalances(employee, connection = null) {
+async function getLeaveBalances(employee, connection = null, requestedYear = null) {
   const execute = async (sql: string, values: any = {}): Promise<any> =>
     connection ? (await connection.execute(sql, values))[0] : query(sql, values);
   const today = indiaDate();
-  const year = Number(today.slice(0, 4));
+  const currentYear = Number(today.slice(0, 4));
+  // The year-scoped pools (casual/sick/floating/learning) must be measured against the year the
+  // leave actually falls in. Measuring them against today's year let a request dated next year
+  // be checked against this year's usage, and stay invisible to the next such check, so the same
+  // pool could be spent twice. Accrual itself stays measured at today, so a future-dated request
+  // cannot draw on entitlement that has not accrued yet. Earned Leave is unaffected: it carries
+  // forward and is already summed across years from carryFromDate.
+  const parsedYear = Number(requestedYear);
+  const year = Number.isInteger(parsedYear) && parsedYear > 1970 ? parsedYear : currentYear;
   const policyRows = await execute(
-    `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year')`,
+    `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year','leave_el_max_carry_forward')`,
   );
   const policy = Object.fromEntries(
     (policyRows as any[]).map((row) => [row.setting_key, Number(row.setting_value)]),
@@ -91,6 +99,10 @@ async function getLeaveBalances(employee, connection = null) {
   const carryFromYear = Number.isInteger(policy.leave_el_carry_from_year)
     ? policy.leave_el_carry_from_year
     : POLICY.elCarryFromYear;
+  // 0 or an unset value means no ceiling, which is how this behaved before migration 018.
+  const maxCarryForward = Number.isFinite(policy.leave_el_max_carry_forward)
+    ? policy.leave_el_max_carry_forward
+    : 0;
   const carryFromDate = `${carryFromYear}-01-01`;
   const [requests, earnedRows, encashmentRows, userRows] = await Promise.all([
     execute(
@@ -145,6 +157,7 @@ async function getLeaveBalances(employee, connection = null) {
     earnedEntitlement,
     floatingEntitlement,
     carryFromYear,
+    maxCarryForward,
     openingBalance: Number(userRows[0]?.el_opening_balance || 0),
     yearUsage,
     earnedUsed: sumByStatus(earnedRows as any[], 'APPROVED'),
@@ -406,7 +419,11 @@ router.post(
           );
         }
       } else {
-        const balances = await getLeaveBalances(req.user.id, connection);
+        const balances = await getLeaveBalances(
+          req.user.id,
+          connection,
+          Number(input.startDate.slice(0, 4)),
+        );
         const balanceType =
           input.type === 'CASUAL' || input.type === 'SICK' ? 'CASUAL' : input.type;
         const balance = balances.find((item) => item.type === balanceType);
@@ -688,10 +705,10 @@ router.post(
     // No leave_requests row is created: the Earned Leave balance subtracts approved
     // encashments directly, and a fake leave row would block that day's check-in.
     await transaction(async (connection) => {
-      await connection.execute(
+      const [updated] = await connection.execute(
         `UPDATE leave_encashments
        SET status=:status, reviewed_by=:admin, reviewed_at=UTC_TIMESTAMP(), rejection_reason=:reason
-       WHERE id=:id`,
+       WHERE id=:id AND status='PENDING'`,
         {
           id: req.params.id,
           status: input.status,
@@ -699,6 +716,12 @@ router.post(
           reason: input.rejection_reason || null,
         },
       );
+      // The PENDING check above runs outside this transaction, so without this assertion two
+      // reviewers could both act and the employee would receive two contradictory emails.
+      if ((updated as any).affectedRows !== 1)
+        throw Object.assign(new Error('Only pending encashments can be reviewed.'), {
+          status: 409,
+        });
     });
 
     await audit({

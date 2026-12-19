@@ -5,7 +5,15 @@ import { Readable } from 'node:stream';
 import multer from 'multer';
 import { z } from 'zod';
 import { query, transaction } from '../db.mts';
-import { audit, notify, requireAuth, requireAdmin, isAdmin } from '../security.mts';
+import {
+  audit,
+  notify,
+  requireAuth,
+  requireAdmin,
+  isAdmin,
+  isSuperAdmin,
+  notifyMany,
+} from '../security.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
 import {
   saveObject,
@@ -48,6 +56,36 @@ const upload = multer({
 const adminOnly = (req) => {
   if (!isAdmin(req.user))
     throw Object.assign(new Error('Administrator access is required.'), { status: 403 });
+};
+// A separation ends in employees.status='INACTIVE', so it must honour the same protections the
+// user routes already enforce: a plain Admin cannot take down a Super Administrator, nobody can
+// separate their own account, and the last active Super Administrator cannot be removed.
+const assertMayDeactivate = async (req, employeeId, connection = null) => {
+  const run = async (sql, params = {}) =>
+    connection ? (await connection.execute(sql, params))[0] : query(sql, params);
+  if (employeeId === req.user.id)
+    throw Object.assign(new Error('You cannot separate your own administrator account.'), {
+      status: 400,
+    });
+  const targetRows = await run('SELECT id,role,user_type FROM employees WHERE id=:id LIMIT 1', {
+    id: employeeId,
+  });
+  const target = targetRows[0];
+  if (!target) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+  if (target.role !== 'SUPER_ADMIN' && target.user_type !== 'SUPER_ADMIN') return;
+  if (!isSuperAdmin(req.user))
+    throw Object.assign(
+      new Error('Only a Super Administrator can separate another Super Administrator account.'),
+      { status: 403 },
+    );
+  const countRows = await run(
+    "SELECT COUNT(*) AS count FROM employees WHERE (role='SUPER_ADMIN' OR user_type='SUPER_ADMIN') AND status='ACTIVE'",
+  );
+  if (Number(countRows[0]?.count || 0) <= 1)
+    throw Object.assign(
+      new Error('Cannot separate the last active Super Administrator in the organization.'),
+      { status: 400 },
+    );
 };
 const signatureOk = (buffer, contentType) => {
   if (contentType === 'application/pdf') return buffer.subarray(0, 4).equals(Buffer.from('%PDF'));
@@ -895,16 +933,12 @@ router.patch(
       const recipients = await query(
         "SELECT id FROM employees WHERE status='ACTIVE' AND role IN ('EMPLOYEE','INTERN')",
       );
-      await Promise.all(
-        recipients.map((person) =>
-          notify(
-            person.id,
-            'New HR policy published',
-            policy[0]?.title + ` · version ${policy[0]?.version}`,
-            'ANNOUNCEMENT',
-            { type: 'policy', id: req.params.id },
-          ),
-        ),
+      await notifyMany(
+        recipients.map((person) => person.id),
+        'New HR policy published',
+        policy[0]?.title + ` · version ${policy[0]?.version}`,
+        'ANNOUNCEMENT',
+        { type: 'policy', id: req.params.id },
       );
     }
     await audit({
@@ -954,6 +988,7 @@ router.post(
       id: input.employeeId,
     });
     if (!employee[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    await assertMayDeactivate(req, input.employeeId);
     const activeCase = await query(
       "SELECT id FROM separation_cases WHERE employee_id=:employee AND status IN ('OPEN','IN_PROGRESS') LIMIT 1",
       { employee: input.employeeId },
@@ -1011,7 +1046,7 @@ router.patch(
     );
     const result = await transaction(async (connection) => {
       const [rows] = await connection.execute(
-        'SELECT id,employee_id,status FROM separation_cases WHERE id=? LIMIT 1 FOR UPDATE',
+        "SELECT id,employee_id,status,separation_type,reason,DATE_FORMAT(last_working_date,'%Y-%m-%d') AS last_working_date FROM separation_cases WHERE id=? LIMIT 1 FOR UPDATE",
         [req.params.id],
       );
       if (!rows[0]) throw Object.assign(new Error('Separation case not found.'), { status: 404 });
@@ -1027,6 +1062,7 @@ router.patch(
         [input.status, input.notes === undefined ? null : input.notes, input.status, req.params.id],
       );
       if (input.status === 'COMPLETED') {
+        await assertMayDeactivate(req, rows[0].employee_id, connection);
         const [employeeResult] = await connection.execute(
           "UPDATE employees SET status='INACTIVE',session_version=session_version+1 WHERE id=? AND status<>'INACTIVE'",
           [rows[0].employee_id],
@@ -1041,6 +1077,28 @@ router.patch(
               new Error('Employee record was not found; separation was not completed.'),
               { status: 404 },
             );
+        }
+        // Keep the exit in the person's employment history, so their record still shows when they left.
+        if (rows[0].status !== 'COMPLETED') {
+          const type = String(rows[0].separation_type || 'OTHER')
+            .replaceAll('_', ' ')
+            .toLowerCase();
+          await connection.execute(
+            `INSERT INTO employment_history (id,employee_id,event_type,effective_date,title,department,branch,notes,created_by)
+            SELECT ?,id,'STATUS_CHANGED',?,COALESCE(position,title),department,branch,?,? FROM employees WHERE id=?`,
+            [
+              crypto.randomUUID(),
+              rows[0].last_working_date,
+              (
+                'Left the company (' +
+                type +
+                ').' +
+                (rows[0].reason ? ' ' + rows[0].reason : '')
+              ).slice(0, 1000),
+              req.user.id,
+              rows[0].employee_id,
+            ],
+          );
         }
       }
       return { previousStatus: rows[0].status };
@@ -1352,8 +1410,10 @@ router.post(
     if (claim.status !== 'PENDING')
       throw Object.assign(new Error('Only pending claims can be reviewed.'), { status: 409 });
 
-    await query(
-      `UPDATE learning_allowances SET status=:status, reviewed_by=:admin, reviewed_at=UTC_TIMESTAMP(), rejection_reason=:reason WHERE id=:id`,
+    // Guard the write itself so two concurrent reviewers cannot both record a decision
+    // (which previously emitted both an approval and a rejection email for one claim).
+    const claimUpdate = await query(
+      `UPDATE learning_allowances SET status=:status, reviewed_by=:admin, reviewed_at=UTC_TIMESTAMP(), rejection_reason=:reason WHERE id=:id AND status='PENDING'`,
       {
         id: req.params.id,
         status: input.status,
@@ -1361,6 +1421,8 @@ router.post(
         reason: input.rejection_reason || null,
       },
     );
+    if (claimUpdate.affectedRows !== 1)
+      throw Object.assign(new Error('Only pending claims can be reviewed.'), { status: 409 });
     await audit({
       actorId: req.user.id,
       action: `LEARNING_CLAIM_${input.status}`,

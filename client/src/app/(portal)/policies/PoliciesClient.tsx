@@ -79,7 +79,7 @@ export function EmployeePoliciesPage() {
     <div className={`${styles.page} enterprise-page employee-policy-page`}>
       <section className="enterprise-hero employee-policy-hero">
         <div>
-          <div className="eyebrow" style={{ color: 'var(--fx-gold, #DAAF51)' }}>
+          <div className="eyebrow" style={{ color: 'var(--ui-accent-text)' }}>
             PEOPLE · 14 OFFICIAL POLICIES
           </div>
           <h1>Policies that stay clear.</h1>
@@ -205,7 +205,7 @@ export function EmployeePoliciesPage() {
                 <article className="employee-policy-card" key={p.id}>
                   <div className="employee-policy-content">
                     <div className="employee-policy-meta">
-                      <span className="eyebrow" style={{ color: 'var(--fx-gold, #DAAF51)' }}>
+                      <span className="eyebrow" style={{ color: 'var(--ui-accent-text)' }}>
                         {p.category || 'POLICY'}
                       </span>
                       <span className="policy-version">v{p.version || '2026.1'}</span>
@@ -226,7 +226,7 @@ export function EmployeePoliciesPage() {
                     >
                       {p.published_at && <span>Published: {formatDate(p.published_at)}</span>}
                       {isAck && p.acknowledged_at && (
-                        <span style={{ color: '#16a34a', fontWeight: 600 }}>
+                        <span style={{ color: 'var(--fx-success-text)', fontWeight: 600 }}>
                           ✓ Digitally signed on {formatDate(p.acknowledged_at)}
                           {p.ip_address ? ` · IP: ${p.ip_address}` : ''}
                         </span>
@@ -248,7 +248,7 @@ export function EmployeePoliciesPage() {
                         className="employee-policy-acknowledged"
                         style={{
                           background: 'rgba(22, 163, 74, 0.1)',
-                          color: '#16a34a',
+                          color: 'var(--fx-success-text)',
                           padding: '8px 14px',
                           borderRadius: '8px',
                           fontWeight: 700,

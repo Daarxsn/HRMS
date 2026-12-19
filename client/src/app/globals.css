@@ -1378,6 +1378,29 @@ td > b {
   color: #995c53;
   border: 1px solid #f4dfdc;
 }
+:root {
+  --fx-success-text: #126b33;
+}
+html[data-theme='dark'] {
+  --fx-success-text: #4ade80;
+}
+.alert-warning {
+  background: #fdf4e5;
+  color: #7c5410;
+  border: 1px solid #f0e0bf;
+}
+.alert-warning svg {
+  flex: 0 0 auto;
+  color: #9a6a14;
+}
+html[data-theme='dark'] .alert-warning {
+  background: #2a2419;
+  color: #e8c070;
+  border-color: #4a3d22;
+}
+html[data-theme='dark'] .alert-warning svg {
+  color: #e8c070;
+}
 .alert-error svg {
   flex: 0 0 auto;
   color: #bd7066;
@@ -2821,7 +2844,8 @@ td > b {
 .table-action {
   border: 0;
   background: transparent;
-  color: #bd7468;
+  /* #bd7468 was 3.58:1 on white; this clears AA while staying in the same red family. */
+  color: #99433a;
   font-size: 12px;
   font-weight: 700;
 }
@@ -6612,7 +6636,7 @@ table td {
   align-items: center;
   gap: 7px;
   font-size: 13px;
-  color: #3f744b;
+  color: var(--fx-success-text);
   font-weight: 700;
 }
 .profile-cover {
@@ -8682,6 +8706,7 @@ td {
 }
 .sidebar-brand-link {
   min-width: 0;
+  min-height: 40px;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -19228,6 +19253,9 @@ html[data-theme='dark'] .day-hero {
 .history-empty b {
   color: var(--ui-text);
 }
+.history-empty small {
+  color: var(--ui-text-muted);
+}
 .leave-balance-tile,
 .leave-form-card,
 .policy-card,
@@ -21296,7 +21324,9 @@ html[data-theme='dark'] .wfh-approved-today {
   --color-surface: var(--fx-card, #ffffff);
   --color-surface-raised: #ffffff;
   --color-text: var(--fx-neutral-900, #18181b);
-  --color-text-muted: var(--fx-neutral-500, #71717a);
+  /* Darker than --fx-neutral-500 (#71717a), which falls to 4.39:1 on the #f4f4f5 page
+     background. This token is used for muted body text, so it must clear AA on that surface. */
+  --color-text-muted: #5f5f68;
   --color-border: var(--fx-card-border, #e4e4e7);
   --color-success: #15803d;
   --color-warning: #b45309;
@@ -26174,4 +26204,417 @@ html body .bar-row i,
 html body .trend-bars i {
   background: var(--accent) !important;
   background-image: none !important;
+}
+
+/* ============================================================================
+   CONTRAST REMEDIATION — audit steps 1+2 (appended last; wins by order).
+   Routes hard-coded sub-4.5:1 text/surfaces to themed tokens or verified colours.
+   Theme-qualified :is() => specificity (0,2,1), beats the earlier html body .x pass.
+   ============================================================================ */
+:root {
+  --fx-gold-text: #7a5c12;
+}
+
+/* ---- LIGHT: muted body/label text that fell below 4.5:1 on white/platinum ---- */
+html[data-theme='light']
+  :is(
+    .approval-request-date, .approval-request-meta span, .approval-reason, .approval-category,
+    .approval-command-metrics button, .form-field > span small, .modal-heading p, .drawer-facts small,
+    .drawer-heading p, .table-bottom, .report-privacy, .report-executive-strip small, .report-trend-value,
+    .history-weekdays span, .admin-attendance-summary small, .mobile-admin-attendance-grid small,
+    .leave-upcoming-item > span:nth-child(2) small, .team-notice, .people-hero-strip small,
+    .notification-empty, .notification-item em, .notification-item small, .export-preview small,
+    .mobile-request-card-meta, .mobile-request-card-meta span, .privacy-promise, .review-summary p,
+    .decision-toggle button, .verify-tag, .mobile-request-note, .mobile-request-note span,
+    .hero-bottom, .hero-bottom span, .hero-pulse-status > small, .hero-pulse-stat small, .hero-pulse-stat em,
+    .mobile-bottom-item, .mobile-bottom-item span, .checkbox-line, .checkbox-line span, .footer-dot,
+    .map-label
+  ) {
+  color: var(--ui-text-muted) !important;
+}
+/* calendar day numbers / inline dots were dimmed by opacity, not colour */
+html[data-theme='light'] :is(.calendar-day b, .calendar-sunday b, .hero-bottom b) {
+  color: var(--ui-text-muted) !important;
+  opacity: 1 !important;
+}
+
+/* ---- Gold accent TEXT -> deeper gold (keeps bright #daaf51 for borders/icons/large) ---- */
+html[data-theme='light']
+  :is(.hero-time, .hero-pulse-stat b, .command-head, .command-section > span, .profile-identity-copy p span) {
+  color: var(--fx-gold-text) !important;
+}
+/* cream chips stay cream in both themes -> deeper gold in both */
+html[data-theme='light'] :is(.leave-upcoming-date, .leave-upcoming-date small, .mobile-request-date b, .mobile-request-date small),
+html[data-theme='dark'] :is(.leave-upcoming-date, .leave-upcoming-date small, .mobile-request-date b, .mobile-request-date small) {
+  color: var(--fx-gold-text) !important;
+}
+
+/* ---- Semantic chips & avatar initials (light-tinted in both themes) ---- */
+html[data-theme='light'] :is(.decision-toggle .decision-current, .approval-tabs .approval-tab-active),
+html[data-theme='dark'] :is(.decision-toggle .decision-current, .approval-tabs .approval-tab-active) {
+  color: #276749 !important;
+}
+html[data-theme='light'] .decision-toggle .decision-current.decision-no,
+html[data-theme='dark'] .decision-toggle .decision-current.decision-no {
+  color: #a1241c !important;
+}
+html[data-theme='light'] .avatar-table, html[data-theme='dark'] .avatar-table { color: #2e5d44 !important; }
+html[data-theme='light'] .avatar-audit, html[data-theme='dark'] .avatar-audit { color: #3f4a3a !important; }
+html[data-theme='light'] .avatar-admin, html[data-theme='dark'] .avatar-admin { color: #5c4e2e !important; }
+
+/* ---- Light hero date tile was near-invisible: clean white tile, readable text ---- */
+html[data-theme='light'] .hero-date {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+html[data-theme='light'] :is(.hero-date b) { color: var(--ui-text) !important; }
+html[data-theme='light'] :is(.hero-date span, .hero-date small) { color: var(--ui-text-muted) !important; }
+
+/* ---- Login panel (dark surface even in light theme) ---- */
+html[data-theme='light'] .login-panel .eyebrow { color: #e5736f !important; }
+html[data-theme='light'] .login-footer { color: #b3bdb7 !important; }
+
+/* ============================ DARK THEME ============================ */
+/* Light cards/panels that never re-themed: give them a dark surface + token text */
+html[data-theme='dark']
+  :is(
+    .settings-card, .settings-health-grid, .settings-health-grid > div, .locked-policy, .locked-badge,
+    .audit-banner, .wfh-quote, .attendance-audit-note, .view-toggle, .guideline-row
+  ) {
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+}
+html[data-theme='dark']
+  :is(
+    .settings-health-grid small, .locked-policy small, .locked-badge, .audit-banner p, .audit-banner > span,
+    .wfh-quote, .wfh-quote small, .attendance-audit-note p, .view-toggle button, .guideline-number,
+    .guideline-row p, .file-optional, .file-drop small, .request-kind-toggle button small, .drawer-tags span
+  ) {
+  color: var(--ui-text-muted) !important;
+}
+html[data-theme='dark']
+  :is(.settings-health-grid b, .locked-policy b, .attendance-audit-note b, .guideline-row b, .map-caption b) {
+  color: var(--ui-text) !important;
+}
+
+/* Hard-coded slate / grey / dark-on-dark text -> tokens */
+html[data-theme='dark']
+  :is(
+    .table-subline, .audit-event, .holiday-date small, .review-preview-item small, .stat-meta,
+    .presence-legend > div span, .summary-box small, .notification-page-copy small, .nav-caption,
+    .sidebar-note p, .map-caption, .notification-item small
+  ) {
+  color: var(--ui-text-muted) !important;
+}
+html[data-theme='dark']
+  :is(
+    td b, .review-preview-item b, .activity-item b, .stat-card b, .summary-box b, .report-filter-copy b,
+    .wfh-cap-row b, .kind-selected b, .mobile-request-card-meta b, .checkbox-line, .checkbox-line span,
+    .overview-attendance-copy h2, .out-card-content h2, .out-explainer h3
+  ) {
+  color: var(--ui-text) !important;
+}
+html[data-theme='dark'] #modal-title { color: var(--ui-text) !important; }
+/* 404 footer / workspace captions sit on near-black chrome */
+html[data-theme='dark'] :is(footer span, #primary-navigation .nav-caption, .nav-bottom .nav-caption) {
+  color: var(--ui-text-muted) !important;
+}
+
+/* Brand red / saffron that dropped below 4.5:1 on dark -> lighter brand tones */
+html[data-theme='dark'] :is(.brand-wordmark b, .employee-policy-summary div b) { color: #f08b84 !important; }
+html[data-theme='dark'] :is(.eyebrow, .wfh-usage-grid .eyebrow, .notification-page-state) { color: #ff8a6b !important; }
+
+/* Home hero CTA rendered dark-on-dark in dark theme */
+html[data-theme='dark'] .hero-actions .button-light {
+  background: #f4f4f5 !important;
+  color: #18181b !important;
+}
+
+/* Dark hero date tile */
+html[data-theme='dark'] .hero-date {
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+}
+html[data-theme='dark'] :is(.hero-date span, .hero-date b, .hero-date small) {
+  color: var(--ui-text) !important;
+}
+/* ---------- WAVE 2: straggler fixes after first recheck ---------- */
+
+/* LIGHT: remaining muted / gold text */
+html[data-theme='light'] :is(.drawer-tags span) {
+  color: var(--ui-text-muted) !important;
+}
+html[data-theme='light'] .text-link {
+  color: var(--fx-gold-text) !important;
+}
+
+/* Hero date tile — raise specificity (.hero-art ancestor) to beat responsive rules at every width */
+html[data-theme='light'] .hero-art .hero-date {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+html[data-theme='light'] .hero-art .hero-date :is(span, small) { color: var(--ui-text-muted) !important; }
+html[data-theme='light'] .hero-art .hero-date b { color: var(--ui-text) !important; }
+html[data-theme='dark'] .hero-art .hero-date {
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+}
+html[data-theme='dark'] .hero-art .hero-date :is(span, b, small) { color: var(--ui-text) !important; }
+
+/* Login panel keeps its dark surface in BOTH themes -> light text on it */
+html .login-panel .eyebrow { color: #ffb0ab !important; }
+html :is(.login-footer, .login-access-mark span, .login-auth-card .login-auth-assurance) {
+  color: #cfd4d1 !important;
+}
+
+/* DARK: light cards / toggles / chips that never re-themed -> dark surface */
+html[data-theme='dark']
+  :is(
+    .file-drop, .file-drop-icon, .request-kind-toggle button, .request-kind-toggle .kind-selected,
+    .guideline-number, .review-summary, .review-summary-icon, .view-toggle, .view-toggle button.active,
+    .drawer-tags span, .decision-toggle button:not(.decision-current)
+  ) {
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+}
+html[data-theme='dark']
+  :is(
+    .file-drop b, .guideline-number, .view-toggle button, .request-kind-toggle button b, .kind-selected b,
+    .drawer-tags span, .review-summary b, .decision-toggle button:not(.decision-current)
+  ) {
+  color: var(--ui-text) !important;
+}
+html[data-theme='dark'] :is(.file-drop small, .request-kind-toggle button small, .review-summary p) {
+  color: var(--ui-text-muted) !important;
+}
+
+/* DARK: semantic approve/decline chips -> dark-tinted with light text */
+html[data-theme='dark'] .decision-toggle .decision-current {
+  background: rgba(39, 103, 73, 0.3) !important;
+  color: #7bc99a !important;
+  border-color: transparent !important;
+}
+html[data-theme='dark'] .decision-toggle .decision-current.decision-no {
+  background: rgba(161, 36, 28, 0.3) !important;
+  color: #f0a6a2 !important;
+}
+
+/* DARK: form labels / switches / secondary text sitting on dark surfaces */
+html[data-theme='dark']
+  :is(
+    .form-field span, .form-field > span, label > span, form label span, .leave-type-group .form-field span,
+    .leave-type-switch button, .popover-heading small, .popover-heading div small, .overview-attendance-copy p,
+    .overview-attendance-action .report-window, .attendance-overview-card small, .brand-wordmark small
+  ) {
+  color: var(--ui-text-muted) !important;
+}
+html[data-theme='dark'] :is(.card b, .attendance-overview-card b, .audit-banner b) {
+  color: var(--ui-text) !important;
+}
+
+/* DARK: presence donut inner circle is white -> darken it, lighten its text */
+html[data-theme='dark'] .presence-donut:before { background: var(--ui-surface-muted) !important; }
+html[data-theme='dark']
+  :is(.presence-donut b, .presence-donut b small, .presence-donut span, .presence-legend b, .presence-legend > div) {
+  color: var(--ui-text) !important;
+}
+
+/* DARK: saffron / status colour bumps */
+html[data-theme='dark'] .hero-text .hero-kicker { color: #ff8a6b !important; }
+html[data-theme='dark'] .live-tag { color: #8fce98 !important; }
+
+/* ---------- WAVE 3: final stragglers after second recheck ---------- */
+
+/* Decorative aria-hidden date tile duplicates the page header; hide on mobile (fixes 390 contrast, both themes) */
+@media (max-width: 900px) {
+  html .day-hero .hero-art { display: none !important; }
+}
+
+/* Mobile leave request date: keep deep gold (the broad `.card b` rule had turned it white in dark) */
+html[data-theme='light'] .mobile-request-card .mobile-request-date :is(b, small),
+html[data-theme='dark'] .mobile-request-card .mobile-request-date :is(b, small) {
+  color: var(--fx-gold-text) !important;
+}
+
+/* Leave type switch: the active chip has a red fill -> white label */
+html[data-theme='dark'] .leave-type-switch button.active { color: var(--ui-text) !important; }
+
+/* Settings map label sits on a light stylised map in both themes -> dark label */
+html[data-theme='light'] .map-label,
+html[data-theme='dark'] .map-label {
+  color: #2e5d44 !important;
+}
+
+/* Attendance selected-day detail list (slate text on dark surface) */
+html[data-theme='dark'] .history-detail-list div small { color: var(--ui-text-muted) !important; }
+html[data-theme='dark'] .history-detail-list div b { color: var(--ui-text) !important; }
+
+/* Login panel is a fixed dark surface in both themes -> force readable text.
+   Specificity html[data-theme] body .login-panel .x = (0,3,2) beats the earlier (0,3,1) eyebrow rule. */
+html[data-theme] body .login-panel .eyebrow { color: #ffb0ab !important; }
+html[data-theme] body .login-panel :is(.login-footer, .login-footer span, .login-access-mark span, .login-auth-assurance) {
+  color: #cfd4d1 !important;
+}
+
+/* Collapsed sidebar: brand logo link is the only target -> guarantee a 40x40 hit area */
+.sidebar.collapsed .sidebar-brand-link {
+  min-height: 40px !important;
+  min-width: 40px !important;
+  justify-content: center !important;
+}
+
+/* Calendar day numbers stay muted in dark (the `.card b` catch-all above would otherwise whiten them;
+   the smoke contract pins #c7c7c7, and muted already passes contrast at ~10:1 on the dark surface). */
+html[data-theme='dark'] :is(.calendar-day b, .calendar-sunday b) {
+  color: var(--ui-text-muted) !important;
+}
+/* ===================== END CONTRAST REMEDIATION ===================== */
+
+/* ============================================================================
+   Modal stacking: confirm dialogs opened from inside the People drawer rendered
+   BEHIND it (.modal-overlay z-index 50 vs .drawer-backdrop 90), so the safeguard
+   on destructive actions was invisible and clicks fell through to the backdrop.
+   ============================================================================ */
+html body .modal-overlay {
+  z-index: 120;
+}
+
+/* Date fields: a click anywhere opens the brand calendar (components/ui/DatePickerLayer), so the
+   browser's own picker icon is hidden and a brand-coloured calendar icon sits in its place. */
+input[type='date']::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+html body input[type='date'] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23931314' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+  background-size: 15px !important;
+}
+
+html[data-theme='dark'] body input[type='date'] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23daaf51' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") !important;
+}
+
+input[type='date']:not(:disabled) {
+  cursor: pointer;
+}
+
+/* Holiday calendar legend: "Today" matches the brand ring on today's cell. */
+html body .calendar-legend .legend-done {
+  background: var(--accent) !important;
+}
+
+/* Search boxes: the input sits inside the box's own border, so it gets no ring of its own
+   (that drew a second, gold box inside the first). The box shows focus with its border instead. */
+html[data-theme] body .search-box input,
+html[data-theme] body .search-box input:focus,
+html[data-theme] body .search-box input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+html body .search-box:focus-within {
+  border-color: var(--accent) !important;
+}
+
+/* ==========================================================================
+   FALCHION DESIGN SYSTEM 2.0 — token layer
+   HRMS-REVAMP/04-DESIGN-SYSTEM.md and 05-MOTION-SYSTEM.md.
+
+   ADDITIVE ONLY. Every name here is new; nothing consumes these yet, so this
+   block changes nothing on screen. Consumers migrate in later waves, by
+   concern, each with its own verification pass (§19.2: legacy styling is not
+   removed before its dependents are migrated and verified).
+
+   Deliberately NOT redefined here: --radius-sm/md/lg and --shadow-xs/sm/md/lg.
+   They have live consumers; repointing them is a migration, not a definition.
+   ========================================================================== */
+:root {
+  /* Spacing — 4px grid. Measured: every integer 4–18 was in use, with no
+     tokens at all. Off-grid maps to nearest: 5→4, 6/7/9→8, 10/11/13→12,
+     14/15/17→16, 18→20. The 10→12 move is the largest single visual diff
+     in this system (81 occurrences) and lands in one commit of its own. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Type scale. Body is 15px, not §9.2's 16px: the product's current body is
+     11–12px and a jump to 16 reflows every table and drawer across 28 routes.
+     16px stays the destination for a later pass. */
+  --text-display: 48px;
+  --text-display-lh: 1.05;
+  --text-title: 30px;
+  --text-title-lh: 1.15;
+  --text-section: 22px;
+  --text-section-lh: 1.25;
+  --text-subhead: 18px;
+  --text-subhead-lh: 1.35;
+  --text-body: 15px;
+  --text-body-lh: 1.55;
+  --text-compact: 13px;
+  --text-compact-lh: 1.5;
+  --text-caption: 12px;
+  --text-caption-lh: 1.45;
+
+  /* Radius — three values replacing the 14 in use. New names so the existing
+     --radius-* keep working until their consumers move. */
+  --radius-compact: 8px;
+  --radius-card: 12px;
+  --radius-full: 999px;
+
+  /* Elevation — five semantic levels replacing 172 distinct box-shadows.
+     Focus rings are NOT elevation and never come from these. */
+  --elev-0: none;
+  --elev-1: 0 1px 2px rgba(17, 17, 17, 0.05);
+  --elev-2: 0 4px 14px rgba(17, 17, 17, 0.07);
+  --elev-3: 0 12px 32px rgba(17, 17, 17, 0.1);
+  --elev-4: 0 24px 64px rgba(17, 17, 17, 0.16);
+
+  /* Icon sizing — lucide-react is already the single family (§9.5). */
+  --icon-inline: 14px;
+  --icon-control: 18px;
+  --icon-section: 22px;
+  --icon-feature: 32px;
+
+  /* Motion. Exits are faster than entrances: a dialog that takes as long to
+     leave as to arrive feels sticky. */
+  --dur-instant: 80ms;
+  --dur-micro: 140ms;
+  --dur-base: 220ms;
+  --dur-spatial: 320ms;
+  --dur-signature: 560ms;
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* Dark re-tints elevation rather than reusing the light shadows, which read as
+   grey smears over obsidian. */
+html[data-theme='dark'] {
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --elev-2: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --elev-3: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --elev-4: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+/* Reduced motion collapses every duration token at source, so a consumer
+   cannot forget to honour it. Functional state changes still happen; only
+   their travel is removed. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 1ms;
+    --dur-micro: 1ms;
+    --dur-base: 1ms;
+    --dur-spatial: 1ms;
+    --dur-signature: 1ms;
+  }
 }

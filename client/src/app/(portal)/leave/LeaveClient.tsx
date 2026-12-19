@@ -313,9 +313,9 @@ export default function LeaveClient() {
         ...(halfDay ? { halfDay } : {}),
       });
       notify(
-        result?.emailDelivery?.sent
-          ? `Leave request submitted and HR email notification delivered (${result.emailDelivery.sent}).`
-          : 'Leave request saved, but the HR email could not be sent. Please contact HR or try again later.',
+        result?.emailDelivery?.queued || result?.emailDelivery?.sent
+          ? 'Leave request submitted. HR has been notified by email.'
+          : 'Leave request saved, but the HR email could not be queued. Please contact HR or try again later.',
       );
       setStart('');
       setEnd('');

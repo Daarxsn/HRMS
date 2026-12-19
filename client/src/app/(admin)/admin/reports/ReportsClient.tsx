@@ -23,12 +23,16 @@ const workedMinutes = (r: any) =>
       30,
   );
 
-const leaveLabel = (type: string) =>
-  type === 'CASUAL' || type === 'SICK'
-    ? 'Casual + sick'
-    : type === 'EARNED'
-      ? 'Earned'
-      : 'Floating';
+const LEAVE_LABELS: Record<string, string> = {
+  CASUAL: 'Casual + sick',
+  SICK: 'Casual + sick',
+  EARNED: 'Earned',
+  FLOATING: 'Floating',
+  LEARNING: 'Learning',
+};
+// Falls back to the raw type: a leave type with no label should show itself rather than be
+// silently filed under another category.
+const leaveLabel = (type: string) => LEAVE_LABELS[type] ?? type;
 
 // Display and CSV numbers: round off float noise, keep halves (3.5).
 const dec = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
@@ -350,8 +354,10 @@ export default function ReportsClient() {
     const a = document.createElement('a');
     a.href = url;
     a.download = `leave-attendance-summary-${summary?.from || from}-${summary?.to || to}.csv`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const count = (n: number) => (loading || !attendanceReportLoaded ? '—' : n);

@@ -6,6 +6,7 @@ import { get, todayLocal } from '@/lib/api';
 import { AppContext } from '@/lib/app-context';
 import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
 import { Toast } from '@/components/ui/Toast';
+import { DatePickerLayer } from '@/components/ui/DatePickerLayer';
 
 interface BootState {
   loading: boolean;
@@ -211,6 +212,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         <AppErrorBoundary>
           {children}
           <Toast toast={toast} onClose={() => setToast(null)} />
+          <DatePickerLayer />
         </AppErrorBoundary>
       </AppContext.Provider>
     </BootContext.Provider>

@@ -1,7 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/lib/app-context';
+import { isAdminUser } from '@/lib/auth-utils';
 import { useBootState } from '@/app/providers';
 import { IconLogo } from '@/components/ui/IconLogo';
 import { PortalShell } from './PortalShell';
@@ -11,8 +13,17 @@ import styles from './PortalAuthGate.module.css';
 export function PortalAuthGate({ children }: { children: React.ReactNode }) {
   const { user } = useApp() || {};
   const { loading, bootError, retryBoot } = useBootState();
+  const pathname = usePathname();
+  const router = useRouter();
+  // Admins land on /admin, not the employee home. Redirect here, before the shell renders, so they never see an
+  // empty employee shell that is then torn down and rebuilt by the admin layout.
+  const redirectAdminHome = Boolean(user) && pathname === '/' && isAdminUser(user);
 
-  if (loading) {
+  useEffect(() => {
+    if (redirectAdminHome) router.replace('/admin');
+  }, [redirectAdminHome, router]);
+
+  if (loading || redirectAdminHome) {
     return (
       <div className={`${styles.loadingScreen} loading-screen`}>
         <div className="boot-brand">

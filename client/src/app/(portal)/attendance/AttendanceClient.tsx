@@ -519,13 +519,13 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
             </div>
           </div>
           <div className="history-detail">
-            <h4>
+            <h3>
               {new Intl.DateTimeFormat('en-IN', {
                 weekday: 'long',
                 day: 'numeric',
                 month: 'long',
               }).format(selectedDate)}
-            </h4>
+            </h3>
             {selectedRow ? (
               <>
                 <StatusPill value={selectedRow.status} />

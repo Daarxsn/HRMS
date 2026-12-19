@@ -315,6 +315,8 @@ type EarnedLeaveInput = {
   carryFromYear?: number;
   /** Days carried in from before the system. */
   openingBalance?: number;
+  /** Ceiling on the carried total (opening + accrued). 0 or absent means no ceiling. */
+  maxCarryForward?: number;
 };
 
 /**
@@ -345,7 +347,19 @@ export function lifetimeEarnedLeave(input: EarnedLeaveInput) {
       accrued += result.accrued;
   }
   const opening = Math.max(0, asDays(input.openingBalance));
-  return { opening, accrued, total: round2(opening + accrued), reviewRequired, accrualAsOf };
+  // Earned Leave accumulates across years, so without a ceiling the balance grows without bound
+  // (a 2020 joiner reaches 60 days by 2030) and the submit check validates against that number.
+  const uncapped = round2(opening + accrued);
+  const cap = Number(input.maxCarryForward);
+  const total = Number.isFinite(cap) && cap > 0 ? Math.min(round2(cap), uncapped) : uncapped;
+  return {
+    opening,
+    accrued,
+    total,
+    cappedAt: total < uncapped ? round2(cap) : null,
+    reviewRequired,
+    accrualAsOf,
+  };
 }
 
 /** Earned Leave position: remaining = max(0, opening + accrued - used - encashed - pending). */
@@ -392,6 +406,8 @@ export function leaveBalanceSummary(input: {
   floatingEntitlement?: number;
   carryFromYear?: number;
   openingBalance?: number;
+  /** Ceiling on carried Earned Leave; 0 or absent means no ceiling. */
+  maxCarryForward?: number;
   yearUsage: LeaveUsage;
   /** Approved / pending EARNED leave days with a start year on or after carryFromYear. */
   earnedUsed: number;
@@ -433,6 +449,7 @@ export function leaveBalanceSummary(input: {
         entitlement: earnedEntitlement,
         carryFromYear: input.carryFromYear,
         openingBalance: input.openingBalance,
+        maxCarryForward: input.maxCarryForward,
         used: input.earnedUsed,
         encashed: input.encashed,
         pendingLeave: input.earnedPending,
@@ -535,7 +552,8 @@ export function summarizeAttendance(input: {
     counts.leaveDays += leave;
     const record = checkedIn.get(date);
     if (record) {
-      counts.present += 1;
+      // Net out any approved leave on this date so present + leave + absent never exceeds 1.
+      counts.present += 1 - leave;
       if (record.status === 'LATE_ENTRY') counts.late += 1;
       if (record.checkInMethod === 'WFH') counts.wfh += 1;
       if (
@@ -547,6 +565,7 @@ export function summarizeAttendance(input: {
       counts.absent += 1 - leave;
     }
   }
+  counts.present = round2(counts.present);
   counts.leaveDays = round2(counts.leaveDays);
   counts.absent = round2(counts.absent);
   return counts;
