@@ -92,8 +92,8 @@ Not required to boot, but wrong-by-default on serverless:
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | Mail is a durable outbox, so a misconfiguration retries rather than loses mail — but no notification reaches anyone until it is right. |
 | `SMTP_REQUIRED` | Set `true` once SMTP is proven, so a broken mail path surfaces instead of passing quietly. |
 | `HR_NOTIFICATION_EMAIL` | Where HR notifications land. |
-| `TRUST_PROXY` | Behind Vercel the client IP arrives via proxy headers. If this is wrong, `req.ip` is the proxy's address — see step 5. |
-| `OFFICE_NETWORK_IPS` | The office-network allow-list for check-in. Wrong values here block check-in for everyone on site. |
+| `TRUST_PROXY` | **Leave unset on Vercel.** `index.mts` already sets `trust proxy` to `1` when `VERCEL=1`. Setting it by hand can only make this worse. |
+| `OFFICE_NETWORK_IPS` | **Exact IP literals only**, separated by `;` or `,`. CIDR ranges are silently discarded — see step 5. Empty or unparseable means nobody can check in at all. |
 | `DEMO_AUTH_ENABLED` | **Must be unset or `false`.** Demo sign-in is hard-disabled in production regardless, but do not rely on that alone. |
 
 ## 4. Deploy, then verify before telling anyone
@@ -122,16 +122,40 @@ Then, signed in as a real account — not a demo one:
 - [ ] Open a person in the admin drawer and check the Earned Leave figures.
 - [ ] Switch to dark mode on one screen.
 
-## 5. Confirm the real client IP
+## 5. Confirm the office IP allow-list
 
-Check-in compares the caller's public IP against `OFFICE_NETWORK_IPS`. Behind Vercel the
-real address arrives in a proxy header, and if `TRUST_PROXY` is not set correctly the
-server compares the **proxy's** IP instead — which either blocks everyone on site or, worse,
-matches for everyone regardless of where they are.
+Traced through `attendance.mts` and `policy.mts`; three things matter, and only one of
+them is about trusting the proxy.
 
-Verify from the office, on office wifi, that check-in succeeds — and from mobile data that
-it is refused. Testing only the success case cannot distinguish a working allow-list from
-one that accepts everything.
+**`TRUST_PROXY` needs no attention on Vercel.** `index.mts` sets `trust proxy` to `1`
+whenever `VERCEL=1`, and Vercel overwrites `X-Forwarded-For` at its edge, so `req.ip` is
+already the real client address. Leave the variable unset.
+
+**The allow-list takes exact IP literals, and nothing else.**
+`parseOfficeNetworkIps` splits on `;` or `,` and then runs `net.isIP()` over each entry,
+**discarding anything that is not a bare address**. So `203.0.113.0/24` is not a range — it
+is silently dropped. Matching is exact string equality. There is no CIDR, mask or wildcard
+support anywhere in this path. IPv4-mapped IPv6 (`::ffff:`) is normalised, and IPv6
+literals work.
+
+If a CIDR block is the only entry, every entry is discarded, `allowed.length` is `0`, and
+you land in the next case.
+
+**It fails closed, which is the right default and the wrong surprise on Monday.**
+With `OFFICE_NETWORK_IPS` empty or unparseable in production, `verifyOfficeNetwork` throws
+**503 — "Office network verification is not configured"** and *nobody can check in*. The
+risk here is not that outsiders get in; it is a 09:00 outage on launch day affecting
+everyone.
+
+So before Monday:
+
+- [ ] Get the office's **static public IP(s)** — `curl ifconfig.me` from the office network.
+- [ ] Confirm with whoever owns the connection that it **is** static. On dynamic business
+      broadband this whole feature breaks silently whenever the ISP rotates the address,
+      and the symptom is every employee seeing the same 403.
+- [ ] Set them as plain literals, semicolon-separated.
+- [ ] Test **both directions**: check-in succeeds on office wifi, and is refused on mobile
+      data. The success case alone cannot tell a correct allow-list from a broken one.
 
 ## 6. Rollback
 
