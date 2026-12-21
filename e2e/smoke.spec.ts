@@ -181,14 +181,14 @@ test('administrator overview is readable and captured on desktop', async ({ page
   await expect(page.locator('.admin-overview-page')).toBeVisible();
   await expect(page.getByText('Workplace pulse')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Workplace pulse' })).toBeVisible();
-  await expect(page.locator('.admin-overview-page .stat-card')).toHaveCount(4);
+  await expect(page.locator('.admin-overview-page .pulse-cell')).toHaveCount(4);
   // The sidebar is the only primary navigation: the header carries no page menus (audit T-09).
   await expect(page.locator('.top-nav-clusters, .mega-dropdown')).toHaveCount(0);
   await expect(
     page.locator('.sidebar').getByRole('link', { name: 'Reports', exact: true }),
   ).toBeVisible();
   const layout = await page.locator('.admin-overview-page').evaluate((root) => {
-    const stats = root.querySelector('.stat-grid')!.getBoundingClientRect();
+    const stats = root.querySelector('.pulse-grid')!.getBoundingClientRect();
     return {
       viewportWidth: window.innerWidth,
       documentWidth: document.documentElement.scrollWidth,
@@ -212,12 +212,12 @@ test('administrator overview is readable on mobile', async ({ page }, testInfo) 
   await signInDev(page, 'admin');
   await expect(page.locator('.admin-overview-page')).toBeVisible();
   await expect(page.getByText('Workplace pulse')).toBeVisible();
-  await expect(page.locator('.admin-overview-page .stat-card')).toHaveCount(4);
+  await expect(page.locator('.admin-overview-page .pulse-cell')).toHaveCount(4);
   await expect(page.locator('.admin-overview-page .admin-mobile-command-strip')).toBeVisible();
   const layout = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
-    statColumns: getComputedStyle(document.querySelector('.admin-overview-page .stat-grid')!)
+    statColumns: getComputedStyle(document.querySelector('.admin-overview-page .pulse-grid')!)
       .gridTemplateColumns,
   }));
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);

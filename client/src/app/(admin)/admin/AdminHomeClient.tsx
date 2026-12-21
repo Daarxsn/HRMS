@@ -25,11 +25,68 @@ import { useApp, today } from '@/lib/app-context';
 import { isSuperAdminUser } from '@/lib/auth-utils';
 import { locationFailureMessage } from '@/lib/location';
 import { PageTitle } from '@/components/ui/PageTitle';
-import { Card, CardHeading } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './admin-home.module.css';
+
+// The Overview's entrance plays once per session, not on every return to the page.
+let overviewHasEntered = false;
+
+type Urgency = { level: 'now' | 'soon' | 'normal'; label: string };
+const URGENCY_RANK = { now: 0, soon: 1, normal: 2 } as const;
+
+/** Whole days from today (IST business date) to an ISO date; null when the date is unusable. */
+function daysFromToday(value: unknown): number | null {
+  const iso = String(value || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  const [ty, tm, td] = today.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86400000);
+}
+
+/**
+ * How pressing a pending request is, from data the queue already returns. A leave, WFH or flex
+ * request is judged by how close its date is; a correction always concerns a past date, so it is
+ * judged by how long it has waited. The label carries the meaning; colour only repeats it.
+ */
+function urgencyFor(item: any, nowMs: number | null): Urgency {
+  if (item.type === 'correction') {
+    const created = Date.parse(String(item.created_at || '').replace(' ', 'T') + 'Z');
+    if (!nowMs || Number.isNaN(created)) return { level: 'normal', label: '' };
+    const waited = Math.floor((nowMs - created) / 86400000);
+    if (waited >= 3) return { level: 'soon', label: `Waiting ${waited} days` };
+    return {
+      level: 'normal',
+      label: waited >= 1 ? `Waiting ${waited} day${waited === 1 ? '' : 's'}` : 'New today',
+    };
+  }
+  const diff = daysFromToday(item.date);
+  if (diff === null) return { level: 'normal', label: '' };
+  if (diff < 0) return { level: 'now', label: 'Date passed' };
+  if (diff === 0) return { level: 'now', label: 'Today' };
+  if (diff === 1) return { level: 'soon', label: 'Tomorrow' };
+  if (diff <= 3) return { level: 'soon', label: `In ${diff} days` };
+  return { level: 'normal', label: `In ${diff} days` };
+}
+
+function requestTypeLabel(item: any): string {
+  if (item.type === 'leave') {
+    const days = Number(item.days);
+    const span = item.half_day ? 'half day' : days > 0 ? `${days} day${days === 1 ? '' : 's'}` : '';
+    return span ? `Leave · ${span}` : 'Leave';
+  }
+  if (item.type === 'wfh') return 'WFH';
+  if (item.type === 'correction') return 'Attendance correction';
+  return 'Flex start';
+}
+
+function sentenceCase(value: unknown): string {
+  const text = String(value || 'Activity')
+    .replaceAll('_', ' ')
+    .toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 function AdminSelfAttendanceCard() {
   const { user, notify } = useApp();
@@ -169,7 +226,7 @@ function AdminSelfAttendanceCard() {
 
   // One line: who you are today, and the single action that fits.
   return (
-    <Card className={styles.selfStrip} aria-label="Your attendance">
+    <section className={styles.duty} aria-label="Your attendance">
       <span className={`${styles.selfDot} ${tone}`} aria-hidden="true" />
       <div className={styles.selfText}>
         <b>Your attendance</b>
@@ -229,7 +286,7 @@ function AdminSelfAttendanceCard() {
           )}
         </div>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -248,6 +305,10 @@ export default function AdminHomeClient() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const adminRequest = useRef(0);
   const adminDashboardLoaded = useRef(false);
+  const [playEntrance] = useState(() => !overviewHasEntered);
+  useEffect(() => {
+    overviewHasEntered = true;
+  }, []);
   const [adminSections, setAdminSections] = useState({
     dashboard: false,
     approvals: false,
@@ -321,6 +382,22 @@ export default function AdminHomeClient() {
 
   const presentPct = stats.employees ? Math.round((stats.present / stats.employees) * 100) : 0;
   const exits: any[] = data?.temporaryExits || [];
+  const headcount = stats.employees || 0;
+  const presentCount = stats.present || 0;
+  const onTimeCount = stats.onTime ?? 0;
+  const lateCount = stats.late ?? 0;
+  const otherPresent = Math.max(0, presentCount - onTimeCount - lateCount);
+  const awayCount = data?.officeHoliday ? 0 : Math.max(0, headcount - presentCount);
+  const statsReady = !loading && adminSections.dashboard;
+  const share = (value: unknown) =>
+    headcount > 0 ? Math.min(100, Math.round((Number(value || 0) / headcount) * 100)) : 0;
+  const nowMs = lastUpdated ? lastUpdated.getTime() : null;
+  // Most pressing first; the server's oldest-first order is kept within each level.
+  const queue = approvals
+    .map((item, index) => ({ item, index, urgency: urgencyFor(item, nowMs) }))
+    .sort(
+      (a, b) => URGENCY_RANK[a.urgency.level] - URGENCY_RANK[b.urgency.level] || a.index - b.index,
+    );
   // System health: silent when fine, one warning bar when a real check fails.
   const healthIssues = !adminSections.health
     ? []
@@ -331,7 +408,9 @@ export default function AdminHomeClient() {
   const canOpenSettings = isSuperAdminUser(user) || user?.capabilities?.includes('office_settings');
 
   return (
-    <div className={`${styles.adminOverviewPage} admin-overview-page`}>
+    <div
+      className={`${styles.adminOverviewPage} admin-overview-page${playEntrance ? ' ' + styles.enter : ''}`}
+    >
       {error && (
         <div className="admin-page-error" role="alert">
           <CircleAlert size={16} />
@@ -347,25 +426,28 @@ export default function AdminHomeClient() {
           </button>
         </div>
       )}
-      <PageTitle
-        eyebrow={formatDate(today, {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        }).toUpperCase()}
-        title={`${adminGreeting}, ${user?.full_name?.split(' ')[0] || ''}.`}
-        action={
-          <div className={styles.titleActions}>
-            <Link href="/admin/team" className="button button-soft">
-              <Plus size={17} /> Add a person
-            </Link>
-            <Link href="/admin/attendance" className="button button-primary">
-              <Fingerprint size={17} /> Open attendance
-            </Link>
-          </div>
-        }
-      />
+      <section className={`${styles.hero} command-hero`}>
+        <PageTitle
+          eyebrow={formatDate(today, {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          }).toUpperCase()}
+          title={`${adminGreeting}, ${user?.full_name?.split(' ')[0] || ''}.`}
+          action={
+            <div className={styles.titleActions}>
+              <Link href="/admin/team" className="button button-soft">
+                <Plus size={17} /> Add a person
+              </Link>
+              <Link href="/admin/attendance" className="button button-primary">
+                <Fingerprint size={17} /> Open attendance
+              </Link>
+            </div>
+          }
+        />
+        <AdminSelfAttendanceCard />
+      </section>
       <div className="admin-mobile-command-strip" aria-label="Admin quick actions">
         <Link href="/admin/attendance">
           <Fingerprint size={17} />
@@ -399,210 +481,135 @@ export default function AdminHomeClient() {
           )}
         </div>
       )}
-      <AdminSelfAttendanceCard />
-      <div className={`${styles.sectionHead} section-head`}>
-        <div>
-          <h2>Workplace pulse</h2>
-          <p className={styles.updated}>
-            {data?.officeHoliday
-              ? `${data.holidayName || 'Office holiday'} · attendance not expected`
-              : lastUpdated
-                ? 'Updated ' +
-                  new Intl.DateTimeFormat('en-IN', {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                    timeZone: 'Asia/Kolkata',
-                  }).format(lastUpdated) +
-                  ' IST'
-                : 'Updating…'}
-          </p>
-        </div>
-      </div>
-      <div className={`${styles.statGrid} stat-grid`}>
-        {[
-          {
-            label: 'In office',
-            value: stats.present,
-            meta: `${presentPct}% of ${stats.employees || 0} people`,
-            icon: Fingerprint,
-            tone: 'green',
-            status: 'PRESENT',
-          },
-          {
-            label: 'Remote',
-            value: stats.approvedWfh,
-            meta: 'Approved WFH',
-            icon: House,
-            tone: 'blue',
-            status: 'WFH',
-          },
-          {
-            label: 'On leave',
-            value: stats.onLeave,
-            meta: 'Approved leave',
-            icon: CalendarDays,
-            tone: 'gold',
-            status: 'LEAVE',
-          },
-          {
-            label: 'Absent',
-            value: stats.absent,
-            meta: 'After cutoff',
-            icon: CircleAlert,
-            tone: 'rose',
-            status: 'ABSENT',
-          },
-        ].map((item) => (
-          // Each tile opens today's attendance table filtered to the people it counts.
-          <Link
-            key={item.label}
-            className={styles.statLink}
-            href={'/admin/attendance?status=' + item.status}
-            aria-label={'See who is ' + item.label.toLowerCase() + ' today'}
-          >
-            <Card className="stat-card">
-              <div className={`stat-icon stat-${item.tone}`}>
-                <item.icon size={18} />
-              </div>
-              <div className="stat-label">{item.label}</div>
-              <div className="stat-value">
-                {loading || !adminSections.dashboard ? '—' : (item.value ?? 0)}
-              </div>
-              <div className="stat-meta">{item.meta}</div>
-            </Card>
-          </Link>
-        ))}
-      </div>
-      <div className={`${styles.homeGrid} admin-home-grid`}>
-        <Card className="admin-review-preview">
-          <CardHeading
-            title="Next to review"
-            subtitle={
-              stats.pending
-                ? String(stats.pending) +
-                  ' request' +
-                  (stats.pending === 1 ? '' : 's') +
-                  ' in your queue.'
-                : 'Your queue is clear.'
-            }
-            action={
-              <Link className="tiny-arrow" href="/admin/approvals" aria-label="Open review queue">
-                <ArrowUpRight size={17} />
-              </Link>
-            }
-          />
-          {!adminSections.approvals ? (
-            <div className="admin-data-unavailable">
-              <CircleAlert size={15} />
-              <span>Review queue could not be loaded.</span>
-              <button type="button" className="text-button" onClick={() => void load()}>
-                Retry
-              </button>
-            </div>
-          ) : approvals.length ? (
-            <div className="review-preview-list">
-              {approvals.slice(0, 4).map((item) => (
-                <Link
-                  className="review-preview-item"
-                  key={item.type + '-' + item.id}
-                  href="/admin/approvals"
-                >
-                  <span className="review-preview-icon">
-                    {item.type === 'leave' ? (
-                      <CalendarDays size={15} />
-                    ) : item.type === 'wfh' ? (
-                      <House size={15} />
-                    ) : item.type === 'correction' ? (
-                      <Fingerprint size={15} />
-                    ) : (
-                      <Clock3 size={15} />
-                    )}
-                  </span>
-                  <span>
-                    <b>{item.full_name}</b>
-                    <small>
-                      {item.type === 'leave'
-                        ? 'Leave'
-                        : item.type === 'wfh'
-                          ? 'WFH'
-                          : item.type === 'correction'
-                            ? 'Attendance correction'
-                            : 'Flex start'}{' '}
-                      · {formatDate(item.date, { day: 'numeric', month: 'short' })}
-                    </small>
-                  </span>
-                  <ArrowRight size={14} />
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="queue-clear">
-              <span>
-                <Check size={17} />
-              </span>
-              <b>All caught up</b>
-              <small>No pending requests right now.</small>
-            </div>
-          )}
-        </Card>
-        <Card className="team-presence">
-          <CardHeading
-            title="Today at Pune HQ"
-            subtitle={
-              data?.officeHoliday
-                ? `${data.holidayName || 'Office closed'} · attendance not expected.`
-                : 'Standard hours 9:00 AM — 6:00 PM'
-            }
-            action={
-              <Link
-                className="tiny-arrow"
-                href="/admin/attendance"
-                aria-label="Open live attendance"
-              >
-                <ArrowUpRight size={17} />
-              </Link>
-            }
-          />
-          <div className="presence-visual">
-            <div
-              className="presence-donut"
-              style={{ '--progress': `${presentPct}%` } as React.CSSProperties}
-            >
-              <div>
-                <b>
-                  {loading ? '—' : stats.present || 0}
-                  <small>/{stats.employees || 0}</small>
-                </b>
-                <span>checked in</span>
-              </div>
-            </div>
-            <div className="presence-legend">
-              <div>
-                <i className="legend-dot legend-done" />
-                <span>On time</span>
-                <b>{stats.onTime ?? 0}</b>
-              </div>
-              <div>
-                <i className="legend-dot legend-late" />
-                <span>Late entry</span>
-                <b>{stats.late ?? 0}</b>
-              </div>
-              <div>
-                <i className="legend-dot legend-away" />
-                <span>{data?.officeHoliday ? 'Scheduled holiday' : 'Not checked in'}</span>
-                <b>
-                  {data?.officeHoliday
-                    ? 0
-                    : Math.max(0, (stats.employees || 0) - (stats.present || 0))}
-                </b>
-              </div>
-              <div>
-                <i className="legend-dot legend-out" />
-                <span>Temporary exit</span>
-                <b>{stats.outNow ?? 0}</b>
-              </div>
-            </div>
+      <section className={styles.cluster} aria-labelledby="workplace-pulse-heading">
+        <header className={styles.clusterHead}>
+          <div>
+            <h2 id="workplace-pulse-heading">Workplace pulse</h2>
+            <p className={styles.updated}>
+              {data?.officeHoliday
+                ? `${data.holidayName || 'Office holiday'} · attendance not expected`
+                : lastUpdated
+                  ? 'Updated ' +
+                    new Intl.DateTimeFormat('en-IN', {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      timeZone: 'Asia/Kolkata',
+                    }).format(lastUpdated) +
+                    ' IST'
+                  : 'Updating…'}
+            </p>
           </div>
+          <Link className={styles.headLink} href="/admin/attendance">
+            Live attendance <ArrowUpRight size={15} />
+          </Link>
+        </header>
+        <div className={`${styles.pulseGrid} pulse-grid`}>
+          {[
+            {
+              label: 'In office',
+              value: stats.present,
+              meta: `${presentPct}% of ${headcount} people`,
+              icon: Fingerprint,
+              tone: styles.toneGreen,
+              status: 'PRESENT',
+            },
+            {
+              label: 'Remote',
+              value: stats.approvedWfh,
+              meta: 'Approved WFH',
+              icon: House,
+              tone: styles.toneNeutral,
+              status: 'WFH',
+            },
+            {
+              label: 'On leave',
+              value: stats.onLeave,
+              meta: 'Approved leave',
+              icon: CalendarDays,
+              tone: styles.toneGold,
+              status: 'LEAVE',
+            },
+            {
+              label: 'Absent',
+              value: stats.absent,
+              meta: 'After cutoff',
+              icon: CircleAlert,
+              tone: styles.toneRed,
+              status: 'ABSENT',
+            },
+          ].map((item) => (
+            // Each cell opens today's attendance table filtered to the people it counts.
+            <Link
+              key={item.label}
+              className={`${styles.cell} ${item.tone} pulse-cell`}
+              href={'/admin/attendance?status=' + item.status}
+              aria-label={'See who is ' + item.label.toLowerCase() + ' today'}
+            >
+              <span className={styles.cellLabel}>
+                {item.label}
+                <item.icon size={16} aria-hidden="true" />
+              </span>
+              <span className={styles.cellValue}>{statsReady ? (item.value ?? 0) : '—'}</span>
+              <span className={styles.cellMeta}>{item.meta}</span>
+              <span className={styles.cellBar} aria-hidden="true">
+                <i style={{ transform: `scaleX(${statsReady ? share(item.value) / 100 : 0})` }} />
+              </span>
+            </Link>
+          ))}
+        </div>
+        <div className={styles.presence}>
+          <div className={styles.presenceHead}>
+            <h3>Today at Pune HQ</h3>
+            <p>
+              {data?.officeHoliday
+                ? `${data.holidayName || 'Office closed'} · attendance not expected.`
+                : 'Standard hours 9:00 AM — 6:00 PM'}
+            </p>
+          </div>
+          <div
+            className={`${styles.presenceBar}${statsReady ? ' ' + styles.barReady : ''}`}
+            role="img"
+            aria-label={`${presentCount} of ${headcount} checked in: ${onTimeCount} on time, ${lateCount} late, ${awayCount} not checked in`}
+          >
+            {onTimeCount > 0 && (
+              <i className={styles.segOnTime} style={{ flexGrow: onTimeCount }} />
+            )}
+            {lateCount > 0 && <i className={styles.segLate} style={{ flexGrow: lateCount }} />}
+            {otherPresent > 0 && (
+              <i className={styles.segOther} style={{ flexGrow: otherPresent }} />
+            )}
+            {awayCount > 0 && <i className={styles.segAway} style={{ flexGrow: awayCount }} />}
+          </div>
+          <dl className={styles.legend}>
+            <div>
+              <dt>
+                <i className={styles.segOnTime} />
+                On time
+              </dt>
+              <dd>{statsReady ? onTimeCount : '—'}</dd>
+            </div>
+            <div>
+              <dt>
+                <i className={styles.segLate} />
+                Late entry
+              </dt>
+              <dd>{statsReady ? lateCount : '—'}</dd>
+            </div>
+            <div>
+              <dt>
+                <i className={styles.segAway} />
+                {data?.officeHoliday ? 'Scheduled holiday' : 'Not checked in'}
+              </dt>
+              <dd>{statsReady ? awayCount : '—'}</dd>
+            </div>
+            <div>
+              <dt>
+                <i className={styles.segOut} />
+                Temporary exit
+              </dt>
+              <dd>{statsReady ? (stats.outNow ?? 0) : '—'}</dd>
+            </div>
+          </dl>
           {exits.length > 0 && (
             <ul className={styles.exitList} aria-label="Currently out employees">
               {exits.map((row: any) => (
@@ -619,29 +626,102 @@ export default function AdminHomeClient() {
               ))}
             </ul>
           )}
-        </Card>
-      </div>
-      <div className={styles.lowerGrid}>
-        <Card className="activity-card">
-          <CardHeading
-            title="Recent activity"
-            action={
-              <div className={styles.titleActions}>
-                <button
-                  type="button"
-                  className="button button-soft button-small"
-                  onClick={() => setAnnouncementOpen(true)}
-                >
-                  <Megaphone size={15} /> New announcement
-                </button>
-                {user?.capabilities?.includes('audit_trail') && (
-                  <Link className="tiny-arrow" href="/admin/audit" aria-label="Open audit trail">
-                    <ArrowUpRight size={17} />
+        </div>
+      </section>
+      <div className={styles.split}>
+        <section className={`${styles.panel} ops-queue`} aria-labelledby="review-queue-heading">
+          <header className={styles.panelHead}>
+            <div>
+              <h2 id="review-queue-heading">Next to review</h2>
+              <p>
+                {stats.pending
+                  ? String(stats.pending) +
+                    ' request' +
+                    (stats.pending === 1 ? '' : 's') +
+                    ' in your queue, most pressing first.'
+                  : 'Your queue is clear.'}
+              </p>
+            </div>
+            <Link
+              className={styles.headLink}
+              href="/admin/approvals"
+              aria-label="Open review queue"
+            >
+              Open queue <ArrowUpRight size={15} />
+            </Link>
+          </header>
+          {!adminSections.approvals ? (
+            <div className="admin-data-unavailable">
+              <CircleAlert size={15} />
+              <span>Review queue could not be loaded.</span>
+              <button type="button" className="text-button" onClick={() => void load()}>
+                Retry
+              </button>
+            </div>
+          ) : queue.length ? (
+            <ul className={styles.queue}>
+              {queue.slice(0, 5).map(({ item, urgency }) => (
+                <li key={item.type + '-' + item.id}>
+                  <Link
+                    className={`${styles.queueRow} ${styles[urgency.level]}`}
+                    href="/admin/approvals"
+                  >
+                    <span className={styles.queueIcon} aria-hidden="true">
+                      {item.type === 'leave' ? (
+                        <CalendarDays size={16} />
+                      ) : item.type === 'wfh' ? (
+                        <House size={16} />
+                      ) : item.type === 'correction' ? (
+                        <Fingerprint size={16} />
+                      ) : (
+                        <Clock3 size={16} />
+                      )}
+                    </span>
+                    <span className={styles.queueText}>
+                      <b>{item.full_name}</b>
+                      <small>
+                        {requestTypeLabel(item)} ·{' '}
+                        {formatDate(item.date, { day: 'numeric', month: 'short' })}
+                      </small>
+                    </span>
+                    {urgency.label && <span className={styles.queueDue}>{urgency.label}</span>}
+                    <span className={styles.queueAction}>
+                      Review <ArrowRight size={14} aria-hidden="true" />
+                    </span>
                   </Link>
-                )}
-              </div>
-            }
-          />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="queue-clear">
+              <span>
+                <Check size={17} />
+              </span>
+              <b>All caught up</b>
+              <small>No pending requests right now.</small>
+            </div>
+          )}
+        </section>
+        <section className={styles.panel} aria-labelledby="recent-activity-heading">
+          <header className={styles.panelHead}>
+            <div>
+              <h2 id="recent-activity-heading">Recent activity</h2>
+            </div>
+            <div className={styles.titleActions}>
+              <button
+                type="button"
+                className="button button-soft button-small"
+                onClick={() => setAnnouncementOpen(true)}
+              >
+                <Megaphone size={15} /> New announcement
+              </button>
+              {user?.capabilities?.includes('audit_trail') && (
+                <Link className={styles.headLink} href="/admin/audit" aria-label="Open audit trail">
+                  Audit trail <ArrowUpRight size={15} />
+                </Link>
+              )}
+            </div>
+          </header>
           {!adminSections.activity ? (
             <div className="admin-data-unavailable">
               <CircleAlert size={15} />
@@ -651,25 +731,23 @@ export default function AdminHomeClient() {
               </button>
             </div>
           ) : activity.length ? (
-            <div className="activity-feed">
-              {activity.slice(0, 4).map((item) => (
-                <div className="activity-item" key={item.id}>
-                  <span className="activity-dot" />
-                  <div>
-                    <b>{String(item.action || 'Activity').replaceAll('_', ' ')}</b>
-                    <small>
-                      {item.actor_name || 'System'} · {formatTime(item.created_at)}
-                    </small>
-                  </div>
+            <ol className={styles.log}>
+              {activity.slice(0, 5).map((item) => (
+                <li key={item.id}>
+                  <time>{formatTime(item.created_at)}</time>
                   <span>
-                    {formatDate(String(item.created_at).slice(0, 10), {
-                      day: 'numeric',
-                      month: 'short',
-                    })}
+                    <b>{sentenceCase(item.action)}</b>
+                    <small>
+                      {item.actor_name || 'System'} ·{' '}
+                      {formatDate(String(item.created_at).slice(0, 10), {
+                        day: 'numeric',
+                        month: 'short',
+                      })}
+                    </small>
                   </span>
-                </div>
+                </li>
               ))}
-            </div>
+            </ol>
           ) : (
             <div className="queue-clear">
               <span>
@@ -679,7 +757,7 @@ export default function AdminHomeClient() {
               <small>Workspace events will appear here.</small>
             </div>
           )}
-        </Card>
+        </section>
       </div>
       {announcementOpen && (
         <Modal
