@@ -201,6 +201,20 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "learning_allowances",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "created_at",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
@@ -212,6 +226,21 @@
     {
       "collectionGroup": "email_outbox",
       "fieldPath": "html_body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "company_policies",
+      "fieldPath": "body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "confidential_grievances",
+      "fieldPath": "description",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "confidential_grievances",
+      "fieldPath": "resolution_notes",
       "indexes": []
     }
   ]

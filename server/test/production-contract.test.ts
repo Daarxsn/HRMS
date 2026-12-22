@@ -38,6 +38,7 @@ const workplace = fs.readFileSync(path.join(root, 'src/routes/workplace.mts'), '
 const workplaceStore = fs.readFileSync(path.join(root, 'src/store/workplace-store.mts'), 'utf8');
 const admin = fs.readFileSync(path.join(root, 'src/routes/admin.mts'), 'utf8');
 const enterprise = fs.readFileSync(path.join(root, 'src/routes/enterprise.mts'), 'utf8');
+const hrStore = fs.readFileSync(path.join(root, 'src/store/hr-store.mts'), 'utf8');
 const enterpriseMigration = fs.readFileSync(
   path.join(root, 'migrations/006_enterprise_hr.sql'),
   'utf8',
@@ -239,7 +240,7 @@ assert.match(enterprise, /SESSION_REVOKED/);
 assert.match(enterprise, /SESSION_REVOKED/);
 assert.match(enterprise, /SEPARATION_STARTED/);
 assert.match(enterprise, /completed separation cannot be reopened or cancelled/);
-assert.match(enterprise, /const result=await transaction\(async\(connection\)=>/);
+assert.match(hrStore, /const result=await transaction\(async\(connection\)=>/);
 assert.match(enterpriseMigration, /CREATE TABLE IF NOT EXISTS employee_documents/);
 assert.match(enterpriseMigration, /CREATE TABLE IF NOT EXISTS onboarding_tasks/);
 assert.match(enterpriseMigration, /CREATE TABLE IF NOT EXISTS company_assets/);
@@ -309,7 +310,8 @@ assert.match(objectStorage, /BLOB_READ_WRITE_TOKEN/);
 assert.match(objectStorage, /access:'private'|access: 'private'/);
 assert.match(enterprise, /router\.use\('\/admin', requireAdmin\)/);
 assert.match(enterprise, /add\('private_object_storage'/);
-assert.match(enterprise, /employee_documents WHERE id=:id AND employee_id=:employee/);
+assert.match(hrStore, /employee_documents WHERE id=:id AND employee_id=:employee/);
+assert.match(enterprise, /getOwnDocument\(req\.params\.id, req\.user\.id\)/);
 assert.match(validate, /LIMIT_FILE_SIZE/);
 assert.match(auth, /googleLoginLimiter/);
 assert.match(auth, /claims\.email_verified !== true/);
@@ -345,7 +347,8 @@ assert.match(vercel, /img-src 'self' data: blob: https:\/\/\*\.googleusercontent
 
 assert.match(workplace, /router\.post\('\/calendar', requireAdmin/);
 assert.match(enterprise, /router\.get\('\/employee\/documents'/);
-assert.match(enterprise, /employee_documents WHERE id=:id AND employee_id=:employee/);
+assert.match(hrStore, /employee_documents WHERE id=:id AND employee_id=:employee/);
+assert.match(enterprise, /getOwnDocument\(req\.params\.id, req\.user\.id\)/);
 
 assert.match(admin, /router\.get\('\/reports\.csv'/);
 assert.match(admin, /Content-Type','text\/csv; charset=utf-8/);

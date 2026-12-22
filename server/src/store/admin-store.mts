@@ -267,6 +267,32 @@ const emailTaken = () =>
     status: 409,
   });
 
+/** How many active super administrators there are, read inside a Firestore transaction. */
+export async function countSuperAdminsFirestore(tx: FirebaseFirestore.Transaction) {
+  const people = await tx.get(
+    firestore()
+      .collection('employees')
+      .where(
+        Filter.or(
+          Filter.where('role', '==', 'SUPER_ADMIN'),
+          Filter.where('user_type', '==', 'SUPER_ADMIN'),
+        ),
+      ),
+  );
+  return docs(people).filter((e) => e.status === 'ACTIVE').length;
+}
+/**
+ * The same on MySQL, which must lock them: two super admins leaving at once would otherwise each
+ * count the other and leave nobody. One of the two now waits (or is retried after a deadlock) and is
+ * refused.
+ */
+export async function lockSuperAdminsMysql(connection: any): Promise<number> {
+  const [supers]: any = await connection.execute(
+    "SELECT id FROM employees WHERE (role = 'SUPER_ADMIN' OR user_type = 'SUPER_ADMIN') AND status = 'ACTIVE' FOR UPDATE",
+  );
+  return supers.length;
+}
+
 /**
  * Updates an employee's columns and returns the row as it was before. With `endSessions`, also
  * bumps session_version and revokes every open session, so the change applies at once everywhere.
@@ -284,22 +310,7 @@ export async function updateEmployee(
       const ref = db.collection('employees').doc(String(id));
       const snap = await tx.get(ref);
       const target: any = snap.exists ? { id: snap.id, ...(snap.data() as any) } : undefined;
-      await authorize(
-        target,
-        async () =>
-          docs(
-            await tx.get(
-              db
-                .collection('employees')
-                .where(
-                  Filter.or(
-                    Filter.where('role', '==', 'SUPER_ADMIN'),
-                    Filter.where('user_type', '==', 'SUPER_ADMIN'),
-                  ),
-                ),
-            ),
-          ).filter((e) => e.status === 'ACTIVE').length,
-      );
+      await authorize(target, () => countSuperAdminsFirestore(tx));
       const update: Record<string, any> = { ...changes };
       if (typeof update.wfh_enabled === 'boolean') update.wfh_enabled = update.wfh_enabled ? 1 : 0;
       if (update.el_opening_balance !== undefined)
@@ -342,14 +353,7 @@ export async function updateEmployee(
       { id },
     );
     const target = rows[0];
-    await authorize(target, async () => {
-      // Locks them: two super admins stepping down at once would otherwise each count the other and
-      // leave nobody. One of the two now waits (or is retried after a deadlock) and is refused.
-      const [supers]: any = await connection.execute(
-        "SELECT id FROM employees WHERE (role = 'SUPER_ADMIN' OR user_type = 'SUPER_ADMIN') AND status = 'ACTIVE' FOR UPDATE",
-      );
-      return supers.length;
-    });
+    await authorize(target, () => lockSuperAdminsMysql(connection));
     if (
       changes.email !== undefined &&
       String(changes.email).toLowerCase() !== String(target.email).toLowerCase()

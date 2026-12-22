@@ -4,7 +4,6 @@ import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import multer from 'multer';
 import { z } from 'zod';
-import { query, transaction } from '../db.mts';
 import {
   audit,
   notify,
@@ -24,6 +23,51 @@ import {
 import { indiaDate, isBirthdayToday } from '../policy.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails, dispatchWorkflowStatusEmail } from '../email-routing.mts';
+import {
+  employeeExists,
+  listActiveStaffIds,
+  updateEmployee,
+  type Authorize,
+} from '../store/admin-store.mts';
+import { isOwnAttachment } from '../store/leave-store.mts';
+import {
+  acknowledgePolicy,
+  createOnboardingTask,
+  createSeparation,
+  getDocument,
+  getHrOverview,
+  getLifecycle,
+  getOwnDocument,
+  getSecuritySummary,
+  insertAsset,
+  insertDocument,
+  insertEmergencyContact,
+  insertHistory,
+  insertPolicy,
+  listAcknowledgements,
+  listAssets,
+  listOwnDocuments,
+  listPolicies,
+  listPublishedPolicies,
+  listSeparations,
+  probe,
+  updateAsset,
+  updateOnboardingTask,
+  updatePolicy,
+  updateSeparation,
+} from '../store/hr-store.mts';
+import {
+  createClaim,
+  ensureBirthdayPass,
+  getDateOfBirth,
+  insertGrievance,
+  listClaims,
+  listGrievances,
+  listOwnClaims,
+  reviewClaim,
+  trackGrievance,
+  updateGrievance,
+} from '../store/benefits-store.mts';
 
 const router = Router();
 router.use(requireAuth);
@@ -60,32 +104,30 @@ const adminOnly = (req) => {
 // A separation ends in employees.status='INACTIVE', so it must honour the same protections the
 // user routes already enforce: a plain Admin cannot take down a Super Administrator, nobody can
 // separate their own account, and the last active Super Administrator cannot be removed.
-const assertMayDeactivate = async (req, employeeId, connection = null) => {
-  const run = async (sql, params = {}) =>
-    connection ? (await connection.execute(sql, params))[0] : query(sql, params);
-  if (employeeId === req.user.id)
-    throw Object.assign(new Error('You cannot separate your own administrator account.'), {
-      status: 400,
-    });
-  const targetRows = await run('SELECT id,role,user_type FROM employees WHERE id=:id LIMIT 1', {
-    id: employeeId,
-  });
-  const target = targetRows[0];
-  if (!target) throw Object.assign(new Error('Employee not found.'), { status: 404 });
-  if (target.role !== 'SUPER_ADMIN' && target.user_type !== 'SUPER_ADMIN') return;
-  if (!isSuperAdmin(req.user))
-    throw Object.assign(
-      new Error('Only a Super Administrator can separate another Super Administrator account.'),
-      { status: 403 },
-    );
-  const countRows = await run(
-    "SELECT COUNT(*) AS count FROM employees WHERE (role='SUPER_ADMIN' OR user_type='SUPER_ADMIN') AND status='ACTIVE'",
-  );
-  if (Number(countRows[0]?.count || 0) <= 1)
-    throw Object.assign(
-      new Error('Cannot separate the last active Super Administrator in the organization.'),
-      { status: 400 },
-    );
+// Runs inside the transaction that makes the change, on the locked employee.
+const mayDeactivate =
+  (req): Authorize =>
+  async (target, countActiveSuperAdmins) => {
+    if (!target) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    if (target.id === req.user.id)
+      throw Object.assign(new Error('You cannot separate your own administrator account.'), {
+        status: 400,
+      });
+    if (target.role !== 'SUPER_ADMIN' && target.user_type !== 'SUPER_ADMIN') return;
+    if (!isSuperAdmin(req.user))
+      throw Object.assign(
+        new Error('Only a Super Administrator can separate another Super Administrator account.'),
+        { status: 403 },
+      );
+    if ((await countActiveSuperAdmins()) <= 1)
+      throw Object.assign(
+        new Error('Cannot separate the last active Super Administrator in the organization.'),
+        { status: 400 },
+      );
+  };
+const assertEmployeeExists = async (id) => {
+  if (!(await employeeExists(id)))
+    throw Object.assign(new Error('Employee not found.'), { status: 404 });
 };
 const signatureOk = (buffer, contentType) => {
   if (contentType === 'application/pdf') return buffer.subarray(0, 4).equals(Buffer.from('%PDF'));
@@ -112,10 +154,7 @@ const progress = (tasks) => {
 router.get(
   '/employee/documents',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      `SELECT id,document_type,title,description,original_filename,content_type,size_bytes,issued_on,expires_on,status,created_at FROM employee_documents WHERE employee_id=:employee AND status<>'ARCHIVED' ORDER BY COALESCE(expires_on,'9999-12-31') ASC,created_at DESC`,
-      { employee: req.user.id },
-    );
+    const rows = await listOwnDocuments(req.user.id);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({ documents: rows });
   }),
@@ -123,21 +162,18 @@ router.get(
 router.get(
   '/employee/documents/:id',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      `SELECT object_key,original_filename,content_type FROM employee_documents WHERE id=:id AND employee_id=:employee AND status<>'ARCHIVED' LIMIT 1`,
-      { id: req.params.id, employee: req.user.id },
-    );
-    if (!rows[0]?.object_key)
+    const document = await getOwnDocument(req.params.id, req.user.id);
+    if (!document?.object_key)
       throw Object.assign(new Error('Document not found.'), { status: 404 });
-    const file = await readObject(rows[0].object_key);
+    const file = await readObject(document.object_key);
     res.setHeader(
       'Content-Type',
-      rows[0].content_type || file.contentType || 'application/octet-stream',
+      document.content_type || file.contentType || 'application/octet-stream',
     );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename*=UTF-8''${encodeURIComponent(rows[0].original_filename || 'document')}`,
+      `attachment; filename*=UTF-8''${encodeURIComponent(document.original_filename || 'document')}`,
     );
     res.setHeader('Cache-Control', 'private, no-store');
     if (file.kind === 'buffer') {
@@ -163,47 +199,28 @@ router.get(
 router.get(
   '/policies',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      `SELECT p.id,p.title,p.category,p.version,p.body,p.status,p.published_at,
-    CASE WHEN a.id IS NULL THEN 0 ELSE 1 END acknowledged,
-    a.acknowledged_at, a.ip_address, a.user_agent
-    FROM company_policies p
-    LEFT JOIN policy_acknowledgements a ON a.policy_id=p.id AND a.employee_id=:employee
-    WHERE p.status='PUBLISHED'
-    ORDER BY p.published_at DESC,p.created_at DESC`,
-      { employee: req.user.id },
-    );
+    const rows = await listPublishedPolicies(req.user.id);
     res.json({ policies: rows });
   }),
 );
 router.post(
   '/policies/:id/acknowledge',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      "SELECT id,title FROM company_policies WHERE id=:id AND status='PUBLISHED' LIMIT 1",
-      { id: req.params.id },
-    );
-    if (!rows[0])
-      throw Object.assign(new Error('Policy not found or not published.'), { status: 404 });
     const userAgent = req.get('user-agent')?.slice(0, 500) || null;
-    await query(
-      `INSERT INTO policy_acknowledgements (id,policy_id,employee_id,acknowledged_at,ip_address,user_agent)
-    VALUES (:id,:policy,:employee,UTC_TIMESTAMP(),:ip,:ua)
-    ON DUPLICATE KEY UPDATE acknowledged_at=VALUES(acknowledged_at),ip_address=VALUES(ip_address),user_agent=VALUES(user_agent)`,
-      {
-        id: crypto.randomUUID(),
-        policy: req.params.id,
-        employee: req.user.id,
-        ip: req.ip,
-        ua: userAgent,
-      },
-    );
+    const title = await acknowledgePolicy({
+      policyId: req.params.id,
+      employeeId: req.user.id,
+      ip: req.ip,
+      userAgent,
+    });
+    if (title === null)
+      throw Object.assign(new Error('Policy not found or not published.'), { status: 404 });
     await audit({
       actorId: req.user.id,
       action: 'POLICY_ACKNOWLEDGED',
       entityType: 'company_policy',
       entityId: req.params.id,
-      details: { title: rows[0].title, userAgent },
+      details: { title, userAgent },
       ipAddress: req.ip,
     });
     res.json({ ok: true });
@@ -213,15 +230,7 @@ router.get(
   '/admin/policies/:id/acknowledgements',
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const rows = await query(
-      `SELECT a.id,a.acknowledged_at,a.ip_address,a.user_agent,
-    e.id AS employee_id,e.full_name,e.employee_code,e.email,e.department
-    FROM policy_acknowledgements a
-    JOIN employees e ON e.id=a.employee_id
-    WHERE a.policy_id=:id
-    ORDER BY a.acknowledged_at DESC`,
-      { id: req.params.id },
-    );
+    const rows = await listAcknowledgements(req.params.id);
     res.json({ acknowledgements: rows });
   }),
 );
@@ -230,49 +239,19 @@ router.get(
   '/admin/overview',
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const [
+    const {
       headcount,
       departments,
       attendance,
-      attendanceTrendRows,
+      attendanceTrend: attendanceTrendRows,
       leave,
       onboarding,
       assets,
       policies,
       separations,
-      upcoming,
-      missingDocs,
-    ] = await Promise.all([
-      query(
-        `SELECT COUNT(*) total,SUM(status='ACTIVE') active,SUM(role='ADMIN' AND status='ACTIVE') admins FROM employees`,
-      ),
-      query(
-        `SELECT COALESCE(NULLIF(department,''),'Unassigned') department,COUNT(*) total FROM employees WHERE status='ACTIVE' GROUP BY COALESCE(NULLIF(department,''),'Unassigned') ORDER BY total DESC,department LIMIT 12`,
-      ),
-      query(
-        `SELECT COUNT(DISTINCT employee_id) present,SUM(status='LATE_ENTRY') late,SUM(status='ABSENT') absent FROM attendance_records WHERE attendance_date BETWEEN DATE_SUB(CURDATE(),INTERVAL 29 DAY) AND CURDATE()`,
-      ),
-      query(
-        `SELECT DATE_FORMAT(attendance_date,'%Y-%m') month,COUNT(DISTINCT employee_id) present,SUM(status='LATE_ENTRY') late,SUM(status='ABSENT') absent FROM attendance_records WHERE attendance_date>=DATE_SUB(CURDATE(),INTERVAL 5 MONTH) GROUP BY month ORDER BY month`,
-      ),
-      query(
-        `SELECT leave_type,SUM(CASE WHEN status='APPROVED' THEN days ELSE 0 END) approved,SUM(CASE WHEN status='PENDING' THEN days ELSE 0 END) pending,SUM(CASE WHEN status IN ('APPROVED','PENDING') THEN days ELSE 0 END) committed FROM leave_requests WHERE start_date>=DATE_FORMAT(CURDATE(),'%Y-01-01') GROUP BY leave_type ORDER BY leave_type`,
-      ),
-      query(`SELECT status,COUNT(*) total FROM onboarding_tasks GROUP BY status`),
-      query(`SELECT status,COUNT(*) total FROM company_assets GROUP BY status`),
-      query(
-        `SELECT p.id,p.title,p.category,p.version,p.status,p.published_at,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')) active_people,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements FROM company_policies p ORDER BY p.updated_at DESC LIMIT 12`,
-      ),
-      query(
-        `SELECT s.id,s.employee_id,s.separation_type,s.last_working_date,s.status,e.full_name,e.employee_code FROM separation_cases s JOIN employees e ON e.id=s.employee_id WHERE s.status IN ('OPEN','IN_PROGRESS') ORDER BY s.last_working_date ASC LIMIT 10`,
-      ),
-      query(
-        `SELECT id,full_name,employee_code,joined_on,probation_end_date FROM employees WHERE status='ACTIVE' AND probation_end_date IS NOT NULL AND probation_end_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(),INTERVAL 60 DAY) ORDER BY probation_end_date LIMIT 12`,
-      ),
-      query(
-        `SELECT e.id,e.full_name,e.employee_code FROM employees e LEFT JOIN employee_documents d ON d.employee_id=e.id AND d.status IN ('ACTIVE','EXPIRING') WHERE e.status='ACTIVE' GROUP BY e.id HAVING COUNT(d.id)=0 ORDER BY e.full_name LIMIT 20`,
-      ),
-    ]);
+      upcomingProbation: upcoming,
+      missingDocuments: missingDocs,
+    } = await getHrOverview();
     const onboardingSummary = onboarding.reduce((a, r) => {
       a[r.status] = Number(r.total);
       return a;
@@ -303,15 +282,15 @@ router.get(
     }));
     res.json({
       headcount: {
-        total: Number(headcount[0]?.total || 0),
-        active: Number(headcount[0]?.active || 0),
-        admins: Number(headcount[0]?.admins || 0),
+        total: Number(headcount?.total || 0),
+        active: Number(headcount?.active || 0),
+        admins: Number(headcount?.admins || 0),
       },
       departments: departments.map((x) => ({ ...x, total: Number(x.total) })),
       attendance30d: {
-        present: Number(attendance[0]?.present || 0),
-        late: Number(attendance[0]?.late || 0),
-        absent: Number(attendance[0]?.absent || 0),
+        present: Number(attendance?.present || 0),
+        late: Number(attendance?.late || 0),
+        absent: Number(attendance?.absent || 0),
       },
       attendanceTrend,
       leave: leaveSummary,
@@ -329,49 +308,9 @@ router.get(
   '/admin/employees/:id/lifecycle',
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const id = req.params.id;
-    const employeeRows = await query(
-      'SELECT id,employee_code,full_name,email,role,user_type,status,title,position,branch,department,phone,joined_on,probation_end_date,wfh_enabled,session_version FROM employees WHERE id=:id LIMIT 1',
-      { id },
-    );
-    const employee = employeeRows[0];
-    if (!employee) throw Object.assign(new Error('Employee not found.'), { status: 404 });
-    const [contacts, tasks, history, documents, assets, separation] = await Promise.all([
-      query(
-        'SELECT id,contact_name,relationship,phone,email,is_primary,created_at,updated_at FROM employee_emergency_contacts WHERE employee_id=:id ORDER BY is_primary DESC,contact_name',
-        { id },
-      ),
-      query(
-        'SELECT id,title,category,due_date,status,completed_at,notes FROM onboarding_tasks WHERE employee_id=:id ORDER BY (due_date IS NULL),due_date,title',
-        { id },
-      ),
-      query(
-        'SELECT id,event_type,effective_date,title,department,branch,notes,created_at FROM employment_history WHERE employee_id=:id ORDER BY effective_date DESC,created_at DESC',
-        { id },
-      ),
-      query(
-        "SELECT id,document_type,title,description,original_filename,content_type,size_bytes,issued_on,expires_on,status,created_at FROM employee_documents WHERE employee_id=:id ORDER BY COALESCE(expires_on,'9999-12-31') ASC,created_at DESC",
-        { id },
-      ),
-      query(
-        'SELECT id,asset_tag,name,category,serial_number,status,assigned_at,returned_at,notes FROM company_assets WHERE assigned_employee_id=:id ORDER BY updated_at DESC',
-        { id },
-      ),
-      query(
-        'SELECT id,separation_type,reason,last_working_date,status,notes,completed_at,created_at FROM separation_cases WHERE employee_id=:id ORDER BY created_at DESC LIMIT 1',
-        { id },
-      ),
-    ]);
-    res.json({
-      employee,
-      contacts,
-      tasks,
-      history,
-      documents,
-      assets,
-      separation: separation[0] || null,
-      onboardingProgress: progress(tasks),
-    });
+    const record = await getLifecycle(req.params.id);
+    if (!record) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    res.json({ ...record, onboardingProgress: progress(record.tasks) });
   }),
 );
 
@@ -389,37 +328,27 @@ router.post(
       }),
       req.body,
     );
-    const employee = await query('SELECT id FROM employees WHERE id=:id LIMIT 1', {
-      id: req.params.id,
-    });
-    if (!employee[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    await assertEmployeeExists(req.params.id);
     const id = crypto.randomUUID();
-    await transaction(async (connection) => {
-      await connection.execute(
-        'INSERT INTO onboarding_tasks (id,employee_id,title,category,due_date,notes,created_by) VALUES (:id,:employee,:title,:category,:dueDate,:notes,:admin)',
-        {
-          id,
-          employee: req.params.id,
-          title: input.title,
-          category: input.category,
-          dueDate: input.dueDate || null,
-          notes: input.notes || null,
-          admin: req.user.id,
-        },
-      );
-      await connection.execute(
-        `INSERT INTO audit_logs (id,actor_id,action,entity_type,entity_id,details_json,ip_address,created_at) VALUES (:id,:actor,:action,:entity,:entityId,:details,:ip,UTC_TIMESTAMP())`,
-        {
-          id: crypto.randomUUID(),
-          actor: req.user.id,
-          action: 'ONBOARDING_TASK_CREATED',
-          entity: 'onboarding_task',
-          entityId: id,
-          details: JSON.stringify({ employee_id: req.params.id, title: input.title }),
-          ip: req.ip,
-        },
-      );
-    });
+    await createOnboardingTask(
+      {
+        id,
+        employeeId: req.params.id,
+        title: input.title,
+        category: input.category,
+        dueDate: input.dueDate || null,
+        notes: input.notes || null,
+        actorId: req.user.id,
+      },
+      {
+        actorId: req.user.id,
+        action: 'ONBOARDING_TASK_CREATED',
+        entityType: 'onboarding_task',
+        entityId: id,
+        details: { employee_id: req.params.id, title: input.title },
+        ipAddress: req.ip,
+      },
+    );
     res.status(201).json({ ok: true, id });
   }),
 );
@@ -435,41 +364,19 @@ router.patch(
       }),
       req.body,
     );
-    await transaction(async (connection) => {
-      const [rows] = await connection.execute(
-        'SELECT id FROM onboarding_tasks WHERE id=:id LIMIT 1 FOR UPDATE',
-        { id: req.params.id },
-      );
-      if (!rows[0]) throw Object.assign(new Error('Onboarding task not found.'), { status: 404 });
-      if (input.status === 'COMPLETED')
-        await connection.execute(
-          'UPDATE onboarding_tasks SET status=:status,notes=:notes,completed_at=UTC_TIMESTAMP(),completed_by=:admin WHERE id=:id',
-          {
-            status: input.status,
-            notes: input.notes || null,
-            admin: req.user.id,
-            id: req.params.id,
-          },
-        );
-      else
-        await connection.execute(
-          'UPDATE onboarding_tasks SET status=:status,notes=:notes,completed_at=NULL,completed_by=NULL WHERE id=:id',
-          { status: input.status, notes: input.notes || null, id: req.params.id },
-        );
-      await connection.execute(
-        `INSERT INTO audit_logs (id,actor_id,action,entity_type,entity_id,details_json,ip_address,created_at)
-      VALUES (:id,:actor,:action,:entity,:entityId,:details,:ip,UTC_TIMESTAMP())`,
-        {
-          id: crypto.randomUUID(),
-          actor: req.user.id,
-          action: 'ONBOARDING_TASK_UPDATED',
-          entity: 'onboarding_task',
-          entityId: req.params.id,
-          details: JSON.stringify({ status: input.status }),
-          ip: req.ip,
-        },
-      );
-    });
+    const updated = await updateOnboardingTask(
+      req.params.id,
+      { status: input.status, notes: input.notes || null },
+      {
+        actorId: req.user.id,
+        action: 'ONBOARDING_TASK_UPDATED',
+        entityType: 'onboarding_task',
+        entityId: req.params.id,
+        details: { status: input.status },
+        ipAddress: req.ip,
+      },
+    );
+    if (!updated) throw Object.assign(new Error('Onboarding task not found.'), { status: 404 });
     res.json({ ok: true });
   }),
 );
@@ -498,25 +405,19 @@ router.post(
       }),
       req.body,
     );
-    const employee = await query('SELECT id FROM employees WHERE id=:id LIMIT 1', {
-      id: req.params.id,
-    });
-    if (!employee[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    await assertEmployeeExists(req.params.id);
     const id = crypto.randomUUID();
-    await query(
-      'INSERT INTO employment_history (id,employee_id,event_type,effective_date,title,department,branch,notes,created_by) VALUES (:id,:employee,:event,:effective,:title,:department,:branch,:notes,:admin)',
-      {
-        id,
-        employee: req.params.id,
-        event: input.eventType,
-        effective: input.effectiveDate,
-        title: input.title || null,
-        department: input.department || null,
-        branch: input.branch || null,
-        notes: input.notes || null,
-        admin: req.user.id,
-      },
-    );
+    await insertHistory({
+      id,
+      employeeId: req.params.id,
+      eventType: input.eventType,
+      effectiveDate: input.effectiveDate,
+      title: input.title || null,
+      department: input.department || null,
+      branch: input.branch || null,
+      notes: input.notes || null,
+      actorId: req.user.id,
+    });
     await audit({
       actorId: req.user.id,
       action: 'EMPLOYMENT_HISTORY_ADDED',
@@ -544,27 +445,17 @@ router.post(
       }),
       req.body,
     );
-    const employee = await query('SELECT id FROM employees WHERE id=:id LIMIT 1', {
-      id: req.params.id,
-    });
-    if (!employee[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
-    if (input.isPrimary)
-      await query('UPDATE employee_emergency_contacts SET is_primary=FALSE WHERE employee_id=:id', {
-        id: req.params.id,
-      });
+    await assertEmployeeExists(req.params.id);
     const id = crypto.randomUUID();
-    await query(
-      'INSERT INTO employee_emergency_contacts (id,employee_id,contact_name,relationship,phone,email,is_primary) VALUES (:id,:employee,:name,:relationship,:phone,:email,:primary)',
-      {
-        id,
-        employee: req.params.id,
-        name: input.contactName,
-        relationship: input.relationship,
-        phone: input.phone,
-        email: input.email || null,
-        primary: input.isPrimary,
-      },
-    );
+    await insertEmergencyContact({
+      id,
+      employeeId: req.params.id,
+      name: input.contactName,
+      relationship: input.relationship,
+      phone: input.phone,
+      email: input.email || null,
+      primary: input.isPrimary,
+    });
     await audit({
       actorId: req.user.id,
       action: 'EMERGENCY_CONTACT_ADDED',
@@ -604,31 +495,25 @@ router.post(
         new Error('Document expiry date cannot be earlier than its issue date.'),
         { status: 400 },
       );
-    const employee = await query('SELECT id FROM employees WHERE id=:id LIMIT 1', {
-      id: req.params.id,
-    });
-    if (!employee[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    await assertEmployeeExists(req.params.id);
     const id = crypto.randomUUID();
     const key = req.params.id + '/hr-documents/' + id + '-' + safeFilename(req.file.originalname);
     await saveObject(key, req.file.buffer, req.file.mimetype);
     try {
-      await query(
-        'INSERT INTO employee_documents (id,employee_id,document_type,title,description,object_key,original_filename,content_type,size_bytes,issued_on,expires_on,uploaded_by) VALUES (:id,:employee,:type,:title,:description,:key,:filename,:contentType,:size,:issuedOn,:expiresOn,:admin)',
-        {
-          id,
-          employee: req.params.id,
-          type: input.documentType,
-          title: input.title,
-          description: input.description || null,
-          key,
-          filename: req.file.originalname.slice(0, 255),
-          contentType: req.file.mimetype,
-          size: req.file.size,
-          issuedOn: input.issuedOn || null,
-          expiresOn: input.expiresOn || null,
-          admin: req.user.id,
-        },
-      );
+      await insertDocument({
+        id,
+        employeeId: req.params.id,
+        type: input.documentType,
+        title: input.title,
+        description: input.description || null,
+        key,
+        filename: req.file.originalname.slice(0, 255),
+        contentType: req.file.mimetype,
+        size: req.file.size,
+        issuedOn: input.issuedOn || null,
+        expiresOn: input.expiresOn || null,
+        actorId: req.user.id,
+      });
     } catch (error) {
       await deleteObject(key);
       throw error;
@@ -649,19 +534,16 @@ router.get(
   adminLimiter,
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const rows = await query(
-      'SELECT object_key,original_filename,content_type FROM employee_documents WHERE id=:id LIMIT 1',
-      { id: req.params.id },
-    );
-    if (!rows[0]?.object_key) return res.status(404).end();
-    const file = await readObject(rows[0].object_key);
+    const document = await getDocument(req.params.id);
+    if (!document?.object_key) return res.status(404).end();
+    const file = await readObject(document.object_key);
     res.setHeader(
       'Content-Type',
-      rows[0].content_type || file.contentType || 'application/octet-stream',
+      document.content_type || file.contentType || 'application/octet-stream',
     );
     res.setHeader(
       'Content-Disposition',
-      `inline; filename*=UTF-8''${encodeURIComponent(rows[0].original_filename || 'document')}`,
+      `inline; filename*=UTF-8''${encodeURIComponent(document.original_filename || 'document')}`,
     );
     res.setHeader('Cache-Control', 'private, no-store');
     if (file.kind === 'buffer') {
@@ -688,9 +570,7 @@ router.get(
   '/admin/assets',
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const rows = await query(
-      "SELECT a.id,a.asset_tag,a.name,a.category,a.serial_number,a.status,a.assigned_employee_id,a.assigned_at,a.returned_at,a.notes,e.full_name,e.employee_code FROM company_assets a LEFT JOIN employees e ON e.id=a.assigned_employee_id ORDER BY FIELD(a.status,'ASSIGNED','REPAIR','AVAILABLE','RETIRED'),a.name",
-    );
+    const rows = await listAssets();
     res.json({ assets: rows });
   }),
 );
@@ -710,18 +590,15 @@ router.post(
       req.body,
     );
     const id = crypto.randomUUID();
-    await query(
-      'INSERT INTO company_assets (id,asset_tag,name,category,serial_number,notes,created_by) VALUES (:id,:tag,:name,:category,:serial,:notes,:admin)',
-      {
-        id,
-        tag: input.assetTag,
-        name: input.name,
-        category: input.category,
-        serial: input.serialNumber || null,
-        notes: input.notes || null,
-        admin: req.user.id,
-      },
-    );
+    await insertAsset({
+      id,
+      tag: input.assetTag,
+      name: input.name,
+      category: input.category,
+      serial: input.serialNumber || null,
+      notes: input.notes || null,
+      actorId: req.user.id,
+    });
     await audit({
       actorId: req.user.id,
       action: 'ASSET_CREATED',
@@ -746,62 +623,42 @@ router.patch(
       }),
       req.body,
     );
-    const rows = await query(
-      'SELECT id,assigned_employee_id FROM company_assets WHERE id=:id LIMIT 1',
-      { id: req.params.id },
-    );
-    if (!rows[0]) throw Object.assign(new Error('Asset not found.'), { status: 404 });
-    const assigned =
-      input.assignedEmployeeId === undefined
-        ? rows[0].assigned_employee_id
-        : input.assignedEmployeeId;
-    if (assigned) {
-      const employee = await query(
-        "SELECT id FROM employees WHERE id=:id AND status='ACTIVE' AND role IN ('EMPLOYEE','INTERN') LIMIT 1",
-        { id: assigned },
-      );
-      if (!employee[0])
+    const result = await updateAsset(req.params.id, async (holder, isActiveStaff) => {
+      const assigned =
+        input.assignedEmployeeId === undefined ? holder : input.assignedEmployeeId || null;
+      if (assigned && !(await isActiveStaff(assigned)))
         throw Object.assign(new Error('Assigned employee not found or inactive.'), { status: 400 });
-    }
-    const status = input.status || (assigned ? 'ASSIGNED' : 'AVAILABLE');
-    if (status === 'ASSIGNED' && !assigned)
-      throw Object.assign(
-        new Error('Assign this asset to an active employee before setting its status to Assigned.'),
-        { status: 400 },
-      );
-    if ((status === 'REPAIR' || status === 'RETIRED') && assigned)
-      throw Object.assign(
-        new Error('Unassign this asset before moving it to repair or retiring it.'),
-        { status: 409 },
-      );
-    if (status === 'AVAILABLE' && assigned)
-      throw Object.assign(new Error('Unassign this asset before marking it Available.'), {
-        status: 409,
-      });
-    const assignedChanged = Boolean(assigned && !rows[0].assigned_employee_id);
-    const returnedChanged = Boolean(!assigned && rows[0].assigned_employee_id);
-    await query(
-      'UPDATE company_assets SET status=:status,assigned_employee_id=:employee,assigned_at=CASE WHEN :assignedChanged=1 THEN UTC_TIMESTAMP() ELSE assigned_at END,returned_at=CASE WHEN :returnedChanged=1 THEN UTC_TIMESTAMP() ELSE returned_at END,notes=COALESCE(:notes,notes) WHERE id=:id',
-      {
-        status,
-        employee: assigned || null,
-        assignedChanged: assignedChanged ? 1 : 0,
-        returnedChanged: returnedChanged ? 1 : 0,
-        notes: input.notes === undefined ? null : input.notes,
-        id: req.params.id,
-      },
-    );
+      const status = input.status || (assigned ? 'ASSIGNED' : 'AVAILABLE');
+      if (status === 'ASSIGNED' && !assigned)
+        throw Object.assign(
+          new Error(
+            'Assign this asset to an active employee before setting its status to Assigned.',
+          ),
+          { status: 400 },
+        );
+      if ((status === 'REPAIR' || status === 'RETIRED') && assigned)
+        throw Object.assign(
+          new Error('Unassign this asset before moving it to repair or retiring it.'),
+          { status: 409 },
+        );
+      if (status === 'AVAILABLE' && assigned)
+        throw Object.assign(new Error('Unassign this asset before marking it Available.'), {
+          status: 409,
+        });
+      return { status, holder: assigned, notes: input.notes ?? null };
+    });
+    if (!result) throw Object.assign(new Error('Asset not found.'), { status: 404 });
     await audit({
       actorId: req.user.id,
       action: 'ASSET_UPDATED',
       entityType: 'company_asset',
       entityId: req.params.id,
-      details: { status, assigned_employee_id: assigned || null },
+      details: { status: result.status, assigned_employee_id: result.holder },
       ipAddress: req.ip,
     });
-    if (assigned && assignedChanged)
+    if (result.handedOver)
       await notify(
-        assigned,
+        result.holder,
         'Company asset assigned',
         'A company asset has been assigned to you.',
         'UPDATE',
@@ -815,9 +672,7 @@ router.get(
   '/admin/policies',
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const rows = await query(
-      "SELECT p.id,p.title,p.category,p.version,p.body,p.status,p.published_at,p.created_at,p.updated_at,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')) active_people FROM company_policies p ORDER BY p.updated_at DESC",
-    );
+    const rows = await listPolicies();
     res.json({
       policies: rows.map((p) => ({
         ...p,
@@ -842,17 +697,14 @@ router.post(
       req.body,
     );
     const id = crypto.randomUUID();
-    await query(
-      'INSERT INTO company_policies (id,title,category,version,body,created_by) VALUES (:id,:title,:category,:version,:body,:admin)',
-      {
-        id,
-        title: input.title,
-        category: input.category,
-        version: input.version,
-        body: input.body,
-        admin: req.user.id,
-      },
-    );
+    await insertPolicy({
+      id,
+      title: input.title,
+      category: input.category,
+      version: input.version,
+      body: input.body,
+      actorId: req.user.id,
+    });
     await audit({
       actorId: req.user.id,
       action: 'POLICY_CREATED',
@@ -881,62 +733,24 @@ router.patch(
     );
     if (!Object.keys(input).length)
       throw Object.assign(new Error('Make at least one change.'), { status: 400 });
-    const existing = await query(
-      'SELECT p.status,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements FROM company_policies p WHERE p.id=? LIMIT 1',
-      [req.params.id],
-    );
-    if (!existing[0]) throw Object.assign(new Error('Policy not found.'), { status: 404 });
     const editsPublishedContent = ['title', 'category', 'version', 'body'].some(
       (key) => input[key] !== undefined,
     );
-    if (
-      (existing[0].status === 'PUBLISHED' || Number(existing[0].acknowledgements) > 0) &&
-      editsPublishedContent
-    )
-      throw Object.assign(
-        new Error(
-          'Published or acknowledged policy content is immutable. Create a new policy version to preserve the content employees acknowledged.',
-        ),
-        { status: 409 },
-      );
-    const sets = [];
-    const values = [];
-    const fields = {
-      title: ['title', input.title],
-      category: ['category', input.category],
-      version: ['version', input.version],
-      body: ['body', input.body],
-      status: ['status', input.status],
-    };
-    for (const [, pair] of Object.entries(fields)) {
-      const column = pair[0],
-        value = pair[1];
-      if (value !== undefined) {
-        sets.push(column + '=?');
-        values.push(value);
-      }
-    }
-    if (input.status === 'PUBLISHED')
-      sets.push('published_at=COALESCE(published_at,UTC_TIMESTAMP())');
-    if (input.status === 'DRAFT' || input.status === 'ARCHIVED') sets.push('published_at=NULL');
-    values.push(req.params.id);
-    const result = await query(
-      'UPDATE company_policies SET ' + sets.join(',') + ' WHERE id=?',
-      values,
-    );
-    if (!result.affectedRows) throw Object.assign(new Error('Policy not found.'), { status: 404 });
+    const policy = await updatePolicy(req.params.id, input, ({ status, acknowledged }) => {
+      if ((status === 'PUBLISHED' || acknowledged) && editsPublishedContent)
+        throw Object.assign(
+          new Error(
+            'Published or acknowledged policy content is immutable. Create a new policy version to preserve the content employees acknowledged.',
+          ),
+          { status: 409 },
+        );
+    });
+    if (!policy) throw Object.assign(new Error('Policy not found.'), { status: 404 });
     if (input.status === 'PUBLISHED') {
-      const policy = await query(
-        'SELECT title,version FROM company_policies WHERE id=:id LIMIT 1',
-        { id: req.params.id },
-      );
-      const recipients = await query(
-        "SELECT id FROM employees WHERE status='ACTIVE' AND role IN ('EMPLOYEE','INTERN')",
-      );
       await notifyMany(
-        recipients.map((person) => person.id),
+        await listActiveStaffIds(),
         'New HR policy published',
-        policy[0]?.title + ` · version ${policy[0]?.version}`,
+        `${policy.title} · version ${policy.version}`,
         'ANNOUNCEMENT',
         { type: 'policy', id: req.params.id },
       );
@@ -957,9 +771,7 @@ router.get(
   '/admin/separations',
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const rows = await query(
-      "SELECT s.id,s.employee_id,s.separation_type,s.reason,s.last_working_date,s.status,s.notes,s.completed_at,s.created_at,e.full_name,e.employee_code FROM separation_cases s JOIN employees e ON e.id=s.employee_id ORDER BY FIELD(s.status,'OPEN','IN_PROGRESS','COMPLETED','CANCELLED'),s.last_working_date ASC",
-    );
+    const rows = await listSeparations();
     res.json({ separations: rows });
   }),
 );
@@ -984,31 +796,18 @@ router.post(
       }),
       req.body,
     );
-    const employee = await query('SELECT id,full_name FROM employees WHERE id=:id LIMIT 1', {
-      id: input.employeeId,
-    });
-    if (!employee[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
-    await assertMayDeactivate(req, input.employeeId);
-    const activeCase = await query(
-      "SELECT id FROM separation_cases WHERE employee_id=:employee AND status IN ('OPEN','IN_PROGRESS') LIMIT 1",
-      { employee: input.employeeId },
-    );
-    if (activeCase[0])
-      throw Object.assign(new Error('This employee already has an open separation case.'), {
-        status: 409,
-      });
     const id = crypto.randomUUID();
-    await query(
-      'INSERT INTO separation_cases (id,employee_id,separation_type,reason,last_working_date,notes,created_by) VALUES (:id,:employee,:type,:reason,:lastDate,:notes,:admin)',
+    await createSeparation(
       {
         id,
-        employee: input.employeeId,
+        employeeId: input.employeeId,
         type: input.separationType,
         reason: input.reason || null,
         lastDate: input.lastWorkingDate,
         notes: input.notes || null,
-        admin: req.user.id,
+        actorId: req.user.id,
       },
+      mayDeactivate(req),
     );
     await audit({
       actorId: req.user.id,
@@ -1044,71 +843,37 @@ router.patch(
       }),
       req.body,
     );
-    const result = await transaction(async (connection) => {
-      const [rows] = await connection.execute(
-        "SELECT id,employee_id,status,separation_type,reason,DATE_FORMAT(last_working_date,'%Y-%m-%d') AS last_working_date FROM separation_cases WHERE id=? LIMIT 1 FOR UPDATE",
-        [req.params.id],
-      );
-      if (!rows[0]) throw Object.assign(new Error('Separation case not found.'), { status: 404 });
-      if (rows[0].status === 'COMPLETED' && input.status !== 'COMPLETED')
-        throw Object.assign(
-          new Error(
-            'A completed separation cannot be reopened or cancelled. Create a new HR case if a correction is required.',
-          ),
-          { status: 409 },
-        );
-      await connection.execute(
-        "UPDATE separation_cases SET status=?,notes=COALESCE(?,notes),completed_at=CASE WHEN ?='COMPLETED' THEN COALESCE(completed_at,UTC_TIMESTAMP()) ELSE NULL END WHERE id=?",
-        [input.status, input.notes === undefined ? null : input.notes, input.status, req.params.id],
-      );
-      if (input.status === 'COMPLETED') {
-        await assertMayDeactivate(req, rows[0].employee_id, connection);
-        const [employeeResult] = await connection.execute(
-          "UPDATE employees SET status='INACTIVE',session_version=session_version+1 WHERE id=? AND status<>'INACTIVE'",
-          [rows[0].employee_id],
-        );
-        if (employeeResult.affectedRows === 0) {
-          const [employeeRows] = await connection.execute(
-            'SELECT id,status FROM employees WHERE id=? LIMIT 1',
-            [rows[0].employee_id],
-          );
-          if (!employeeRows[0])
+    const previousStatus = await updateSeparation(
+      req.params.id,
+      { status: input.status, notes: input.notes ?? null, actorId: req.user.id },
+      {
+        assertTransition: (current) => {
+          if (current.status === 'COMPLETED' && input.status !== 'COMPLETED')
             throw Object.assign(
-              new Error('Employee record was not found; separation was not completed.'),
-              { status: 404 },
+              new Error(
+                'A completed separation cannot be reopened or cancelled. Create a new HR case if a correction is required.',
+              ),
+              { status: 409 },
             );
-        }
-        // Keep the exit in the person's employment history, so their record still shows when they left.
-        if (rows[0].status !== 'COMPLETED') {
-          const type = String(rows[0].separation_type || 'OTHER')
+        },
+        authorizeExit: mayDeactivate(req),
+        exitNote: (current) => {
+          const type = String(current.separation_type || 'OTHER')
             .replaceAll('_', ' ')
             .toLowerCase();
-          await connection.execute(
-            `INSERT INTO employment_history (id,employee_id,event_type,effective_date,title,department,branch,notes,created_by)
-            SELECT ?,id,'STATUS_CHANGED',?,COALESCE(position,title),department,branch,?,? FROM employees WHERE id=?`,
-            [
-              crypto.randomUUID(),
-              rows[0].last_working_date,
-              (
-                'Left the company (' +
-                type +
-                ').' +
-                (rows[0].reason ? ' ' + rows[0].reason : '')
-              ).slice(0, 1000),
-              req.user.id,
-              rows[0].employee_id,
-            ],
-          );
-        }
-      }
-      return { previousStatus: rows[0].status };
-    });
+          const reason = current.reason ? ' ' + current.reason : '';
+          return `Left the company (${type}).${reason}`.slice(0, 1000);
+        },
+      },
+    );
+    if (previousStatus === null)
+      throw Object.assign(new Error('Separation case not found.'), { status: 404 });
     await audit({
       actorId: req.user.id,
       action: 'SEPARATION_UPDATED',
       entityType: 'separation_case',
       entityId: req.params.id,
-      details: { status: input.status, previous_status: result.previousStatus },
+      details: { status: input.status, previous_status: previousStatus },
       ipAddress: req.ip,
     });
     res.json({ ok: true });
@@ -1119,24 +884,8 @@ router.get(
   '/admin/security',
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const [people, admins, recent] = await Promise.all([
-      query(
-        "SELECT COUNT(*) total,SUM(status='ACTIVE') active,SUM(status='INACTIVE') inactive FROM employees",
-      ),
-      query("SELECT COUNT(*) total FROM employees WHERE role='ADMIN' AND status='ACTIVE'"),
-      query(
-        'SELECT action,COUNT(*) total,MAX(created_at) last_at FROM audit_logs WHERE created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY) GROUP BY action ORDER BY total DESC LIMIT 12',
-      ),
-    ]);
-    res.json({
-      accountSummary: {
-        total: Number(people[0]?.total || 0),
-        active: Number(people[0]?.active || 0),
-        inactive: Number(people[0]?.inactive || 0),
-        activeAdmins: Number(admins[0]?.total || 0),
-      },
-      recentActions: recent.map((x) => ({ ...x, total: Number(x.total) })),
-    });
+    const { recentActions, ...accountSummary } = await getSecuritySummary();
+    res.json({ accountSummary, recentActions });
   }),
 );
 router.post(
@@ -1148,18 +897,16 @@ router.post(
       throw Object.assign(new Error('Use sign out instead of revoking your own current session.'), {
         status: 400,
       });
-    const result = await query(
-      "UPDATE employees SET session_version=session_version+1 WHERE id=:id AND status='ACTIVE'",
-      { id: req.params.employeeId },
+    // Bumps session_version and revokes every open session together.
+    await updateEmployee(
+      req.params.employeeId,
+      {},
+      (target) => {
+        if (target?.status !== 'ACTIVE')
+          throw Object.assign(new Error('Active employee not found.'), { status: 404 });
+      },
+      { endSessions: true },
     );
-    if (!result.affectedRows)
-      throw Object.assign(new Error('Active employee not found.'), { status: 404 });
-    try {
-      await query(
-        'UPDATE employee_sessions SET revoked_at=UTC_TIMESTAMP() WHERE employee_id=:id AND revoked_at IS NULL',
-        { id: req.params.employeeId },
-      );
-    } catch {}
     await audit({
       actorId: req.user.id,
       action: 'SESSION_REVOKED',
@@ -1177,33 +924,17 @@ router.get(
     adminOnly(req);
     const checks = [];
     const add = (key, status, detail) => checks.push({ key, status, detail });
-    const checksMap = [
-      ['database', 'SELECT 1', 'Database is reachable.'],
-      [
-        'employee_directory',
-        'SELECT COUNT(*) total FROM employees',
-        'Employee directory is queryable.',
-      ],
-      ['audit_trail', 'SELECT COUNT(*) total FROM audit_logs', 'Audit log is queryable.'],
-      [
-        'hr_documents',
-        'SELECT COUNT(*) total FROM employee_documents',
-        'HR document storage metadata is queryable.',
-      ],
-      [
-        'policy_center',
-        'SELECT COUNT(*) total FROM company_policies',
-        'Policy center is queryable.',
-      ],
-      [
-        'asset_register',
-        'SELECT COUNT(*) total FROM company_assets',
-        'Asset register is queryable.',
-      ],
+    const checksMap: Array<[string, Parameters<typeof probe>[0], string]> = [
+      ['database', undefined, 'Database is reachable.'],
+      ['employee_directory', 'employees', 'Employee directory is queryable.'],
+      ['audit_trail', 'audit_logs', 'Audit log is queryable.'],
+      ['hr_documents', 'employee_documents', 'HR document storage metadata is queryable.'],
+      ['policy_center', 'company_policies', 'Policy center is queryable.'],
+      ['asset_register', 'company_assets', 'Asset register is queryable.'],
     ];
     for (const item of checksMap) {
       try {
-        await query(item[1]);
+        await probe(item[1]);
         add(item[0], 'PASS', item[2]);
       } catch {
         add(
@@ -1233,15 +964,7 @@ router.get(
   asyncRoute(async (req, res) => {
     const today = indiaDate();
     const currentYear = Number(today.slice(0, 4));
-    const claims = await query(
-      `SELECT l.id,l.fiscal_year,l.title,l.provider,l.amount_inr,l.invoice_attachment_id,l.notes,l.status,
-      l.rejection_reason,l.reviewed_at,l.created_at,a.original_filename AS attachment_name
-     FROM learning_allowances l
-     LEFT JOIN attachments a ON a.id=l.invoice_attachment_id
-     WHERE l.employee_id=:employee AND l.fiscal_year=:year
-     ORDER BY l.created_at DESC`,
-      { employee: req.user.id, year: currentYear },
-    );
+    const claims = await listOwnClaims(req.user.id, currentYear);
     let approved = 0;
     let pending = 0;
     for (const c of claims) {
@@ -1280,54 +1003,38 @@ router.post(
     const today = indiaDate();
     const currentYear = Number(today.slice(0, 4));
 
-    if (input.invoice_attachment_id) {
-      const file = await query(
-        'SELECT id FROM attachments WHERE id=:id AND uploaded_by=:employee',
-        { id: input.invoice_attachment_id, employee: req.user.id },
-      );
-      if (!file[0])
-        throw Object.assign(new Error('Supporting receipt is not available for your account.'), {
-          status: 403,
-        });
-    }
+    if (
+      input.invoice_attachment_id &&
+      !(await isOwnAttachment(input.invoice_attachment_id, req.user.id))
+    )
+      throw Object.assign(new Error('Supporting receipt is not available for your account.'), {
+        status: 403,
+      });
 
     const id = crypto.randomUUID();
-    await transaction(async (connection) => {
-      const [existing] = await connection.execute(
-        `SELECT status, amount_inr FROM learning_allowances WHERE employee_id=:employee AND fiscal_year=:year FOR UPDATE`,
-        { employee: req.user.id, year: currentYear },
-      );
-      let committed = 0;
-      for (const row of existing as any[]) {
-        if (row.status === 'APPROVED' || row.status === 'PENDING') {
-          committed += Number(row.amount_inr || 0);
-        }
-      }
-      const annualAllowance = 24000;
-      const remaining = Math.max(0, annualAllowance - committed);
-      if (input.amount_inr > remaining) {
-        throw Object.assign(
-          new Error(
-            `Claim of ₹${input.amount_inr} exceeds remaining annual learning budget (₹${remaining} available).`,
-          ),
-          { status: 400 },
-        );
-      }
-      await connection.execute(
-        `INSERT INTO learning_allowances (id, employee_id, fiscal_year, title, provider, amount_inr, invoice_attachment_id, notes, status)
-       VALUES (:id, :employee, :year, :title, :provider, :amount, :attachment, :notes, 'PENDING')`,
-        {
-          id,
-          employee: req.user.id,
-          year: currentYear,
-          title: input.title,
-          provider: input.provider,
-          amount: input.amount_inr,
-          attachment: input.invoice_attachment_id || null,
-          notes: input.notes || null,
-        },
-      );
-    });
+    await createClaim(
+      {
+        id,
+        employeeId: req.user.id,
+        year: currentYear,
+        title: input.title,
+        provider: input.provider,
+        amount: input.amount_inr,
+        attachmentId: input.invoice_attachment_id || null,
+        notes: input.notes || null,
+      },
+      (committed) => {
+        const annualAllowance = 24000;
+        const remaining = Math.max(0, annualAllowance - committed);
+        if (input.amount_inr > remaining)
+          throw Object.assign(
+            new Error(
+              `Claim of ₹${input.amount_inr} exceeds remaining annual learning budget (₹${remaining} available).`,
+            ),
+            { status: 400 },
+          );
+      },
+    );
 
     await audit({
       actorId: req.user.id,
@@ -1374,18 +1081,7 @@ router.get(
       req.query.status && ['PENDING', 'APPROVED', 'REJECTED'].includes(String(req.query.status))
         ? String(req.query.status)
         : null;
-    const rows = await query(
-      `SELECT l.id, l.fiscal_year, l.title, l.provider, l.amount_inr, l.invoice_attachment_id, l.notes,
-      l.status, l.rejection_reason, l.reviewed_at, l.created_at,
-      e.id AS employee_id, e.full_name, e.employee_code, e.email, e.department,
-      a.original_filename AS attachment_name
-     FROM learning_allowances l
-     JOIN employees e ON e.id=l.employee_id
-     LEFT JOIN attachments a ON a.id=l.invoice_attachment_id
-     WHERE (:status IS NULL OR l.status=:status)
-     ORDER BY l.created_at DESC LIMIT 100`,
-      { status: statusFilter },
-    );
+    const rows = await listClaims(statusFilter);
     res.json({ claims: rows });
   }),
 );
@@ -1402,27 +1098,15 @@ router.post(
       }),
       req.body,
     );
-    const [claim] = await query(
-      'SELECT id, employee_id, title, amount_inr, status FROM learning_allowances WHERE id=:id LIMIT 1',
-      { id: req.params.id },
-    );
-    if (!claim) throw Object.assign(new Error('Claim not found.'), { status: 404 });
-    if (claim.status !== 'PENDING')
+    const review = await reviewClaim(req.params.id, {
+      status: input.status,
+      actorId: req.user.id,
+      reason: input.rejection_reason || null,
+    });
+    if (!review) throw Object.assign(new Error('Claim not found.'), { status: 404 });
+    if (!review.decided)
       throw Object.assign(new Error('Only pending claims can be reviewed.'), { status: 409 });
-
-    // Guard the write itself so two concurrent reviewers cannot both record a decision
-    // (which previously emitted both an approval and a rejection email for one claim).
-    const claimUpdate = await query(
-      `UPDATE learning_allowances SET status=:status, reviewed_by=:admin, reviewed_at=UTC_TIMESTAMP(), rejection_reason=:reason WHERE id=:id AND status='PENDING'`,
-      {
-        id: req.params.id,
-        status: input.status,
-        admin: req.user.id,
-        reason: input.rejection_reason || null,
-      },
-    );
-    if (claimUpdate.affectedRows !== 1)
-      throw Object.assign(new Error('Only pending claims can be reviewed.'), { status: 409 });
+    const { claim } = review;
     await audit({
       actorId: req.user.id,
       action: `LEARNING_CLAIM_${input.status}`,
@@ -1476,10 +1160,7 @@ router.post(
 router.get(
   '/birthday-pass',
   asyncRoute(async (req, res) => {
-    const [emp] = await query('SELECT date_of_birth FROM employees WHERE id=:id LIMIT 1', {
-      id: req.user.id,
-    });
-    const dob = emp?.date_of_birth;
+    const dob = await getDateOfBirth(req.user.id);
     const isBirthday = isBirthdayToday(dob);
     const today = indiaDate();
 
@@ -1488,29 +1169,8 @@ router.get(
     }
 
     try {
-      const [existing] = await query(
-        'SELECT id, pass_date, status, claimed_at FROM birthday_passes WHERE employee_id=:employee AND pass_date=:today LIMIT 1',
-        { employee: req.user.id, today },
-      );
-      if (existing) {
-        return res.json({ isBirthday: true, pass: { ...existing, hours_early: 2 } });
-      }
-
-      const passId = crypto.randomUUID();
-      await query(
-        "INSERT IGNORE INTO birthday_passes (id, employee_id, pass_date, status) VALUES (:id, :employee, :today, 'AVAILABLE')",
-        { id: passId, employee: req.user.id, today },
-      );
-      res.json({
-        isBirthday: true,
-        pass: {
-          id: passId,
-          pass_date: today,
-          status: 'AVAILABLE',
-          hours_early: 2,
-          claimed_at: null,
-        },
-      });
+      const pass = await ensureBirthdayPass(req.user.id, today);
+      res.json({ isBirthday: true, pass: { ...pass, hours_early: 2 } });
     } catch (err: any) {
       console.warn('Birthday pass check skipped:', String(err?.message || err));
       res.json({ isBirthday: true, pass: null });
@@ -1521,28 +1181,19 @@ router.get(
 router.post(
   '/birthday-pass/claim',
   asyncRoute(async (req, res) => {
-    const [emp] = await query('SELECT date_of_birth FROM employees WHERE id=:id LIMIT 1', {
-      id: req.user.id,
-    });
-    const dob = emp?.date_of_birth;
+    const dob = await getDateOfBirth(req.user.id);
     if (!isBirthdayToday(dob)) {
       throw Object.assign(new Error('Birthday pass is valid only on your birthday.'), {
         status: 400,
       });
     }
     const today = indiaDate();
-    const passId = crypto.randomUUID();
-    await query(
-      `INSERT INTO birthday_passes (id, employee_id, pass_date, status, claimed_at)
-     VALUES (:id, :employee, :today, 'CLAIMED', UTC_TIMESTAMP())
-     ON DUPLICATE KEY UPDATE status='CLAIMED', claimed_at=COALESCE(claimed_at, UTC_TIMESTAMP())`,
-      { id: passId, employee: req.user.id, today },
-    );
+    const pass = await ensureBirthdayPass(req.user.id, today, { claim: true });
     await audit({
       actorId: req.user.id,
       action: 'BIRTHDAY_PASS_CLAIMED',
       entityType: 'birthday_pass',
-      entityId: passId,
+      entityId: pass.id,
       details: { pass_date: today },
       ipAddress: req.ip,
     });
@@ -1572,28 +1223,20 @@ router.post(
       '-' +
       crypto.randomBytes(3).toString('hex').toUpperCase();
     const id = crypto.randomUUID();
-    const reporter_id = input.is_anonymous ? null : req.user.id;
-    const reporter_name = input.is_anonymous ? null : req.user.full_name;
-    const reporter_email = input.is_anonymous ? null : req.user.email;
     const assigned_to_icc = input.category === 'POSH' || input.category === 'GOOD_SAMARITAN';
 
-    await query(
-      `INSERT INTO confidential_grievances
-     (id, reference_code, category, subject, description, is_anonymous, reporter_employee_id, reporter_name, reporter_email, status, assigned_to_icc)
-     VALUES (:id, :ref, :cat, :subj, :desc, :anon, :reporterId, :name, :email, 'OPEN', :icc)`,
-      {
-        id,
-        ref: reference_code,
-        cat: input.category,
-        subj: input.subject,
-        desc: input.description,
-        anon: input.is_anonymous ? 1 : 0,
-        reporterId: reporter_id,
-        name: reporter_name,
-        email: reporter_email,
-        icc: assigned_to_icc ? 1 : 0,
-      },
-    );
+    await insertGrievance({
+      id,
+      reference: reference_code,
+      category: input.category,
+      subject: input.subject,
+      description: input.description,
+      anonymous: input.is_anonymous,
+      reporter: input.is_anonymous
+        ? null
+        : { id: req.user.id, name: req.user.full_name, email: req.user.email },
+      icc: assigned_to_icc,
+    });
 
     await audit({
       actorId: input.is_anonymous ? null : req.user.id,
@@ -1638,11 +1281,7 @@ router.get(
     const code = String(req.params.code || '')
       .trim()
       .toUpperCase();
-    const [row] = await query(
-      `SELECT reference_code, category, subject, status, assigned_to_icc, resolution_notes, resolved_at, created_at
-     FROM confidential_grievances WHERE reference_code=:code LIMIT 1`,
-      { code },
-    );
+    const row = await trackGrievance(code);
     if (!row)
       throw Object.assign(new Error('Grievance with that reference code was not found.'), {
         status: 404,
@@ -1655,14 +1294,7 @@ router.get(
   '/admin/grievances',
   asyncRoute(async (req, res) => {
     adminOnly(req);
-    const rows = await query(
-      `SELECT id, reference_code, category, subject, description, is_anonymous,
-      CASE WHEN is_anonymous THEN NULL ELSE reporter_name END AS reporter_name,
-      CASE WHEN is_anonymous THEN NULL ELSE reporter_email END AS reporter_email,
-      status, assigned_to_icc, resolution_notes, resolved_at, created_at, updated_at
-     FROM confidential_grievances
-     ORDER BY created_at DESC LIMIT 100`,
-    );
+    const rows = await listGrievances();
     res.json({ grievances: rows });
   }),
 );
@@ -1681,28 +1313,13 @@ router.patch(
       req.body,
     );
 
-    const [existing] = await query(
-      'SELECT id, status FROM confidential_grievances WHERE id=:id LIMIT 1',
-      { id: req.params.id },
-    );
-    if (!existing) throw Object.assign(new Error('Grievance not found.'), { status: 404 });
-
-    const resolved = input.status === 'RESOLVED' || input.status === 'CLOSED';
-    await query(
-      `UPDATE confidential_grievances
-     SET status=COALESCE(:status, status),
-         assigned_to_icc=COALESCE(:icc, assigned_to_icc),
-         resolution_notes=COALESCE(:notes, resolution_notes),
-         resolved_at=CASE WHEN :isResolved THEN COALESCE(resolved_at, UTC_TIMESTAMP()) ELSE resolved_at END
-     WHERE id=:id`,
-      {
-        id: req.params.id,
-        status: input.status || null,
-        icc: input.assigned_to_icc !== undefined ? (input.assigned_to_icc ? 1 : 0) : null,
-        notes: input.resolution_notes !== undefined ? input.resolution_notes : null,
-        isResolved: resolved ? 1 : 0,
-      },
-    );
+    const updated = await updateGrievance(req.params.id, {
+      status: input.status || null,
+      icc: input.assigned_to_icc ?? null,
+      notes: input.resolution_notes ?? null,
+      resolved: input.status === 'RESOLVED' || input.status === 'CLOSED',
+    });
+    if (!updated) throw Object.assign(new Error('Grievance not found.'), { status: 404 });
 
     await audit({
       actorId: req.user.id,

@@ -4,16 +4,16 @@ Decided by the owner on 22 December 2026, after Aiven retired its free MySQL pla
 production database off. Work happens on the `firebase-migration` branch; `ui-declutter-home`
 keeps the working MySQL version until the Firebase one passes the same tests.
 
-**Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in, account,
-workplace, leave, attendance, the email outbox and administration ported and verified; 226 of 340
-calls. What remains is the enterprise HR modules (83), then the read budget below, then cutover.**
+**Status: database chosen — Cloud Firestore (owner, 22 December). Every area of the app is ported and
+verified. All SQL the app runs is now in `server/src/store/`, beside its Firestore version. What
+remains is the read budget below, then the data import and cutover.**
 
 ## Progress
 
 | Area | SQL calls | State |
 |---|---:|---|
 | Sign-in, sessions, audit, notifications (`security.mts`, `routes/auth.mts`) | 23 | **Done, verified on the emulator** |
-| routes/enterprise.mts | 83 | Not started |
+| routes/enterprise.mts | 83 | **Done, verified on both backends** |
 | routes/admin.mts | 81 | **Done, verified on both backends** |
 | routes/attendance.mts | 45 | **Done, verified on the emulator** |
 | routes/leave.mts | 28 | **Done, verified on the emulator** |
@@ -37,7 +37,8 @@ leave_encashments, leave_requests, notifications, onboarding_tasks, policy_ackno
 qr_challenge_uses, qr_challenges, separation_cases, system_settings, temporary_exits,
 wfh_requests
 
-**340 SQL call sites** in the server:
+**About 340 SQL call sites** in the server (an early count; the files below add up to 313, and the
+seven in auto-migrate.mts and db.mts are not ported):
 
 | File | Calls |
 |---|---:|
@@ -134,11 +135,11 @@ counters, maintained on every write, rather than recalculated on every load.
 - **Policy stays put.** `policy.mts` and the balance logic in the route are unchanged; only the
   data loading moved. Balance checks read through the same transaction as the insert they guard.
 - **Employees carry `email_lower`** for case-insensitive sign-in lookup. Anything that creates or
-  edits an employee must set it; the admin people routes are not ported yet.
+  edits an employee must set it.
 
-## Obligations on areas not yet ported
+## Obligations on new code
 
-These follow from guards created in ported areas. Missing one leaves a guard behind, which then
+These follow from the guards. Missing one leaves a guard behind, which then
 blocks a legitimate action with a 409.
 
 - **Employee records:** any other code that edits an employee must keep `email_lower` and the
@@ -146,15 +147,16 @@ blocks a legitimate action with a 409.
   `admin-store.mts` does; unlinking a Google identity must delete its `employees_google_subject`
   guard.
 - **`db.mts` at cutover:** in production it refuses to start without `DB_NAME`, `DB_USER` and
-  `DB_PASSWORD`. Drop that check for the Firestore backend once nothing uses MySQL, and require
-  the Firebase settings at startup instead.
+  `DB_PASSWORD`. Nothing on the Firestore backend uses MySQL now, so at cutover make that check
+  apply to MySQL only, and require the Firebase settings at startup instead. The email worker also
+  closes the MySQL pool on shutdown, which is harmless.
 - **Every other table in `UNIQUE_CONSTRAINTS`:** create the guard on insert, move it when a
   constrained column changes, delete it on delete.
 
 ## Read budget: fix before cutover
 
 Firestore's free tier has allowed 50,000 document reads a day (check the current quota). Every
-screen now works on Firestore, but three things that poll or scan would use that up quickly. These
+screen now works on Firestore, but four things that poll or scan would use that up quickly. These
 are estimates from the queries, for 30 employees; the emulator does not report billed reads.
 
 | What | Reads each time | How often | Adds up to |
@@ -162,6 +164,7 @@ are estimates from the queries, for 30 employees; the emulator does not report b
 | Notification bell (`/account/notifications`) | up to 52 | every 60 s per signed-in person | about 3,100 an hour **per person** |
 | Admin Overview (dashboard, approvals, activity, health) | about 100 | every 30 s while visible | about 12,000 an hour per admin |
 | Year-long attendance or leave summary | about 7,500 | per run | 7 runs use the whole day |
+| HR page (overview, security, lists) | about 1,700 | on opening it and after every change made there | 29 changes use the whole day |
 
 Two people with the HRMS open for a working day would exhaust the free quota on notifications
 alone, after which every read fails until it resets, including sign-in. Before cutover:
@@ -171,6 +174,10 @@ alone, after which every read fails until it resets, including sign-in. Before c
 2. **Overview:** refresh less often, and only the parts that changed.
 3. **Reports:** keep one summary document per employee per month, updated with each attendance
    write: a year for 30 people becomes about 360 reads instead of 7,500.
+4. **HR page:** load each tab's data when the tab is opened, and after a change reload only that
+   list. Most of the cost is the security summary, which reads a week of audit entries (about
+   1,000), and the overview. The overview already counts attendance with one read per person per
+   month instead of loading every record, which would have been about 4,000 reads.
 
 The alternative is the paid Blaze plan, which bills reads beyond the free quota.
 
@@ -179,7 +186,7 @@ The alternative is the paid Blaze plan, which bills reads beyond the free quota.
 `server/scripts/firestore-checks/parity.mjs` sends the same read-only requests to a MySQL-backed
 API (port 3101) and a Firestore-backed API (port 3201) holding identical data, and requires
 identical responses. Load the data with a reseed, `seed-leave-history.sql`,
-`seed-attendance-history.sql`, `seed-admin-today.sql` and the copier. (`leave.mjs` instead needs a plain reseed: the history uses up the balance it encashes.) It
+`seed-attendance-history.sql`, `seed-admin-today.sql`, `seed-hr.sql` and the copier. (`leave.mjs` instead needs a plain reseed: the history uses up the balance it encashes.) It
 catches what scenario tests miss, because it compares every field of every response.
 
 ## Testing locally
@@ -255,12 +262,23 @@ API if a run uses up the allowance.
   emails. Under concurrency: four simultaneous creations with one email make one employee, four
   simultaneous decisions on a request count once, and two super admins stepping down together
   leave one.
+- `enterprise.mjs`: 60 of 60 on MySQL and 60 of 60 on Firestore, the same assertions against both —
+  onboarding tasks, employment history, emergency contacts, HR documents (only their owner and HR
+  can open them, archived ones vanish), assets, policy publishing and the rule that acknowledged
+  content cannot change, separations and the exit record, ending sessions, the overview and
+  readiness checks, learning claims, birthday passes, and grievances, where an anonymous report is
+  checked to leave no trace of its sender in the report, the audit log or the email. Under
+  concurrency: four separations for one person open one case, four claims take only what the budget
+  holds, three reviews decide once, four assets with one tag create one, and two super admins
+  separating each other leave one.
 - The Firestore suites above were rerun with **no MySQL reachable** from the API: nothing ported
   still depends on it. The readiness check reports 503 within 5 seconds if Firestore is unreachable.
 - `parity.mjs`: now 35 of 35, adding attendance history (one month and one year, for four
   employees, with stored and synthesised days and approved late starts) and the current exit.
 - `parity.mjs`: now 61 of 61, adding every admin list and report over a day, a month and a year,
   the CSV export and per-employee summaries.
+- `parity.mjs`: now 88 of 88, adding every HR list, the overview, employee records, and the policy,
+  document, learning and birthday screens employees see.
 - `google-linking.mts` now 7 of 7, including the Google-identity guard.
 - MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop and 33 mobile.
 - The copier: all 29 tables, document counts matching row counts.
@@ -276,6 +294,15 @@ seconds and each poll costs at least two reads, about 35,000 a day against the f
   joining record or onboarding tasks. It is now all or nothing.
 - Approving a flex start whose reason was over 500 characters would have failed: requests allow
   1,000, the approved exception holds 500. The reason is now shortened.
+- Starting a separation several times at once (a double click is enough) opened several cases for the
+  same person. Only one now opens.
+- Several primary emergency contacts saved at once could all stay primary.
+- Handing an asset straight from one person to another kept the first person's assignment date and
+  never notified the new holder.
+- Opening the home page in several tabs on a birthday could return a pass id that was never stored,
+  and claiming a pass wrote a wrong id to the audit log.
+- Two super admins completing each other's separation at the same moment could leave the company with
+  none; the check now locks the rows it counts, as for demotion.
 
 ## What this does not do
 
@@ -284,6 +311,5 @@ upgraded and powered on in the meantime.
 
 ## Needed from the owner
 
-- The choice of Firestore or Data Connect.
 - A Firebase project, created in the Firebase console, and its service-account credentials entered
   as environment variables. Never paste credentials into chat.

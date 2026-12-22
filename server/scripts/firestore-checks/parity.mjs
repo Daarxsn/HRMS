@@ -1,7 +1,7 @@
 // Parity check: the same read-only requests against a MySQL-backed API (3101) and a
 // Firestore-backed API (3201) holding identical data must return identical responses.
 // Load identical data first: reseed MySQL, apply seed-leave-history.sql, seed-attendance-history.sql
-// and seed-admin-today.sql, run the copier. MYSQL_API overrides the MySQL-backed address.
+// seed-admin-today.sql and seed-hr.sql, run the copier. MYSQL_API overrides the MySQL-backed address.
 //   node scripts/firestore-checks/parity.mjs
 const BACKENDS = {
   mysql: process.env.MYSQL_API || 'http://127.0.0.1:3101/api',
@@ -52,6 +52,30 @@ const CASES = [
     // Not the newest entries: this script's own sign-ins are the newest, at different moments.
     '/admin/audit?before=2026-12-22T00:00:00Z',
   ].map((path) => ['om.admin', path]),
+  // HR modules: every list, one record with something in each section, and the empty cases.
+  ...[
+    '/enterprise/admin/overview',
+    '/enterprise/admin/employees/{mira.desai}/lifecycle',
+    '/enterprise/admin/employees/{kabir.joshi}/lifecycle',
+    '/enterprise/admin/employees/none/lifecycle',
+    '/enterprise/admin/assets',
+    '/enterprise/admin/policies',
+    '/enterprise/admin/policies/b7720000-0000-4000-8000-000000000001/acknowledgements',
+    '/enterprise/admin/separations',
+    '/enterprise/admin/learning/claims',
+    '/enterprise/admin/learning/claims?status=PENDING',
+    '/enterprise/admin/grievances',
+    '/enterprise/admin/readiness',
+  ].map((path) => ['om.admin', path]),
+  ...['mira.desai', 'aarav.mehta', 'kabir.joshi'].flatMap((u) => [
+    [u, '/enterprise/policies'],
+    [u, '/enterprise/employee/documents'],
+    [u, '/enterprise/learning/budget'],
+    [u, '/enterprise/birthday-pass'],
+  ]),
+  ['mira.desai', '/enterprise/grievances/track/fx-griev-b77200-000001'],
+  ['mira.desai', '/enterprise/grievances/track/FX-GRIEV-NONE'],
+  ['mira.desai', '/enterprise/admin/overview'],
   ['priya.shah', '/admin/dashboard'],
   ['priya.shah', '/admin/audit'],
   ['mira.desai', '/admin/users'],
@@ -78,7 +102,7 @@ async function signIn(base, user) {
 // The same sign-in happens on both sides but lands at different seconds, so it can surface in
 // timestamped fields that are not about leave. Only volatile fields are ignored; everything else must
 // match exactly, including number formats such as "2.00".
-const VOLATILE = new Set(['today', 'requestId']);
+const VOLATILE = new Set(['today', 'requestId', 'checkedAt']);
 function normalize(value) {
   if (Array.isArray(value)) return value.map(normalize);
   if (value && typeof value === 'object')

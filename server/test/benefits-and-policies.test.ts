@@ -15,6 +15,7 @@ const migration013 = fs.readFileSync(
   path.resolve(here, '../migrations/013_phase7_benefits_and_policies.sql'),
   'utf8',
 );
+const hrStore = fs.readFileSync(path.resolve(here, '../src/store/hr-store.mts'), 'utf8');
 const enterpriseRoutes = fs.readFileSync(
   path.resolve(here, '../src/routes/enterprise.mts'),
   'utf8',
@@ -112,7 +113,7 @@ test('Phase 7 Backend API contracts: Enterprise benefits and grievance channels'
   assert.match(enterpriseRoutes, /assigned_to_icc/);
 
   // Digital Signature & User-Agent capture
-  assert.match(enterpriseRoutes, /user_agent/);
+  assert.match(hrStore, /user_agent/);
   assert.match(enterpriseRoutes, /router\.get\('\/admin\/policies\/:id\/acknowledgements'/);
 });
 

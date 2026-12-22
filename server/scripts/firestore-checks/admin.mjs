@@ -3,76 +3,8 @@
 //   MySQL:     BACKEND=mysql API=http://127.0.0.1:3301/api DB_NAME=falchion_admin_check DB_PORT=3400 … node scripts/firestore-checks/admin.mjs
 //   Firestore: BACKEND=firestore API=http://127.0.0.1:3201/api FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 node …
 // It creates people and requests, so MySQL must be a scratch copy: any other database is refused.
-const BACKEND = process.env.BACKEND;
-const API = process.env.API;
-const host = process.env.DB_HOST || '127.0.0.1';
-let db, sql;
-if (BACKEND === 'firestore') {
-  if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Emulator only.');
-  const { initializeApp } = await import('firebase-admin/app');
-  const { getFirestore } = await import('firebase-admin/firestore');
-  initializeApp({ projectId: 'demo-hrms' });
-  db = getFirestore();
-} else {
-  if (!/admin_check/.test(process.env.DB_NAME || '') || !['127.0.0.1', 'localhost'].includes(host))
-    throw new Error('Refusing: needs a local scratch database named *admin_check*.');
-  const mysql = await import('mysql2/promise');
-  sql = await mysql.createPool({
-    host,
-    port: Number(process.env.DB_PORT),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
-    dateStrings: true,
-    timezone: 'Z',
-  });
-}
-/** Rows of a table where every given column equals its value. */
-async function rows(table, where) {
-  if (db) {
-    let q = db.collection(table);
-    for (const [k, v] of Object.entries(where)) q = q.where(k, '==', v);
-    return (await q.get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-  }
-  const keys = Object.keys(where);
-  const [r] = await sql.query(
-    `SELECT * FROM ${table} WHERE ${['1=1', ...keys.map((k) => `${k}=?`)].join(' AND ')}`,
-    Object.values(where),
-  );
-  return r;
-}
-const row = async (table, where) => (await rows(table, where))[0];
+import { db, sql, rows, row, check, login, call, statuses, BACKEND, finish } from './harness.mjs';
 
-let pass = 0,
-  fail = 0;
-const check = (name, ok, extra) => {
-  ok ? pass++ : fail++;
-  console.log(
-    `${ok ? 'PASS' : 'FAIL'}  ${name}${ok || extra === undefined ? '' : `  (${JSON.stringify(extra)?.slice(0, 260)})`}`,
-  );
-};
-const login = async (email) => {
-  const r = await fetch(`${API}/auth/demo`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email }),
-  });
-  return r.ok ? (r.headers.get('set-cookie') || '').split(';')[0] : null;
-};
-const call = async (cookie, method, path, body) => {
-  const form = body instanceof FormData;
-  const r = await fetch(`${API}${path}`, {
-    method,
-    headers: { cookie, ...(form ? {} : { 'content-type': 'application/json' }) },
-    body: form ? body : body ? JSON.stringify(body) : undefined,
-  });
-  const type = r.headers.get('content-type') || '';
-  return {
-    status: r.status,
-    body: type.includes('json') ? await r.json().catch(() => ({})) : await r.arrayBuffer(),
-  };
-};
-const statuses = (list) => list.map((r) => r.status).sort();
 const run = Date.now().toString(36);
 
 let om = await login('om.admin@example.test');
@@ -770,6 +702,4 @@ check(
   health,
 );
 
-console.log(`\n${BACKEND}: ${pass} passed, ${fail} failed`);
-await sql?.end();
-process.exit(fail ? 1 : 0);
+await finish();
