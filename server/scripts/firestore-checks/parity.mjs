@@ -1,6 +1,7 @@
 // Parity check: the same read-only requests against a MySQL-backed API (3101) and a
 // Firestore-backed API (3201) holding identical data must return identical responses.
-// Load identical data first: reseed MySQL, apply seed-leave-history.sql, run the copier.
+// Load identical data first: reseed MySQL, apply seed-leave-history.sql and
+// seed-attendance-history.sql, run the copier.
 //   node scripts/firestore-checks/parity.mjs
 const BACKENDS = { mysql: 'http://127.0.0.1:3101/api', firestore: 'http://127.0.0.1:3201/api' };
 
@@ -13,6 +14,14 @@ const CASES = [
     [u, '/leave/encashment/eligibility'],
   ]),
   ['om.admin', '/leave/admin/encashments'],
+  // Attendance history: stored shifts in every method and status, synthesised ABSENT / ON_LEAVE /
+  // WFH days, approved late starts, worked minutes, and an empty range.
+  ...['anaya.patel', 'mira.desai', 'aarav.mehta', 'kabir.joshi'].flatMap((u) => [
+    [u, '/attendance?from=2026-11-20&to=2026-12-21'],
+    [u, '/attendance?from=2025-12-22&to=2026-12-21'],
+  ]),
+  ['anaya.patel', '/attendance?from=2026-12-04&to=2026-12-04'],
+  ['anaya.patel', '/attendance/exits/current'],
   ['aarav.mehta', '/wfh'],
   ['aarav.mehta', '/calendar?year=2026'],
   ['aarav.mehta', '/account/profile'],

@@ -5,7 +5,7 @@ production database off. Work happens on the `firebase-migration` branch; `ui-de
 keeps the working MySQL version until the Firebase one passes the same tests.
 
 **Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in, account,
-workplace and leave ported and verified; 83 of 340 calls. Every other area still runs on MySQL.**
+workplace, leave and attendance ported and verified; 128 of 340 calls. Every other area still runs on MySQL.**
 
 ## Progress
 
@@ -14,7 +14,7 @@ workplace and leave ported and verified; 83 of 340 calls. Every other area still
 | Sign-in, sessions, audit, notifications (`security.mts`, `routes/auth.mts`) | 23 | **Done, verified on the emulator** |
 | routes/enterprise.mts | 83 | Not started |
 | routes/admin.mts | 81 | Not started |
-| routes/attendance.mts | 45 | Not started |
+| routes/attendance.mts | 45 | **Done, verified on the emulator** |
 | routes/leave.mts | 28 | **Done, verified on the emulator** |
 | routes/workplace.mts | 22 | **Done, verified on the emulator** |
 | email-outbox.mts | 13 | Not started |
@@ -146,6 +146,11 @@ blocks a legitimate action with a 409.
 - **Employee administration:** creating or editing an employee must maintain `email_lower` and the
   `employees_email` and `employees_employee_code` guards; unlinking a Google identity must delete
   its `employees_google_subject` guard.
+- **Admin attendance (manual records, corrections and flex-start review, schedule exceptions):**
+  creating an attendance record must create its `uq_attendance_employee_date` guard; approving a
+  correction or flex start must clear `correction_pending` the way MySQL does and keep the
+  `uq_schedule_exception` guard in step; admin approvals and check-in share the
+  `employee-requests__{id}` lock document, as MySQL shares the employee row lock.
 - **Every other table in `UNIQUE_CONSTRAINTS`:** create the guard on insert, move it when a
   constrained column changes, delete it on delete.
 
@@ -153,7 +158,8 @@ blocks a legitimate action with a 409.
 
 `server/scripts/firestore-checks/parity.mjs` sends the same read-only requests to a MySQL-backed
 API (port 3101) and a Firestore-backed API (port 3201) holding identical data, and requires
-identical responses. Load the data with a reseed, `seed-leave-history.sql`, and the copier. It
+identical responses. Load the data with a reseed, `seed-leave-history.sql`, `seed-attendance-history.sql`, and the
+copier. (`leave.mjs` instead needs a plain reseed: the history uses up the balance it encashes.) It
 catches what scenario tests miss, because it compares every field of every response.
 
 ## Testing locally
@@ -203,6 +209,16 @@ API if a run uses up the allowance.
   balance, and under concurrency: six simultaneous requests taking exactly what the pool holds,
   three simultaneous full-balance encashments accepting one, and two simultaneous reviews
   accepting one with one notification.
+- `attendance.mjs`: 56 of 56 — check-in on and off the office network (Wi-Fi, GPS inside and
+  outside the geofence, GPS still needing the office network), standing-WFH promotion and WFH
+  refused without permission, leave covering the day, earlier open shifts reported but untouched,
+  values stored in MySQL's DECIMAL, TIME and DATETIME formats, the audit entry written in the same
+  transaction, check-out (OFF_PREMISES fallback, short-shift flag, birthday pass claimed, WFH shifts,
+  today's shift closed before an older one), corrections, flex starts and temporary exits. Under
+  concurrency: five simultaneous check-ins make one record; four simultaneous check-outs,
+  exits, corrections and flex requests each succeed exactly once.
+- `parity.mjs`: now 35 of 35, adding attendance history (one month and one year, for four
+  employees, with stored and synthesised days and approved late starts) and the current exit.
 - `google-linking.mts` now 7 of 7, including the Google-identity guard.
 - MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop and 33 mobile.
 - The copier: all 29 tables, document counts matching row counts.

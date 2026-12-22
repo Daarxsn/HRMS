@@ -18,6 +18,8 @@ server/dist/
 # Local database exports/backups
 *.sql
 !server/migrations/*.sql
+# Synthetic fixtures for the MySQL/Firestore parity check
+!server/scripts/firestore-checks/seed-*.sql
 
 # Local patch/backup files
 *.patch

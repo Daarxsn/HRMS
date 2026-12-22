@@ -11,6 +11,8 @@ const docker = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
 const db = fs.readFileSync(path.join(root, 'src/db.mts'), 'utf8');
 const migrate = fs.readFileSync(path.join(root, 'src/migrate.ts'), 'utf8');
 const attendance = fs.readFileSync(path.join(root, 'src/routes/attendance.mts'), 'utf8');
+// attendance.mts's queries moved to the data layer when it gained a Firestore backend.
+const attendanceStore = fs.readFileSync(path.join(root, 'src/store/attendance-store.mts'), 'utf8');
 const leave = fs.readFileSync(path.join(root, 'src/routes/leave.mts'), 'utf8');
 // leave.mts's queries moved to the data layer when it gained a Firestore backend.
 const leaveStore = fs.readFileSync(path.join(root, 'src/store/leave-store.mts'), 'utf8');
@@ -176,17 +178,25 @@ assert.match(
   attendance,
   /const wfhEnabled = req\.user\.wfh_enabled === true \|\| Number\(req\.user\.wfh_enabled\) === 1/,
 );
-assert.match(attendance, /const approvedWfhToday = await query/);
+// The approved WFH request for today is the source of truth for a remote check-in.
+assert.match(
+  attendance,
+  /const approvedWfhToday = \(await hasApprovedWfh\(req\.user\.id, date\)\)/,
+);
 assert.match(
   attendance,
   /let method = input\.workLocation !== 'OFFICE' && \(approvedWfhToday\[0\] \|\| wfhEnabled\) \? 'WFH' : input\.method/,
 );
 assert.match(attendance, /workLocation: z\.enum\(\['OFFICE'\]\)\.optional\(\)/);
-assert.match(attendance, /const priorAttendance = await query/);
 assert.match(
   attendance,
-  /priorAttendance\[0\]\?\.check_in_method === 'WFH' \? 'WFH' : input\.method/,
+  /const priorAttendance = await getLatestOpenShift\(req\.user\.id, today\)/,
 );
+assert.match(
+  attendanceStore,
+  /attendance_date<=:today AND check_out_at IS NULL ORDER BY attendance_date DESC/,
+);
+assert.match(attendance, /priorAttendance\?\.check_in_method === 'WFH' \? 'WFH' : input\.method/);
 assert.match(integration, /A stale GPS-mode client must be promoted to remote check-in/);
 assert.match(integration, /WFH eligibility alone must be sufficient for a remote punch/);
 assert.match(
@@ -364,7 +374,7 @@ assert.match(
 );
 assert.match(leaveStore, /mine\('wfh_requests'\)\.where\('status', 'in', ACTIVE\)/);
 assert.match(leaveStore, /A pending or approved WFH request already exists during those dates/);
-assert.match(attendance, /pending attendance correction already exists/);
+assert.match(attendanceStore, /pending attendance correction already exists/);
 assert.match(attendance, /OFF_PREMISES/);
 assert.match(attendance, /Browser coordinates are client-controlled/);
 assert.match(attendance, /verifyOfficeNetwork\(req\);\s*method = 'GPS'/);

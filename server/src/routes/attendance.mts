@@ -2,7 +2,20 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import { z } from 'zod';
-import { query, transaction } from '../db.mts';
+import {
+  checkIn,
+  checkOut,
+  createCorrection,
+  createFlexRequest,
+  getAllSettings,
+  getApprovedStart,
+  getCurrentExit,
+  getHistoryData,
+  getLatestOpenShift,
+  returnFromExit,
+  startExit,
+} from '../store/attendance-store.mts';
+import { getSetting, hasApprovedWfh, isFixedHoliday } from '../store/workplace-store.mts';
 import { requireAuth, audit, notifyAdmins, requirePeople, isAdmin } from '../security.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
 import { htmlEscape } from '../mailer.mts';
@@ -118,10 +131,7 @@ function verifyOfficeNetwork(req) {
   return clientIp;
 }
 
-async function getSettings() {
-  const rows = await query('SELECT setting_key, setting_value FROM system_settings');
-  return Object.fromEntries(rows.map((row) => [row.setting_key, row.setting_value]));
-}
+const getSettings = getAllSettings;
 router.get(
   '/',
   asyncRoute(async (req, res) => {
@@ -137,38 +147,8 @@ router.get(
       throw Object.assign(new Error('Choose a valid date range of no more than one year.'), {
         status: 400,
       });
-    const [rows, leaves, remoteDays, holidays, person, scheduleExceptions] = await Promise.all([
-      query(
-        `SELECT id, attendance_date, check_in_at, check_out_at, check_in_method, check_out_method, status, approved_start_time, correction_pending
-    FROM attendance_records WHERE employee_id=:employee AND attendance_date BETWEEN :from AND :to ORDER BY attendance_date DESC`,
-        {
-          employee: req.user.id,
-          from: date,
-          to,
-        },
-      ),
-      query(
-        // Half-days included: this labels the day ON_LEAVE rather than ABSENT. See admin.mts.
-        `SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND start_date<=:to AND end_date>=:from`,
-        { employee: req.user.id, from: date, to },
-      ),
-      query(
-        `SELECT DATE_FORMAT(request_date,'%Y-%m-%d') AS request_date FROM wfh_requests WHERE employee_id=:employee AND status='APPROVED' AND request_date BETWEEN :from AND :to`,
-        { employee: req.user.id, from: date, to },
-      ),
-      query(
-        `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date FROM company_holidays WHERE holiday_kind='FIXED' AND holiday_date BETWEEN :from AND :to`,
-        { from: date, to },
-      ),
-      query(
-        `SELECT DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on FROM employees WHERE id=:employee`,
-        { employee: req.user.id },
-      ),
-      query(
-        `SELECT DATE_FORMAT(exception_date,'%Y-%m-%d') AS exception_date,TIME_FORMAT(approved_start_time,'%H:%i') AS approved_start_time FROM employee_schedule_exceptions WHERE employee_id=:employee AND exception_date BETWEEN :from AND :to`,
-        { employee: req.user.id, from: date, to },
-      ),
-    ]);
+    const { rows, leaves, remoteDays, holidays, joinedOn, scheduleExceptions } =
+      await getHistoryData(req.user.id, date, to);
     const holidaySet = new Set(holidays.map((x) => x.date));
     for (let year = Number(date.slice(0, 4)); year <= Number(to.slice(0, 4)); year++)
       for (const [month, day] of [
@@ -193,7 +173,7 @@ router.get(
       if (
         day > today ||
         !isScheduledWorkday(day, holidaySet) ||
-        day < (person[0]?.joined_on || '') ||
+        day < (joinedOn || '') ||
         existing.has(day)
       )
         continue;
@@ -216,10 +196,7 @@ router.get(
           correction_pending: false,
         });
     }
-    const lunchRows = await query(
-      "SELECT setting_value FROM system_settings WHERE setting_key='fixed_lunch_minutes'",
-    );
-    const lunch = Number(lunchRows[0]?.setting_value || POLICY.fixedLunchMinutes);
+    const lunch = Number((await getSetting('fixed_lunch_minutes')) || POLICY.fixedLunchMinutes);
     res.json({
       records: display
         .sort((a, b) => String(b.attendance_date).localeCompare(String(a.attendance_date)))
@@ -250,11 +227,7 @@ router.post(
     });
     const input = validate(schema, req.body);
     const date = indiaDate();
-    const dateHolidays = await query(
-      `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date FROM company_holidays WHERE holiday_date=:date AND holiday_kind='FIXED'`,
-      { date },
-    );
-    if (!isAttendanceAllowed(date, new Set(dateHolidays.map((x) => x.date))))
+    if (!isAttendanceAllowed(date, new Set((await isFixedHoliday(date)) ? [date] : [])))
       throw Object.assign(new Error('Attendance check-in is unavailable on fixed holidays.'), {
         status: 403,
       });
@@ -262,10 +235,7 @@ router.post(
     // The approved employee/date WFH request is the source of truth. A stale
     // browser build may still submit method=GPS; do not make WFH staff depend on
     // the browser correctly inferring the approved mode before checking in.
-    const approvedWfhToday = await query(
-      `SELECT id FROM wfh_requests WHERE employee_id=:employee AND request_date=:date AND status='APPROVED' LIMIT 1`,
-      { employee: req.user.id, date },
-    );
+    const approvedWfhToday = (await hasApprovedWfh(req.user.id, date)) ? [true] : [];
     // WFH access is an explicit administrator permission. Promote stale clients that still submit GPS
     // to the remote path before any GPS/IP verification, unless the employee chose the office path.
     //
@@ -352,92 +322,35 @@ router.post(
         { status: 403 },
       );
     }
-    const approved = await query(
-      `SELECT approved_start_time FROM employee_schedule_exceptions WHERE employee_id=:employee AND exception_date=:date LIMIT 1`,
-      { employee: req.user.id, date },
-    );
-    const approvedStart = approved[0]?.approved_start_time || null;
+    const approvedStart = await getApprovedStart(req.user.id, date);
     const status = attendanceStatus(
       new Date(),
       approvedStart,
       String(settings.late_threshold || POLICY.lateThreshold),
     );
     const id = crypto.randomUUID();
-    let previousOpenShifts: Array<{ id: string; attendance_date: string }> = [];
-    await transaction(async (connection) => {
-      // Serialize check-in against leave/WFH request creation and approval.
-      await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
-        employee: req.user.id,
-      });
-      const [leaveConflict] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND half_day IS NULL AND start_date<=:date AND end_date>=:date LIMIT 1 FOR UPDATE`,
-        { employee: req.user.id, date },
-      );
-      if (leaveConflict[0])
-        throw Object.assign(
-          new Error(
-            'You have a pending or approved leave request for today. Resolve it with HR before recording attendance.',
-          ),
-          { status: 409 },
-        );
-      const [existing] = await connection.execute(
-        'SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date FOR UPDATE',
-        { employee: req.user.id, date },
-      );
-      if (existing[0])
-        throw Object.assign(new Error('Today’s attendance is already started.'), { status: 409 });
-
-      // Historical missing checkouts are HR exceptions, not a reason to deny a
-      // new date's attendance. Lock and preserve previous rows without modifying them.
-      const [previousOpen] = await connection.execute(
-        "SELECT id, DATE_FORMAT(attendance_date,'%Y-%m-%d') AS attendance_date FROM attendance_records WHERE employee_id=:employee AND attendance_date<:date AND check_out_at IS NULL ORDER BY attendance_date DESC FOR UPDATE",
-        { employee: req.user.id, date },
-      );
-      previousOpenShifts = previousOpen.map((row: any) => ({
-        id: String(row.id),
-        attendance_date: String(row.attendance_date).slice(0, 10),
-      }));
-
-      await connection.execute(
-        `INSERT INTO attendance_records (id, employee_id, attendance_date, check_in_at, check_in_method, check_in_latitude, check_in_longitude, check_in_accuracy_m, check_in_distance_m, status, approved_start_time)
-      VALUES (:id, :employee, :date, UTC_TIMESTAMP(), :method, :lat, :lon, :accuracy, :distance, :status, :approvedStart)`,
-        {
-          id,
-          employee: req.user.id,
-          date,
-          method,
-          lat: (method === 'GPS' ? input.latitude : null) ?? null,
-          lon: (method === 'GPS' ? input.longitude : null) ?? null,
-          accuracy: (method === 'GPS' ? locationAccuracy : null) ?? null,
-          distance: (method === 'GPS' ? distance : null) ?? null,
-          status,
-          approvedStart: approvedStart ?? null,
-        },
-      );
-
-      // Keep the attendance row and audit event atomic so a post-commit audit
-      // error cannot make a saved check-in look like a failed request.
-      await connection.execute(
-        `INSERT INTO audit_logs
-      (id, actor_id, action, entity_type, entity_id, details_json, ip_address, created_at)
-      VALUES (:logId, :actorId, 'ATTENDANCE_CHECK_IN', 'attendance', :attendanceId, :details, :ipAddress, UTC_TIMESTAMP())`,
-        {
-          logId: crypto.randomUUID(),
-          actorId: req.user.id,
-          attendanceId: id,
-          details: JSON.stringify({
-            method,
-            date,
-            distance_m:
-              typeof distance === 'number' && Number.isFinite(distance)
-                ? Math.round(distance)
-                : null,
-            prior_open_shift_count: previousOpenShifts.length,
-            prior_open_shifts: previousOpenShifts,
-          }),
-          ipAddress: req.ip || null,
-        },
-      );
+    const { previousOpenShifts } = await checkIn({
+      id,
+      employee: req.user.id,
+      date,
+      method,
+      lat: (method === 'GPS' ? input.latitude : null) ?? null,
+      lon: (method === 'GPS' ? input.longitude : null) ?? null,
+      accuracy: (method === 'GPS' ? locationAccuracy : null) ?? null,
+      distance: (method === 'GPS' ? distance : null) ?? null,
+      status,
+      approvedStart: approvedStart ?? null,
+      ip: req.ip || null,
+      // Kept atomic with the attendance row, so a post-commit audit error cannot make a saved
+      // check-in look like a failed request.
+      auditDetails: (prior) => ({
+        method,
+        date,
+        distance_m:
+          typeof distance === 'number' && Number.isFinite(distance) ? Math.round(distance) : null,
+        prior_open_shift_count: prior.length,
+        prior_open_shifts: prior,
+      }),
     });
     let hrNotified = false;
     if (previousOpenShifts.length) {
@@ -507,11 +420,8 @@ router.post(
     const settings = await getSettings();
     // Find the most recent open shift, not only a row dated today. This allows
     // employees to close a legitimate overnight shift after midnight.
-    const priorAttendance = await query(
-      `SELECT id,DATE_FORMAT(attendance_date,'%Y-%m-%d') AS attendance_date,check_in_method,check_out_at FROM attendance_records WHERE employee_id=:employee AND attendance_date<=:today AND check_out_at IS NULL ORDER BY attendance_date DESC LIMIT 1`,
-      { employee: req.user.id, today },
-    );
-    let method = priorAttendance[0]?.check_in_method === 'WFH' ? 'WFH' : input.method;
+    const priorAttendance = await getLatestOpenShift(req.user.id, today);
+    let method = priorAttendance?.check_in_method === 'WFH' ? 'WFH' : input.method;
     let distance = null;
     if (method === 'GPS') {
       const gpsProvided =
@@ -546,115 +456,54 @@ router.post(
     } else if (method === 'WIFI') {
       verifyOfficeNetwork(req);
     }
-    let result;
-    await transaction(async (connection) => {
-      await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
-        employee: req.user.id,
-      });
-      const [rows] = await connection.execute(
-        `SELECT id,attendance_date,check_in_at,check_in_method,check_out_at,TIMESTAMPDIFF(MINUTE,check_in_at,UTC_TIMESTAMP()) AS elapsed_minutes FROM attendance_records WHERE employee_id=:employee AND attendance_date<=:today AND check_out_at IS NULL ORDER BY attendance_date DESC LIMIT 1 FOR UPDATE`,
-        { employee: req.user.id, today },
-      );
-      if (!rows[0])
-        throw Object.assign(
-          new Error(
-            'No open attendance shift was found. Check in first or contact HR if a previous shift needs correction.',
-          ),
-          { status: 409 },
-        );
-      if (method === 'WFH' && rows[0].check_in_method !== 'WFH')
-        throw Object.assign(
-          new Error('WFH check-out is available only for an approved WFH attendance record.'),
-          { status: 403 },
-        );
-      const elapsedMinutes = Math.max(0, Number(rows[0].elapsed_minutes || 0));
-      const configuredLunch = Number(settings.fixed_lunch_minutes);
-      const lunchMinutes =
-        Number.isFinite(configuredLunch) && configuredLunch >= 0
-          ? configuredLunch
-          : POLICY.fixedLunchMinutes;
-      const workedMinutes = Math.max(0, elapsedMinutes - lunchMinutes);
-      // Flag only shifts shorter than the configured lunch deduction; this avoids inventing a new minimum-shift policy.
-      const shortShiftReviewRequired = elapsedMinutes < lunchMinutes;
-      let birthdayPassApplied = false;
-      try {
-        const [bpass]: any = await connection.execute(
-          `SELECT id, status FROM birthday_passes WHERE employee_id=:employee AND pass_date=:today LIMIT 1 FOR UPDATE`,
-          { employee: req.user.id, today },
-        );
-        birthdayPassApplied = Boolean(bpass?.[0]);
-        if (bpass?.[0] && bpass[0].status === 'AVAILABLE') {
-          await connection.execute(
-            `UPDATE birthday_passes SET status='CLAIMED', claimed_at=UTC_TIMESTAMP() WHERE id=:id`,
-            { id: bpass[0].id },
+    const result: any = await checkOut({
+      employee: req.user.id,
+      today,
+      method,
+      lat: input.latitude ?? null,
+      lon: input.longitude ?? null,
+      accuracy: input.accuracy ?? null,
+      ip: req.ip || null,
+      compute: (shift) => {
+        if (method === 'WFH' && shift.checkInMethod !== 'WFH')
+          throw Object.assign(
+            new Error('WFH check-out is available only for an approved WFH attendance record.'),
+            { status: 403 },
           );
-        }
-      } catch (bpassErr: any) {
-        console.warn(
-          'Birthday pass check skipped during check-out:',
-          String(bpassErr?.message || bpassErr),
-        );
-      }
-      try {
-        await connection.execute(
-          `UPDATE attendance_records SET check_out_at=UTC_TIMESTAMP(), check_out_method=:method, check_out_latitude=:lat, check_out_longitude=:lon, check_out_accuracy_m=:accuracy WHERE id=:id`,
-          {
-            id: rows[0].id,
+        const elapsedMinutes = shift.elapsedMinutes;
+        const configuredLunch = Number(settings.fixed_lunch_minutes);
+        const lunchMinutes =
+          Number.isFinite(configuredLunch) && configuredLunch >= 0
+            ? configuredLunch
+            : POLICY.fixedLunchMinutes;
+        const workedMinutes = Math.max(0, elapsedMinutes - lunchMinutes);
+        // Flag only shifts shorter than the configured lunch deduction; this avoids inventing a new
+        // minimum-shift policy.
+        const shortShiftReviewRequired = elapsedMinutes < lunchMinutes;
+        return {
+          method,
+          details: {
             method,
-            lat: (method === 'GPS' ? input.latitude : null) ?? null,
-            lon: (method === 'GPS' ? input.longitude : null) ?? null,
-            accuracy: (method === 'GPS' ? input.accuracy : null) ?? null,
+            date: shift.date,
+            distance_m:
+              typeof distance === 'number' && Number.isFinite(distance)
+                ? Math.round(distance)
+                : null,
+            elapsed_minutes: elapsedMinutes,
+            worked_minutes: workedMinutes,
+            lunch_minutes: lunchMinutes,
+            short_shift_review_required: shortShiftReviewRequired,
           },
-        );
-      } catch (methodErr: any) {
-        if (methodErr?.code === 'ER_WARN_DATA_TRUNCATED' || methodErr?.errno === 1265) {
-          const fallbackMethod = rows[0].check_in_method === 'WFH' ? 'WFH' : 'GPS';
-          await connection.execute(
-            `UPDATE attendance_records SET check_out_at=UTC_TIMESTAMP(), check_out_method=:method, check_out_latitude=:lat, check_out_longitude=:lon, check_out_accuracy_m=:accuracy WHERE id=:id`,
-            {
-              id: rows[0].id,
-              method: fallbackMethod,
-              lat: (fallbackMethod === 'GPS' ? input.latitude : null) ?? null,
-              lon: (fallbackMethod === 'GPS' ? input.longitude : null) ?? null,
-              accuracy: (fallbackMethod === 'GPS' ? input.accuracy : null) ?? null,
-            },
-          );
-        } else {
-          throw methodErr;
-        }
-      }
-      const details = {
-        method,
-        date: String(rows[0].attendance_date).slice(0, 10),
-        distance_m:
-          typeof distance === 'number' && Number.isFinite(distance) ? Math.round(distance) : null,
-        elapsed_minutes: elapsedMinutes,
-        worked_minutes: workedMinutes,
-        lunch_minutes: lunchMinutes,
-        short_shift_review_required: shortShiftReviewRequired,
-        birthday_pass_applied: birthdayPassApplied,
-      };
-      await connection.execute(
-        `INSERT INTO audit_logs
-      (id,actor_id,action,entity_type,entity_id,details_json,ip_address,created_at)
-      VALUES (:logId,:actorId,'ATTENDANCE_CHECK_OUT','attendance',:attendanceId,:details,:ipAddress,UTC_TIMESTAMP())`,
-        {
-          logId: crypto.randomUUID(),
-          actorId: req.user.id,
-          attendanceId: rows[0].id,
-          details: JSON.stringify(details),
-          ipAddress: req.ip || null,
-        },
-      );
-      result = {
-        id: rows[0].id,
-        method,
-        date: String(rows[0].attendance_date).slice(0, 10),
-        elapsedMinutes,
-        workedMinutes,
-        shortShiftReviewRequired,
-        birthdayPassApplied,
-      };
+          result: {
+            id: shift.id,
+            method,
+            date: shift.date,
+            elapsedMinutes,
+            workedMinutes,
+            shortShiftReviewRequired,
+          },
+        };
+      },
     });
     if (result.shortShiftReviewRequired) {
       try {
@@ -722,55 +571,13 @@ router.post(
         { status: 400 },
       );
     const id = crypto.randomUUID();
-    await transaction(async (connection) => {
-      // Lock the employee row to serialize simultaneous correction submissions
-      // even when no attendance row exists yet for the requested date.
-      await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
-        employee: req.user.id,
-      });
-      const [pending] = await connection.execute(
-        `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND attendance_date=:date AND status='PENDING' LIMIT 1 FOR UPDATE`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (pending[0])
-        throw Object.assign(
-          new Error('A pending attendance correction already exists for this date.'),
-          { status: 409 },
-        );
-      const [leaveConflict] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND half_day IS NULL AND start_date<=:date AND end_date>=:date LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (leaveConflict[0])
-        throw Object.assign(
-          new Error(
-            'A pending or approved leave request covers this date. Resolve it before submitting an attendance correction.',
-          ),
-          { status: 409 },
-        );
-      const [locked] = await connection.execute(
-        'SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date FOR UPDATE',
-        { employee: req.user.id, date: input.date },
-      );
-      const attendanceId = locked[0]?.id || null;
-      await connection.execute(
-        `INSERT INTO attendance_correction_requests (id, employee_id, attendance_id, attendance_date, requested_check_in_at, requested_check_out_at, reason)
-      VALUES (:id, :employee, :attendance, :date, :checkIn, :checkOut, :reason)`,
-        {
-          id,
-          employee: req.user.id,
-          attendance: attendanceId,
-          date: input.date,
-          checkIn: input.requestedCheckIn ? new Date(input.requestedCheckIn) : null,
-          checkOut: input.requestedCheckOut ? new Date(input.requestedCheckOut) : null,
-          reason: input.reason,
-        },
-      );
-      if (attendanceId)
-        await connection.execute(
-          'UPDATE attendance_records SET correction_pending=TRUE WHERE id=:id',
-          { id: attendanceId },
-        );
+    await createCorrection({
+      id,
+      employee: req.user.id,
+      date: input.date,
+      checkIn: input.requestedCheckIn,
+      checkOut: input.requestedCheckOut,
+      reason: input.reason,
     });
     await audit({
       actorId: req.user.id,
@@ -829,78 +636,22 @@ router.post(
       });
     if (input.date < indiaDate())
       throw Object.assign(new Error('Choose today or a future date.'), { status: 400 });
-    const holidays = await query(
-      `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date FROM company_holidays WHERE holiday_date=:date AND holiday_kind='FIXED'`,
-      { date: input.date },
-    );
-    if (!isScheduledWorkday(input.date, new Set(holidays.map((x) => x.date))))
+    if (
+      !isScheduledWorkday(
+        input.date,
+        new Set((await isFixedHoliday(input.date)) ? [input.date] : []),
+      )
+    )
       throw Object.assign(new Error('Choose a scheduled workday for your flex-start request.'), {
         status: 400,
       });
     const id = crypto.randomUUID();
-    await transaction(async (connection) => {
-      await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
-        employee: req.user.id,
-      });
-      const [leaveConflict] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND half_day IS NULL AND start_date<=:date AND end_date>=:date LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (leaveConflict[0])
-        throw Object.assign(
-          new Error('A flex-start request cannot overlap pending or approved leave.'),
-          { status: 409 },
-        );
-      const [wfhConflict] = await connection.execute(
-        `SELECT id FROM wfh_requests WHERE employee_id=:employee AND request_date=:date AND status IN ('PENDING','APPROVED') LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (wfhConflict[0])
-        throw Object.assign(
-          new Error('A flex-start request cannot overlap pending or approved WFH.'),
-          { status: 409 },
-        );
-      const [attendanceConflict] = await connection.execute(
-        `SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (attendanceConflict[0])
-        throw Object.assign(
-          new Error(
-            'Attendance is already recorded for this date; a flex-start request cannot change it retroactively.',
-          ),
-          { status: 409 },
-        );
-      const [correctionConflict] = await connection.execute(
-        `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND attendance_date=:date AND status='PENDING' LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (correctionConflict[0])
-        throw Object.assign(
-          new Error(
-            'A pending attendance correction already exists for this date. Resolve it before requesting a flex start.',
-          ),
-          { status: 409 },
-        );
-      const [existing] = await connection.execute(
-        `SELECT id FROM flex_start_requests WHERE employee_id=:employee AND request_date=:date AND status IN ('PENDING','APPROVED') LIMIT 1 FOR UPDATE`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (existing[0])
-        throw Object.assign(
-          new Error('You already have a pending or approved flex-start request for this date.'),
-          { status: 409 },
-        );
-      await connection.execute(
-        `INSERT INTO flex_start_requests (id, employee_id, request_date, requested_start_time, reason) VALUES (:id, :employee, :date, :time, :reason)`,
-        {
-          id,
-          employee: req.user.id,
-          date: input.date,
-          time: input.startTime,
-          reason: input.reason,
-        },
-      );
+    await createFlexRequest({
+      id,
+      employee: req.user.id,
+      date: input.date,
+      startTime: input.startTime,
+      reason: input.reason,
     });
     await audit({
       actorId: req.user.id,
@@ -942,11 +693,7 @@ router.get(
   '/exits/current',
   requirePeople,
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      `SELECT x.id, x.left_at, x.reason FROM temporary_exits x JOIN attendance_records a ON a.id=x.attendance_id WHERE x.employee_id=:employee AND x.returned_at IS NULL AND a.attendance_date=:date ORDER BY x.left_at DESC LIMIT 1`,
-      { employee: req.user.id, date: indiaDate() },
-    );
-    res.json({ exit: rows[0] || null });
+    res.json({ exit: await getCurrentExit(req.user.id, indiaDate()) });
   }),
 );
 router.post(
@@ -958,28 +705,7 @@ router.post(
       req.body || {},
     );
     const id = crypto.randomUUID();
-    await transaction(async (connection) => {
-      const [active] = await connection.execute(
-        `SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date AND check_out_at IS NULL FOR UPDATE`,
-        { employee: req.user.id, date: indiaDate() },
-      );
-      if (!active[0])
-        throw Object.assign(new Error('Start attendance before recording a temporary exit.'), {
-          status: 409,
-        });
-      const [open] = await connection.execute(
-        `SELECT id FROM temporary_exits WHERE employee_id=:employee AND attendance_id=:attendance AND returned_at IS NULL FOR UPDATE`,
-        { employee: req.user.id, attendance: active[0].id },
-      );
-      if (open[0])
-        throw Object.assign(new Error('You already have an open temporary-exit record.'), {
-          status: 409,
-        });
-      await connection.execute(
-        `INSERT INTO temporary_exits (id, employee_id, attendance_id, left_at, reason) VALUES (:id, :employee, :attendance, UTC_TIMESTAMP(), :reason)`,
-        { id, employee: req.user.id, attendance: active[0].id, reason: reason || null },
-      );
-    });
+    await startExit({ id, employee: req.user.id, today: indiaDate(), reason: reason || null });
     await audit({
       actorId: req.user.id,
       action: 'TEMPORARY_EXIT_STARTED',
@@ -994,22 +720,7 @@ router.patch(
   '/exits/:id/return',
   requirePeople,
   asyncRoute(async (req, res) => {
-    const rows = await transaction(async (connection) => {
-      const [locked] = await connection.execute(
-        'SELECT id, returned_at FROM temporary_exits WHERE id=:id AND employee_id=:employee FOR UPDATE',
-        { id: req.params.id, employee: req.user.id },
-      );
-      if (!locked[0] || locked[0].returned_at)
-        throw Object.assign(new Error('This exit record is already closed or was not found.'), {
-          status: 404,
-        });
-      const [result] = await connection.execute(
-        'UPDATE temporary_exits SET returned_at=UTC_TIMESTAMP() WHERE id=:id AND employee_id=:employee AND returned_at IS NULL',
-        { id: req.params.id, employee: req.user.id },
-      );
-      return result;
-    });
-    if (!rows.affectedRows)
+    if (!(await returnFromExit(req.params.id, req.user.id)))
       throw Object.assign(new Error('This exit record is already closed or was not found.'), {
         status: 404,
       });

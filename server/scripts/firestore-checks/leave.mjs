@@ -1,6 +1,6 @@
 // Leave and encashment writes on the Firestore backend: the rules that stop leave being overspent or
-// double-booked, including under concurrency. Needs the emulator, the copied test data (with
-// seed-leave-history.sql applied) and an API started with DATA_BACKEND=firestore on port 3201.
+// double-booked, including under concurrency. Needs the emulator, the copied test data (a plain
+// reseed, without seed-leave-history.sql) and an API started with DATA_BACKEND=firestore on port 3201.
 //   FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 node scripts/firestore-checks/leave.mjs
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -95,16 +95,13 @@ check(
 );
 
 // --- half-day leave coexists with WFH; a full day does not
-await db
-  .collection('wfh_requests')
-  .doc('chk-wfh')
-  .set({
-    id: 'chk-wfh',
-    employee_id: kabir.id,
-    request_date: '2027-03-10',
-    status: 'APPROVED',
-    active_request_date: '2027-03-10',
-  });
+await db.collection('wfh_requests').doc('chk-wfh').set({
+  id: 'chk-wfh',
+  employee_id: kabir.id,
+  request_date: '2027-03-10',
+  status: 'APPROVED',
+  active_request_date: '2027-03-10',
+});
 check(
   'full-day leave on an approved WFH day is refused',
   (await leave(k, 'CASUAL', '2027-03-10')).status === 409,

@@ -20,8 +20,8 @@ const enterpriseRoutes = fs.readFileSync(
   'utf8',
 );
 const leaveRoutes = fs.readFileSync(path.resolve(here, '../src/routes/leave.mts'), 'utf8');
-const attendanceRoutes = fs.readFileSync(
-  path.resolve(here, '../src/routes/attendance.mts'),
+const attendanceStore = fs.readFileSync(
+  path.resolve(here, '../src/store/attendance-store.mts'),
   'utf8',
 );
 
@@ -100,7 +100,8 @@ test('Phase 7 Backend API contracts: Enterprise benefits and grievance channels'
   // Birthday Pass
   assert.match(enterpriseRoutes, /router\.get\('\/birthday-pass'/);
   assert.match(enterpriseRoutes, /router\.post\('\/birthday-pass\/claim'/);
-  assert.match(attendanceRoutes, /birthday_pass_applied/);
+  // Check-out claims the pass in the data layer, atomically with closing the shift.
+  assert.match(attendanceStore, /birthday_pass_applied/);
 
   // Confidential Grievances & PoSH
   assert.match(enterpriseRoutes, /router\.post\('\/grievances'/);
