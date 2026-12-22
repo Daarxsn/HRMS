@@ -358,7 +358,10 @@ assert.match(filesSeedForAudit, /setting_value=VALUES\(setting_value\)/);
 assert.match(leave, /leaveBalanceSummary/);
 assert.match(leave, /input\.type === 'SICK' \? 'Sick leave'/);
 // Leave submission must refuse days that overlap a pending or approved WFH request, on both backends.
-assert.match(leaveStore, /FROM wfh_requests WHERE employee_id=:employee AND status IN \('PENDING','APPROVED'\) AND request_date BETWEEN :start AND :end/);
+assert.match(
+  leaveStore,
+  /FROM wfh_requests WHERE employee_id=:employee AND status IN \('PENDING','APPROVED'\) AND request_date BETWEEN :start AND :end/,
+);
 assert.match(leaveStore, /mine\('wfh_requests'\)\.where\('status', 'in', ACTIVE\)/);
 assert.match(leaveStore, /A pending or approved WFH request already exists during those dates/);
 assert.match(attendance, /pending attendance correction already exists/);
