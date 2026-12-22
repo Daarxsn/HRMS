@@ -21,6 +21,10 @@ server/dist/
 # Synthetic fixtures for the MySQL/Firestore parity check
 !server/scripts/firestore-checks/*.sql
 
+# Staff lists hold personal details
+staff*.csv
+!docs/staff-list-template.csv
+
 # Local patch/backup files
 *.patch
 

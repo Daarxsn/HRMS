@@ -5,8 +5,8 @@
 //
 // Values are copied exactly as the app reads them from MySQL (dates as 'YYYY-MM-DD HH:MM:SS' strings),
 // so routes behave identically on either backend. Re-running overwrites documents with the same id,
-// so it is safe to repeat
-// until people are using the Firestore version; after that it would undo their changes.
+// so it is safe to repeat until
+// people are using the Firestore version; after that it would undo their changes.
 //
 // Safety: refuses to write anywhere but the emulator unless --to-production is passed, because the
 // target is whatever FIREBASE_PROJECT_ID names and a wrong project would be overwritten silently. Even
@@ -60,6 +60,18 @@ if (
     'Refusing to write: this project already has employees, and copying would undo changes made since. If nobody is using it yet, pass --overwrite.',
   );
   process.exit(2);
+}
+if (toProduction && args.includes('--overwrite')) {
+  const known = new Set((await query('SELECT id FROM employees')).map((r: any) => r.id));
+  const others = (await db.collection('employees').select().get()).docs.filter(
+    (d) => !known.has(d.id),
+  );
+  if (others.length) {
+    console.error(
+      `Refusing to write: ${others.length} employees in this project are not in the MySQL database, so people would end up in it twice. See "If the old data turns up" in docs/FIREBASE-FRESH-START.md.`,
+    );
+    process.exit(2);
+  }
 }
 let failed = false;
 

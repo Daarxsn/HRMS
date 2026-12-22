@@ -127,6 +127,9 @@ export async function createEmployee(e: {
   history: { title: string; notes: string };
   tasks: Array<[title: string, category: string]>;
   actorId: string;
+  /** Set only when bringing in existing staff (scripts/start-fresh-firestore.mts). */
+  dateOfBirth?: string | null;
+  openingLeave?: number;
 }) {
   if (fs()) {
     const db = firestore();
@@ -159,8 +162,8 @@ export async function createEmployee(e: {
         profile_photo_key: null,
         profile_photo_content_type: null,
         profile_photo_filename: null,
-        date_of_birth: null,
-        el_opening_balance: '0.00',
+        date_of_birth: e.dateOfBirth ?? null,
+        el_opening_balance: (e.openingLeave ?? 0).toFixed(2),
       };
       for (const constraint of ['employees_email', 'employees_employee_code'])
         tx.create(uniqueGuard(constraint, row)!, { table: 'employees', id: e.id });
@@ -200,8 +203,8 @@ export async function createEmployee(e: {
   }
   await transaction(async (connection) => {
     await connection.execute(
-      `INSERT INTO employees (id, employee_code, full_name, email, role, user_type, title, position, branch, department, phone, joined_on, probation_end_date, wfh_enabled)
-    VALUES (:id,:code,:name,:email,:role,:role,:title,:position,:branch,:department,:phone,:joined,:probation,:wfh)`,
+      `INSERT INTO employees (id, employee_code, full_name, email, role, user_type, title, position, branch, department, phone, joined_on, probation_end_date, wfh_enabled, date_of_birth, el_opening_balance)
+    VALUES (:id,:code,:name,:email,:role,:role,:title,:position,:branch,:department,:phone,:joined,:probation,:wfh,:birth,:opening)`,
       {
         id: e.id,
         code: e.code,
@@ -216,6 +219,8 @@ export async function createEmployee(e: {
         joined: e.joined,
         probation: e.probation,
         wfh: e.wfh,
+        birth: e.dateOfBirth ?? null,
+        opening: e.openingLeave ?? 0,
       },
     );
     await connection.execute(

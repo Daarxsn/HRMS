@@ -5,6 +5,8 @@ design are in [`FIREBASE-MIGRATION.md`](FIREBASE-MIGRATION.md). Allow a quiet ho
 until step 6 nobody should be using the HRMS, because anything entered after the copy stays behind
 in MySQL.
 
+If the Aiven data cannot be recovered, follow [`FIREBASE-FRESH-START.md`](FIREBASE-FRESH-START.md) instead.
+
 Credentials go into Vercel or a terminal, never into chat, an email or a commit.
 
 ## 1. Create the Firebase project (owner)
@@ -68,10 +70,10 @@ Emails still waiting in the outbox are copied too, and will be sent once the out
 
 Project → Settings → Environment Variables, for Production:
 
-| Variable | Value |
-|---|---|
-| `DATA_BACKEND` | `firestore` |
-| `FIREBASE_PROJECT_ID` | the project ID |
+| Variable                   | Value                                                     |
+| -------------------------- | --------------------------------------------------------- |
+| `DATA_BACKEND`             | `firestore`                                               |
+| `FIREBASE_PROJECT_ID`      | the project ID                                            |
 | `FIREBASE_SERVICE_ACCOUNT` | the whole contents of the JSON file, marked **Sensitive** |
 
 Leave everything else, including the `DB_*` variables: they are ignored on Firestore and make going

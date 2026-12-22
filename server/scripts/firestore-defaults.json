@@ -1,0 +1,210 @@
+{
+  "settings": {
+    "fixed_lunch_minutes": "30",
+    "geofence_meters": "80",
+    "gps_max_accuracy_meters": "100",
+    "late_threshold": "09:30",
+    "leave_casual_sl_entitlement": "8",
+    "leave_earned_entitlement": "15",
+    "leave_earned_monthly_accrual": "1",
+    "leave_el_carry_from_year": "2026",
+    "leave_el_max_carry_forward": "30",
+    "leave_floating_entitlement": "4",
+    "office_latitude": "18.506633",
+    "office_longitude": "73.857692",
+    "office_name": "Falchion Xeniaa Pune HQ",
+    "standard_end": "18:00",
+    "standard_start": "09:00",
+    "wfh_monthly_cap": "4"
+  },
+  "holidays": [
+    {
+      "holiday_date": "2026-01-14",
+      "name": "Makar Sankranti",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-03-04",
+      "name": "Holi",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-03-21",
+      "name": "Eid al-Fitr (Ramzan Id)",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-04-03",
+      "name": "Good Friday",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-05-01",
+      "name": "Buddha Purnima",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-06-26",
+      "name": "Muharram",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-08-28",
+      "name": "Raksha Bandhan",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-09-04",
+      "name": "Janmashtami",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-09-14",
+      "name": "Ganesh Chaturthi (Ganapati)",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-10-20",
+      "name": "Dussehra",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-11-08",
+      "name": "Diwali",
+      "holiday_kind": "FLOATING"
+    },
+    {
+      "holiday_date": "2026-12-25",
+      "name": "Christmas",
+      "holiday_kind": "FLOATING"
+    }
+  ],
+  "policies": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "title": "Code of Business Conduct & Ethics",
+      "category": "ETHICS & GOVERNANCE",
+      "version": "2026.1",
+      "body": "Falchion Xeniaa upholds the highest standards of professional and ethical integrity. Every employee must conduct business honestly, avoid conflicts of interest, reject all forms of bribery and corruption, and comply fully with applicable statutory laws and company standards. Any suspected violations must be reported promptly via official compliance channels.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "title": "Equal Opportunity & Anti-Discrimination Policy",
+      "category": "WORKPLACE CULTURE",
+      "version": "2026.1",
+      "body": "Falchion Xeniaa is an Equal Opportunity Employer. We maintain zero tolerance for discrimination, bias, or harassment on grounds of race, color, religion, caste, sex, gender identity, sexual orientation, disability, marital status, or age. All employment decisions, promotions, and opportunities are grounded strictly in individual merit and performance.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "title": "Attendance & Punctuality Policy",
+      "category": "ATTENDANCE & OPERATIONS",
+      "version": "2026.1",
+      "body": "Standard working hours are 09:00 AM to 06:00 PM, Monday through Saturday, with a fixed 30-minute lunch deduction. Check-ins up to 09:30 AM are on time, and arrivals at or after 09:30 AM are recorded as late entry unless an approved flexible start is in place. Consistent shift adherence and transparent communication are expected across all departments.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "title": "Remote Work & Flexibility Policy",
+      "category": "ATTENDANCE & OPERATIONS",
+      "version": "2026.1",
+      "body": "Falchion Xeniaa supports hybrid workplace agility. Employees may request Work From Home (up to 4 days per month with manager approval) or flexible morning start hours (up to 10:30 AM). Remote employees are expected to maintain active communication, secure network access, and standard productivity during business hours.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "title": "Workplace Conduct & Etiquette Policy",
+      "category": "WORKPLACE CULTURE",
+      "version": "2026.1",
+      "body": "All personnel must treat colleagues, clients, and partners with dignity and professional courtesy. Disruptive behavior, offensive language, insubordination, and intimidation are strictly prohibited. Open collaboration, constructive disagreement, clean workspaces, and mutual accountability are core company values.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "title": "Harassment & PoSH Compliance Policy",
+      "category": "SAFETY & COMPLIANCE",
+      "version": "2026.1",
+      "body": "In accordance with the Sexual Harassment of Women at Workplace (Prevention, Prohibition and Redressal) Act, 2013, Falchion Xeniaa maintains an active Internal Complaints Committee (ICC). Any unwelcome physical, verbal, or non-verbal conduct of a sexual nature is strictly prohibited. Reports can be submitted confidentially or anonymously, with absolute protection against retaliation.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "title": "Confidentiality & Data Protection Policy",
+      "category": "SECURITY & PRIVACY",
+      "version": "2026.1",
+      "body": "All proprietary information, customer records, technical intellectual property, financial metrics, and company documents must remain confidential. Unauthorized disclosure, copying, or personal use of corporate data is prohibited and subject to legal prosecution and immediate disciplinary action. Obligations survive cessation of employment.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "title": "Use of Company Resources Policy",
+      "category": "SECURITY & PRIVACY",
+      "version": "2026.1",
+      "body": "Hardware, cloud services, software licenses, network bandwidth, and communication tools provided by Falchion Xeniaa are corporate property intended for legitimate business operations. Unauthorized software installation, commercial use for outside ventures, and storage of illegal or unauthorized content are grounds for revocation and sanction.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "title": "Disciplinary Action Policy",
+      "category": "GOVERNANCE & COMPLIANCE",
+      "version": "2026.1",
+      "body": "Policy violations and performance deficiencies follow a structured, fair disciplinary framework: formal verbal warning, written reprimand, Performance Improvement Plan (PIP), suspension, or termination for cause. In cases of gross misconduct, theft, fraud, or harassment, the company reserves the right to terminate employment immediately.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "title": "Substance-Free Workplace Policy",
+      "category": "HEALTH & SAFETY",
+      "version": "2026.1",
+      "body": "The manufacture, distribution, dispensing, possession, use, or being under the influence of illegal drugs or alcohol on company premises or during official business engagements is strictly forbidden. Smoking and vaping are prohibited inside all company buildings.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "title": "Human Rights Policy",
+      "category": "ETHICS & GOVERNANCE",
+      "version": "2026.1",
+      "body": "Falchion Xeniaa respects universal human rights across all operations and partner networks. We prohibit forced, bonded, or involuntary prison labor, as well as child labor. We uphold fair compensation, safe working environments, reasonable working hours, and the fundamental right to human dignity.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "title": "Learning & Development (L&D) Policy",
+      "category": "BENEFITS & GROWTH",
+      "version": "2026.1",
+      "body": "Falchion Xeniaa fosters continuous learning. Confirmed employees are provided an annual L&D budget of ₹2,000/month (up to ₹24,000 annually) for accredited courses, certifications, technical workshops, and books. Additionally, employees are entitled to up to 2 days per calendar quarter of dedicated Learning Time Off with manager approval.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "title": "Recognition & Rewards Policy",
+      "category": "BENEFITS & GROWTH",
+      "version": "2026.1",
+      "body": "Excellence and exemplary contributions are celebrated through Spot Awards, Employee of the Quarter honors, Innovation Awards, and Service Milestone recognitions. Nominations are open to peers and managers, reviewed transparently by leadership, and awarded with formal company commendation and financial incentives.",
+      "status": "PUBLISHED",
+      "created_by": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000014",
+      "title": "Health, Safety & Wellness Policy",
+      "category": "HEALTH & SAFETY",
+      "version": "2026.1",
+      "body": "The physical health and mental well-being of our team is paramount. The company maintains ergonomic workstations, emergency response protocols, fire safety equipment, and comprehensive medical coverage. As a personal wellness benefit, employees are granted a Birthday Leave Pass allowing a 2-hour early sign-off on their birthday.",
+      "status": "PUBLISHED",
+      "created_by": null
+    }
+  ]
+}
