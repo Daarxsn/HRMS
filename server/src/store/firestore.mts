@@ -64,6 +64,13 @@ export function stamped<T extends Record<string, unknown>>(table: string, update
   return TABLES_WITH_UPDATED_AT.has(table) ? { ...update, updated_at: utcNow() } : update;
 }
 
+/** A moment as MySQL stores it in a DATETIME column: UTC, rounded (not cut) to the nearest second. */
+export function toUtcDateTime(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  const ms = Math.round(new Date(value).getTime() / 1000) * 1000;
+  return new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+}
+
 export function parseUtc(value: unknown): number {
   return Date.parse(String(value || '').replace(' ', 'T') + 'Z');
 }

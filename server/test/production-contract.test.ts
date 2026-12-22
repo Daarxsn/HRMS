@@ -20,6 +20,8 @@ const email = fs.readFileSync(path.join(root, 'src/mailer.mts'), 'utf8');
 const emailOutbox = fs.readFileSync(path.join(root, 'src/email-outbox.mts'), 'utf8');
 // The outbox's storage moved to the data layer when it gained a Firestore backend.
 const emailStore = fs.readFileSync(path.join(root, 'src/store/email-store.mts'), 'utf8');
+const adminStore = fs.readFileSync(path.join(root, 'src/store/admin-store.mts'), 'utf8');
+const approvalStore = fs.readFileSync(path.join(root, 'src/store/approval-store.mts'), 'utf8');
 const emailOutboxRoutes = fs.readFileSync(path.join(root, 'src/email-outbox-routes.mts'), 'utf8');
 const emailOutboxWorker = fs.readFileSync(path.join(root, 'src/email-outbox-worker.mts'), 'utf8');
 const emailOutboxMigration = fs.readFileSync(
@@ -352,16 +354,13 @@ assert.match(admin, /\^\[=\+\\-@\\t\\r\]/);
 assert.match(admin, /work_minutes_after_fixed_lunch/);
 assert.match(admin, /late_threshold/);
 assert.match(admin, /fixed_lunch_minutes/);
-assert.match(admin, /const lunchRows=await query/);
+assert.match(admin, /getSetting\('fixed_lunch_minutes'\)/);
 assert.match(admin, /netWorkedMinutes\(r\.check_in_at,r\.check_out_at,lunch\)/);
 assert.match(admin, /leave_casual_sl_entitlement/);
 assert.match(admin, /leave_earned_entitlement/);
 assert.match(admin, /leave_floating_entitlement/);
 assert.match(attendance, /late_threshold/);
-assert.match(
-  admin,
-  /attendanceStatus\(checkIn, schedule\[0\]\?\.approved_start_time \|\| null, String\(settings\.late_threshold/,
-);
+assert.match(admin, /attendanceStatus\(checkIn, approvedStart, String\(lateThreshold/);
 
 const filesSeedForAudit = fs.readFileSync(path.join(root, 'src/seed.ts'), 'utf8');
 const workflowMigration = fs.readFileSync(
@@ -386,6 +385,14 @@ assert.match(attendance, /Browser coordinates are client-controlled/);
 assert.match(attendance, /verifyOfficeNetwork\(req\);\s*method = 'GPS'/);
 assert.match(attendance, /approvedStartByDate/);
 assert.match(admin, /approvedStartByEmployeeDate/);
+// Admin SQL lives in the data layer, where each function has a MySQL and a Firestore version.
+assert.doesNotMatch(admin, /from '\.\.\/db\.mts'/);
+assert.match(adminStore, /uniqueGuard\('employees_email'/);
+assert.match(adminStore, /email_lower/);
+// Approvals take the same lock as the employee's own submissions, and declining WFH frees the day.
+assert.match(approvalStore, /SELECT id FROM employees WHERE id=:employee FOR UPDATE/);
+assert.match(approvalStore, /lockRef\(`employee-requests__\$\{item\.employee_id\}`\)/);
+assert.match(approvalStore, /uniqueGuard\('uq_wfh_active_employee_day', item\)/);
 assert.match(workplaceStore, /A pending or approved WFH request already exists for this date/);
 assert.match(workplaceStore, /uniqueGuard\('uq_wfh_active_employee_day'/);
 assert.match(workflowMigration, /uq_wfh_active_employee_day/);

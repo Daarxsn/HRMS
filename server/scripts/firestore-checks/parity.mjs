@@ -1,9 +1,12 @@
 // Parity check: the same read-only requests against a MySQL-backed API (3101) and a
 // Firestore-backed API (3201) holding identical data must return identical responses.
-// Load identical data first: reseed MySQL, apply seed-leave-history.sql and
-// seed-attendance-history.sql, run the copier.
+// Load identical data first: reseed MySQL, apply seed-leave-history.sql, seed-attendance-history.sql
+// and seed-admin-today.sql, run the copier. MYSQL_API overrides the MySQL-backed address.
 //   node scripts/firestore-checks/parity.mjs
-const BACKENDS = { mysql: 'http://127.0.0.1:3101/api', firestore: 'http://127.0.0.1:3201/api' };
+const BACKENDS = {
+  mysql: process.env.MYSQL_API || 'http://127.0.0.1:3101/api',
+  firestore: 'http://127.0.0.1:3201/api',
+};
 
 // [who signs in, request path] — read-only endpoints only, so order of checks cannot matter.
 const CASES = [
@@ -22,6 +25,36 @@ const CASES = [
   ]),
   ['anaya.patel', '/attendance?from=2026-12-04&to=2026-12-04'],
   ['anaya.patel', '/attendance/exits/current'],
+  // Administration: every list and report, over a day, a month and a year.
+  ...[
+    '/admin/dashboard',
+    '/admin/users',
+    '/admin/approvals',
+    '/admin/settings',
+    '/admin/temporary-exits',
+    '/admin/temporary-exits?date=2026-12-21',
+    '/admin/email-outbox',
+    '/admin/attendance',
+    '/admin/attendance?from=2026-11-20&to=2026-12-22',
+    '/admin/attendance?from=2025-12-23&to=2026-12-22',
+    '/admin/reports.csv?from=2026-11-20&to=2026-12-22',
+    '/admin/reports.csv?from=2025-12-23&to=2026-12-22',
+    '/admin/leave-report',
+    '/admin/leave-report?from=2025-01-01&to=2025-12-31',
+    '/admin/leave-attendance-summary',
+    '/admin/leave-attendance-summary?includeInactive=1',
+    '/admin/leave-attendance-summary?from=2026-12-01&to=2026-12-22',
+    '/admin/leave-attendance-summary?from=2025-12-23&to=2026-12-22',
+    '/admin/leave-attendance-summary/none',
+    '/admin/leave-attendance-summary/{anaya.patel}',
+    '/admin/leave-attendance-summary/{aarav.mehta}?from=2025-12-23&to=2026-12-22',
+    '/admin/leave-attendance-summary/{ishaan.kulkarni}',
+    // Not the newest entries: this script's own sign-ins are the newest, at different moments.
+    '/admin/audit?before=2026-12-22T00:00:00Z',
+  ].map((path) => ['om.admin', path]),
+  ['priya.shah', '/admin/dashboard'],
+  ['priya.shah', '/admin/audit'],
+  ['mira.desai', '/admin/users'],
   ['aarav.mehta', '/wfh'],
   ['aarav.mehta', '/calendar?year=2026'],
   ['aarav.mehta', '/account/profile'],
@@ -45,7 +78,7 @@ async function signIn(base, user) {
 // The same sign-in happens on both sides but lands at different seconds, so it can surface in
 // timestamped fields that are not about leave. Only volatile fields are ignored; everything else must
 // match exactly, including number formats such as "2.00".
-const VOLATILE = new Set(['today']);
+const VOLATILE = new Set(['today', 'requestId']);
 function normalize(value) {
   if (Array.isArray(value)) return value.map(normalize);
   if (value && typeof value === 'object')
@@ -56,6 +89,15 @@ function normalize(value) {
         .map((k) => [k, normalize(value[k])]),
     );
   return value;
+}
+// CSV is compared as text; JSON after sorting keys.
+async function read(r) {
+  const text = await r.text();
+  try {
+    return normalize(JSON.parse(text));
+  } catch {
+    return text;
+  }
 }
 function firstDifference(a, b, path = '') {
   if (JSON.stringify(a) === JSON.stringify(b)) return null;
@@ -70,11 +112,19 @@ function firstDifference(a, b, path = '') {
 
 let pass = 0,
   fail = 0;
-for (const [user, path] of CASES) {
+// {name} in a path becomes that employee's id.
+const { users } = await (
+  await fetch(`${BACKENDS.mysql}/admin/users`, {
+    headers: { cookie: await signIn(BACKENDS.mysql, 'om.admin') },
+  })
+).json();
+const idOf = (name) => users.find((u) => u.email === `${name}@example.test`).id;
+for (const [user, template] of CASES) {
+  const path = template.replace(/\{(.+?)\}/g, (_, name) => idOf(name));
   const results = {};
   for (const [name, base] of Object.entries(BACKENDS)) {
     const r = await fetch(`${base}${path}`, { headers: { cookie: await signIn(base, user) } });
-    results[name] = { status: r.status, body: normalize(await r.json().catch(() => null)) };
+    results[name] = { status: r.status, body: await read(r) };
   }
   const diff =
     results.mysql.status !== results.firestore.status

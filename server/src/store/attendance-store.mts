@@ -12,6 +12,7 @@ import {
   firestore,
   utcNow,
   parseUtc,
+  toUtcDateTime,
   stamped,
   uniqueGuard,
   lockRef,
@@ -24,8 +25,6 @@ const dec = (value: unknown, scale: number) =>
   value === null || value === undefined || !Number.isFinite(Number(value))
     ? null
     : Number(value).toFixed(scale);
-const toUtc = (iso: string | undefined) =>
-  iso ? new Date(iso).toISOString().slice(0, 19).replace('T', ' ') : null;
 const time = (hhmm: string) => (hhmm.length === 5 ? `${hhmm}:00` : hhmm);
 
 function docs(snap: FirebaseFirestore.QuerySnapshot) {
@@ -586,8 +585,8 @@ export async function createCorrection(c: {
         employee_id: c.employee,
         attendance_id: record?.id ?? null,
         attendance_date: c.date,
-        requested_check_in_at: toUtc(c.checkIn),
-        requested_check_out_at: toUtc(c.checkOut),
+        requested_check_in_at: toUtcDateTime(c.checkIn),
+        requested_check_out_at: toUtcDateTime(c.checkOut),
         reason: c.reason,
         status: 'PENDING',
         reviewed_by: null,

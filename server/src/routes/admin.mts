@@ -3,7 +3,6 @@ import { rateLimit } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
-import { pool, query, transaction } from '../db.mts';
 import {
   audit,
   isSuperAdmin,
@@ -46,6 +45,32 @@ import {
 } from '../mailer.mts';
 import { getEmailOutboxSummary, retryFailedEmail } from '../email-outbox.mts';
 import { dispatchWorkflowStatusEmail } from '../email-routing.mts';
+import {
+  createEmployee,
+  employeeExists,
+  getDatabaseVersion,
+  listActiveStaffIds,
+  listAudit,
+  listExitsOn,
+  listSettings,
+  listUsers,
+  saveSettings,
+  updateEmployee,
+} from '../store/admin-store.mts';
+import {
+  listPendingRequests,
+  withPendingRequest,
+  type RequestKind,
+} from '../store/approval-store.mts';
+import {
+  getAttendanceData,
+  getDashboardData,
+  getLeaveSummaryData,
+  listLeaveBetween,
+} from '../store/report-store.mts';
+import { getProfilePhoto, swapProfilePhoto } from '../store/account-store.mts';
+import { countPendingOutbox, listFailedOutbox } from '../store/email-store.mts';
+import { getSetting } from '../store/workplace-store.mts';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -64,7 +89,7 @@ const emailTestLimiter = rateLimit({
   keyGenerator: (req) => `admin-email-test:${req.user.id}`,
 });
 
-async function effectiveAttendance(from, to) {
+async function effectiveAttendance(from, to, preloaded?: any) {
   const fromDate = new Date(`${from}T12:00:00Z`);
   const toDate = new Date(`${to}T12:00:00Z`);
   if (
@@ -79,37 +104,8 @@ async function effectiveAttendance(from, to) {
       status: 400,
     });
   }
-  const [records, people, leaves, wfh, customHolidays, scheduleExceptions] = await Promise.all([
-    query(
-      `SELECT a.id,a.employee_id,a.attendance_date,a.check_in_at,a.check_out_at,a.check_in_method,a.check_out_method,a.check_in_latitude,a.check_in_longitude,a.check_in_accuracy_m,a.check_in_distance_m,a.status,a.correction_pending,
-      e.full_name,e.employee_code,e.user_type,COALESCE(e.position,e.title) AS position,(SELECT COUNT(*) FROM temporary_exits x WHERE x.attendance_id=a.id) AS exit_count
-      FROM attendance_records a JOIN employees e ON e.id=a.employee_id WHERE a.attendance_date BETWEEN :from AND :to ORDER BY a.attendance_date DESC,a.check_in_at DESC`,
-      { from, to },
-    ),
-    query(
-      `SELECT id,full_name,employee_code,user_type,COALESCE(position,title) AS position,DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on FROM employees WHERE role IN ('EMPLOYEE','INTERN') AND status='ACTIVE' AND joined_on<=:to ORDER BY full_name`,
-      { to },
-    ),
-    query(
-      // Half-days are deliberately included here: this drives the ON_LEAVE/ABSENT label, and a
-      // day with approved leave of any size must never be reported as an unexcused absence.
-      // (The blocking guards elsewhere DO filter half_day IS NULL, which is correct for them.)
-      `SELECT employee_id,DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_requests WHERE status='APPROVED' AND start_date<=:to AND end_date>=:from`,
-      { from, to },
-    ),
-    query(
-      `SELECT employee_id,DATE_FORMAT(request_date,'%Y-%m-%d') AS request_date FROM wfh_requests WHERE status='APPROVED' AND request_date BETWEEN :from AND :to`,
-      { from, to },
-    ),
-    query(
-      `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date FROM company_holidays WHERE holiday_kind='FIXED' AND holiday_date BETWEEN :from AND :to`,
-      { from, to },
-    ),
-    query(
-      `SELECT employee_id,DATE_FORMAT(exception_date,'%Y-%m-%d') AS exception_date,TIME_FORMAT(approved_start_time,'%H:%i') AS approved_start_time FROM employee_schedule_exceptions WHERE exception_date BETWEEN :from AND :to`,
-      { from, to },
-    ),
-  ]);
+  const { records, people, leaves, wfh, customHolidays, scheduleExceptions } =
+    preloaded || (await getAttendanceData(from, to));
   const holidays = new Set(customHolidays.map((x) => x.date));
   for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++)
     for (const [month, day] of [
@@ -118,7 +114,7 @@ async function effectiveAttendance(from, to) {
       [10, 2],
     ])
       holidays.add(`${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
-  const result = [...records];
+  const result: any[] = [...records];
   const present = new Set(
     records.map((r) => `${r.employee_id}:${String(r.attendance_date).slice(0, 10)}`),
   );
@@ -187,24 +183,16 @@ router.post(
       }),
       req.body,
     );
-    const people = await query(
-      "SELECT id FROM employees WHERE status='ACTIVE' AND role IN ('EMPLOYEE','INTERN')",
-    );
-    await notifyMany(
-      people.map((person) => person.id),
-      input.title,
-      input.body,
-      'ANNOUNCEMENT',
-      null,
-    );
+    const recipients = await listActiveStaffIds();
+    await notifyMany(recipients, input.title, input.body, 'ANNOUNCEMENT', null);
     await audit({
       actorId: req.user.id,
       action: 'ANNOUNCEMENT_PUBLISHED',
       entityType: 'announcement',
-      details: { title: input.title, recipientCount: people.length },
+      details: { title: input.title, recipientCount: recipients.length },
       ipAddress: req.ip,
     });
-    res.status(201).json({ ok: true, recipientCount: people.length });
+    res.status(201).json({ ok: true, recipientCount: recipients.length });
   }),
 );
 
@@ -212,47 +200,24 @@ router.get(
   '/dashboard',
   asyncRoute(async (req, res) => {
     const today = indiaDate();
-    const [people, attendance, pending, out, effectiveToday, peopleDetail] = await Promise.all([
-      query(
-        `SELECT COUNT(*) AS total, SUM(status='ACTIVE') AS active FROM employees WHERE role IN ('EMPLOYEE','INTERN')`,
-      ),
-      query(
-        // Same population as `employees` above: active employees and interns, so present can never exceed the team.
-        `SELECT COUNT(*) AS total, SUM(a.status='ON_TIME') AS on_time, SUM(a.status='LATE_ENTRY') AS late, SUM(a.check_out_at IS NULL) AS still_in
-      FROM attendance_records a JOIN employees e ON e.id=a.employee_id
-      WHERE a.attendance_date=:today AND e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')`,
-        { today },
-      ),
-      query(`SELECT (SELECT COUNT(*) FROM leave_requests WHERE status='PENDING') + (SELECT COUNT(*) FROM wfh_requests WHERE status='PENDING') +
-      (SELECT COUNT(*) FROM attendance_correction_requests WHERE status='PENDING') + (SELECT COUNT(*) FROM flex_start_requests WHERE status='PENDING') AS total`),
-      query(
-        `SELECT x.id,x.left_at,x.reason,e.full_name,e.employee_code FROM temporary_exits x
-      JOIN attendance_records a ON a.id=x.attendance_id JOIN employees e ON e.id=x.employee_id
-      WHERE a.attendance_date=:today AND x.returned_at IS NULL ORDER BY x.left_at DESC`,
-        { today },
-      ),
-      effectiveAttendance(today, today),
-      query(
-        `SELECT id,full_name,employee_code,user_type,title FROM employees WHERE role IN ('EMPLOYEE','INTERN') AND status='ACTIVE' ORDER BY full_name`,
-      ),
-    ]);
-    const holidayRows = await query(
-      `SELECT name FROM company_holidays WHERE holiday_date=:today AND holiday_kind='FIXED' LIMIT 1`,
-      { today },
-    );
+    const data = await getDashboardData(today);
+    const effectiveToday = await effectiveAttendance(today, today, data.attendance);
     const year = today.slice(0, 4);
     const nationalNames = new Map([
       [year + '-01-26', 'Republic Day'],
       [year + '-08-15', 'Independence Day'],
       [year + '-10-02', 'Gandhi Jayanti'],
     ]);
-    const officeHoliday = !isAttendanceAllowed(today, new Set(holidayRows.length ? [today] : []));
-    const holidayName = holidayRows[0]?.name || nationalNames.get(today) || '';
+    const officeHoliday = !isAttendanceAllowed(
+      today,
+      new Set(data.holidayName !== null ? [today] : []),
+    );
+    const holidayName = data.holidayName || nationalNames.get(today) || '';
     const absenceCount = effectiveToday.filter((row) => row.status === 'ABSENT').length;
     const leaveCount = effectiveToday.filter((row) => row.status === 'ON_LEAVE').length;
     const approvedWfhCount = effectiveToday.filter((row) => row.status === 'WFH').length;
     const attendanceMap = new Map(effectiveToday.map((row) => [row.employee_id, row]));
-    const recent = peopleDetail.map((person) => {
+    const recent = data.staff.map((person: any) => {
       const row = attendanceMap.get(person.id);
       return {
         id: row?.id || person.id,
@@ -278,18 +243,18 @@ router.get(
       officeHoliday,
       holidayName,
       stats: {
-        employees: Number(people[0].active || 0),
-        present: Number(attendance[0].total || 0),
-        onTime: Number(attendance[0].on_time || 0),
-        late: Number(attendance[0].late || 0),
-        stillIn: Number(attendance[0].still_in || 0),
-        pending: Number(pending[0].total || 0),
-        outNow: out.length,
+        employees: data.employees,
+        present: data.present,
+        onTime: data.onTime,
+        late: data.late,
+        stillIn: data.stillIn,
+        pending: data.pending,
+        outNow: data.out.length,
         absent: absenceCount,
         onLeave: leaveCount,
         approvedWfh: approvedWfhCount,
       },
-      temporaryExits: out,
+      temporaryExits: data.out,
       recent,
     });
   }),
@@ -299,9 +264,7 @@ router.get(
   adminMutationLimiter,
   asyncRoute(async (req, res) => {
     const summary = await getEmailOutboxSummary();
-    const failed =
-      await query(`SELECT id,dedupe_key,subject,attempts,max_attempts,last_error,created_at,updated_at
-    FROM email_outbox WHERE status='FAILED' ORDER BY updated_at DESC LIMIT 50`);
+    const failed = await listFailedOutbox();
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({ summary, failed });
   }),
@@ -393,9 +356,7 @@ router.get(
   '/system-health',
   asyncRoute(async (req, res) => {
     const started = process.hrtime.bigint();
-    const [rows] = await pool.query(
-      'SELECT VERSION() AS mysql_version, UTC_TIMESTAMP() AS database_time',
-    );
+    const mysql_version = await getDatabaseVersion();
     const latencyMs = Number(process.hrtime.bigint() - started) / 1e6;
     const configuredNetwork = String(
       process.env.OFFICE_NETWORK_IPS ||
@@ -405,10 +366,7 @@ router.get(
     const currentNetworkIp = normalizeClientIp(req.ip);
     let pendingEmails = 0;
     try {
-      const [outboxRows]: any = await pool.query(
-        "SELECT COUNT(*) AS pending FROM email_outbox WHERE status = 'PENDING'",
-      );
-      pendingEmails = Number(outboxRows[0]?.pending || 0);
+      pendingEmails = await countPendingOutbox();
     } catch {}
     res.json({
       status: 'ok',
@@ -421,7 +379,7 @@ router.get(
         (process.env.NODE_ENV === 'production' ? 'production-unversioned' : 'development'),
       uptimeSeconds: Math.floor(process.uptime()),
       nodeVersion: process.version,
-      mysqlVersion: rows[0]?.mysql_version || null,
+      mysqlVersion: mysql_version,
       databaseLatencyMs: latencyMs,
       emailOutbox: {
         pendingCount: pendingEmails,
@@ -442,10 +400,7 @@ router.get(
 router.get(
   '/users',
   asyncRoute(async (req, res) => {
-    const users =
-      await query(`SELECT e.id, e.employee_code, e.full_name, e.email, e.role, e.user_type, e.status, e.title, e.position, e.branch, e.department, e.phone, e.profile_photo_key, e.wfh_enabled, e.joined_on,
-    e.probation_end_date, (SELECT COUNT(*) FROM attendance_records a WHERE a.employee_id=e.id AND a.attendance_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) AND a.status='LATE_ENTRY') AS late_count
-    FROM employees e ORDER BY FIELD(e.role, 'SUPER_ADMIN', 'ADMIN', 'EMPLOYEE', 'INTERN'), e.full_name`);
+    const users = await listUsers();
     res.json({ users });
   }),
 );
@@ -477,8 +432,7 @@ router.post(
       );
     }
     const id = crypto.randomUUID();
-    const userType = input.userType;
-    const role = userType;
+    const role = input.userType;
     const joined = input.joinedOn || indiaDate();
     const probation =
       input.probationEndDate ??
@@ -487,53 +441,30 @@ router.post(
         d.setUTCMonth(d.getUTCMonth() + 4);
         return d.toISOString().slice(0, 10);
       })();
-    await query(
-      `INSERT INTO employees (id, employee_code, full_name, email, role, user_type, title, position, branch, department, phone, joined_on, probation_end_date, wfh_enabled)
-    VALUES (:id,:code,:name,:email,:role,:userType,:title,:position,:branch,:department,:phone,:joined,:probation,:wfh)`,
-      {
-        id,
-        code: input.employeeCode,
-        name: input.fullName,
-        email: input.email.toLowerCase(),
-        role,
-        userType,
+    await createEmployee({
+      id,
+      code: input.employeeCode,
+      name: input.fullName,
+      email: input.email.toLowerCase(),
+      role,
+      title: input.title || input.position || 'Employee',
+      position: input.position || input.title || 'Employee',
+      branch: input.branch,
+      department: input.department,
+      phone: input.phone || null,
+      joined,
+      probation,
+      wfh: input.wfhEnabled,
+      history: {
         title: input.title || input.position || 'Employee',
-        position: input.position || input.title || 'Employee',
-        branch: input.branch,
-        department: input.department,
-        phone: input.phone || null,
-        joined,
-        probation,
-        wfh: input.wfhEnabled,
+        notes: 'Initial employee lifecycle record.',
       },
-    );
-    await transaction(async (connection) => {
-      await connection.execute(
-        `INSERT INTO employment_history (id,employee_id,event_type,effective_date,title,department,branch,notes,created_by)
-      VALUES (?,?,?,?,?,?,?, ?,?)`,
-        [
-          crypto.randomUUID(),
-          id,
-          'JOINED',
-          joined,
-          input.title || input.position || 'Employee',
-          input.department,
-          input.branch,
-          'Initial employee lifecycle record.',
-          req.user.id,
-        ],
-      );
-      for (const [title, category] of [
+      tasks: [
         ['Verify identity documents', 'DOCUMENTS'],
         ['Complete HR profile', 'PROFILE'],
         ['Confirm company policies', 'POLICIES'],
-      ]) {
-        await connection.execute(
-          `INSERT INTO onboarding_tasks (id,employee_id,title,category,due_date,status,created_by)
-        VALUES (?,?,?,?,DATE_ADD(?,INTERVAL 7 DAY),'PENDING',?)`,
-          [crypto.randomUUID(), id, title, category, joined, req.user.id],
-        );
-      }
+      ],
+      actorId: req.user.id,
     });
     await audit({
       actorId: req.user.id,
@@ -569,103 +500,78 @@ router.patch(
         .refine((body) => Object.keys(body).length > 0, 'Make at least one change.'),
       req.body,
     );
-    await transaction(async (connection) => {
-      const [userRows]: any = await connection.execute(
-        'SELECT id, employee_code, full_name, email, role, user_type, status, session_version FROM employees WHERE id=:id FOR UPDATE',
-        { id: req.params.id },
-      );
-      if (!userRows[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
-      const target = userRows[0];
-      const targetIsSuperAdmin =
-        target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN';
-      const actorIsSuperAdmin = isSuperAdmin(req.user);
+    const fields = {
+      fullName: ['full_name', input.fullName],
+      email: ['email', input.email?.toLowerCase()],
+      title: ['title', input.title],
+      position: ['position', input.position],
+      branch: ['branch', input.branch],
+      department: ['department', input.department],
+      phone: ['phone', input.phone],
+      userType: ['user_type', input.userType],
+      status: ['status', input.status],
+      wfhEnabled: ['wfh_enabled', input.wfhEnabled],
+      joinedOn: ['joined_on', input.joinedOn],
+      probationEndDate: ['probation_end_date', input.probationEndDate],
+    };
+    const changes: Record<string, any> = {};
+    for (const [column, value] of Object.values(fields))
+      if (value !== undefined) changes[String(column)] = value;
+    if (input.userType !== undefined) changes.role = input.userType;
+    await updateEmployee(
+      req.params.id,
+      changes,
+      async (target, countActiveSuperAdmins) => {
+        if (!target) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+        const targetIsSuperAdmin =
+          target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN';
+        const actorIsSuperAdmin = isSuperAdmin(req.user);
 
-      if (req.params.id === req.user.id) {
-        if (input.status === 'INACTIVE')
-          throw Object.assign(new Error('You cannot deactivate your own administrator account.'), {
-            status: 400,
-          });
-        if (input.userType !== undefined) {
-          if (!actorIsSuperAdmin)
+        if (req.params.id === req.user.id) {
+          if (input.status === 'INACTIVE')
             throw Object.assign(
-              new Error('You cannot change the role of your own administrator account.'),
-              { status: 400 },
+              new Error('You cannot deactivate your own administrator account.'),
+              {
+                status: 400,
+              },
             );
-          if (input.userType !== 'SUPER_ADMIN') {
-            const [superCountRows]: any = await connection.execute(
-              "SELECT COUNT(*) AS count FROM employees WHERE (role = 'SUPER_ADMIN' OR user_type = 'SUPER_ADMIN') AND status = 'ACTIVE'",
-            );
-            if (Number(superCountRows[0]?.count || 0) <= 1) {
+          if (input.userType !== undefined) {
+            if (!actorIsSuperAdmin)
               throw Object.assign(
-                new Error('Cannot demote the last active Super Administrator in the organization.'),
+                new Error('You cannot change the role of your own administrator account.'),
                 { status: 400 },
               );
+            if (input.userType !== 'SUPER_ADMIN') {
+              if ((await countActiveSuperAdmins()) <= 1) {
+                throw Object.assign(
+                  new Error(
+                    'Cannot demote the last active Super Administrator in the organization.',
+                  ),
+                  { status: 400 },
+                );
+              }
             }
           }
+        } else {
+          if (targetIsSuperAdmin && !actorIsSuperAdmin) {
+            throw Object.assign(
+              new Error(
+                'Only a Super Administrator can modify another Super Administrator account.',
+              ),
+              { status: 403 },
+            );
+          }
+          if (input.userType === 'SUPER_ADMIN' && !actorIsSuperAdmin) {
+            throw Object.assign(
+              new Error('Only a Super Administrator can promote a user to Super Administrator.'),
+              { status: 403 },
+            );
+          }
         }
-      } else {
-        if (targetIsSuperAdmin && !actorIsSuperAdmin) {
-          throw Object.assign(
-            new Error('Only a Super Administrator can modify another Super Administrator account.'),
-            { status: 403 },
-          );
-        }
-        if (input.userType === 'SUPER_ADMIN' && !actorIsSuperAdmin) {
-          throw Object.assign(
-            new Error('Only a Super Administrator can promote a user to Super Administrator.'),
-            { status: 403 },
-          );
-        }
-      }
-
-      if (input.email && input.email.toLowerCase() !== String(target.email).toLowerCase()) {
-        const [existingEmail]: any = await connection.execute(
-          'SELECT id FROM employees WHERE email=:email AND id!=:id LIMIT 1',
-          { email: input.email.toLowerCase(), id: req.params.id },
-        );
-        if (existingEmail[0])
-          throw Object.assign(
-            new Error('This email address is already assigned to another employee.'),
-            { status: 409 },
-          );
-      }
-      const fields = {
-        fullName: ['full_name', input.fullName],
-        email: ['email', input.email?.toLowerCase()],
-        title: ['title', input.title],
-        position: ['position', input.position],
-        branch: ['branch', input.branch],
-        department: ['department', input.department],
-        phone: ['phone', input.phone],
-        userType: ['user_type', input.userType],
-        status: ['status', input.status],
-        wfhEnabled: ['wfh_enabled', input.wfhEnabled],
-        joinedOn: ['joined_on', input.joinedOn],
-        probationEndDate: ['probation_end_date', input.probationEndDate],
-      };
-      const values: any[] = [];
-      const sets: string[] = [];
-      for (const [key, [column, value]] of Object.entries(fields))
-        if (value !== undefined) {
-          sets.push(`${column}=?`);
-          values.push(value);
-        }
-      if (input.userType !== undefined) {
-        sets.push('role=?');
-        values.push(input.userType);
-        sets.push('session_version = session_version + 1');
-      }
-      values.push(req.params.id);
-      await connection.execute(`UPDATE employees SET ${sets.join(',')} WHERE id=?`, values);
-      if (input.userType !== undefined) {
-        try {
-          await connection.execute(
-            'UPDATE employee_sessions SET revoked_at = UTC_TIMESTAMP() WHERE employee_id = :id AND revoked_at IS NULL',
-            { id: req.params.id },
-          );
-        } catch {}
-      }
-    });
+      },
+      // A role change takes effect at once: every open session is ended.
+      { endSessions: input.userType !== undefined },
+    );
     await audit({
       actorId: req.user.id,
       action: 'EMPLOYEE_UPDATED',
@@ -689,82 +595,62 @@ router.put(
     const targetId = req.params.id;
     const newRole = input.role;
 
-    const changedTarget = await transaction(async (connection) => {
-      // Guard 1: Target existence and active status
-      const [rows]: any = await connection.execute(
-        'SELECT id, employee_code, full_name, email, role, user_type, status, session_version FROM employees WHERE id = :id FOR UPDATE',
-        { id: targetId },
-      );
-      const target = rows[0];
-      if (!target) {
-        throw Object.assign(new Error('Employee not found.'), { status: 404 });
-      }
-      if (target.status !== 'ACTIVE') {
-        throw Object.assign(new Error('Cannot change the role of an inactive account.'), {
-          status: 400,
-        });
-      }
+    const changedTarget = await updateEmployee(
+      targetId,
+      { role: newRole, user_type: newRole },
+      async (target, countActiveSuperAdmins) => {
+        // Guard 1: Target existence and active status
+        if (!target) {
+          throw Object.assign(new Error('Employee not found.'), { status: 404 });
+        }
+        if (target.status !== 'ACTIVE') {
+          throw Object.assign(new Error('Cannot change the role of an inactive account.'), {
+            status: 400,
+          });
+        }
 
-      const targetIsSuperAdmin =
-        target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN';
-      const actorIsSuperAdmin = isSuperAdmin(req.user);
+        const targetIsSuperAdmin =
+          target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN';
+        const actorIsSuperAdmin = isSuperAdmin(req.user);
 
-      // Guard 2: Protecting Super Admins (Only Super Admins can alter or demote a Super Admin)
-      if (targetIsSuperAdmin && !actorIsSuperAdmin) {
-        throw Object.assign(
-          new Error('Only a Super Administrator can modify another Super Administrator account.'),
-          { status: 403 },
-        );
-      }
-
-      // Guard 3: Blocking unauthorized promotions (Standard Admins cannot grant SUPER_ADMIN)
-      if (newRole === 'SUPER_ADMIN' && !actorIsSuperAdmin) {
-        throw Object.assign(
-          new Error('Only a Super Administrator can promote a user to Super Administrator.'),
-          { status: 403 },
-        );
-      }
-
-      // Guard 4: Self-demotion lockout prevention (Last active Super Admin in the organization cannot demote themselves)
-      if (req.user.id === target.id && actorIsSuperAdmin && newRole !== 'SUPER_ADMIN') {
-        const [superCountRows]: any = await connection.execute(
-          "SELECT COUNT(*) AS count FROM employees WHERE (role = 'SUPER_ADMIN' OR user_type = 'SUPER_ADMIN') AND status = 'ACTIVE'",
-        );
-        const activeSuperCount = Number(superCountRows[0]?.count || 0);
-        if (activeSuperCount <= 1) {
+        // Guard 2: Protecting Super Admins (Only Super Admins can alter or demote a Super Admin)
+        if (targetIsSuperAdmin && !actorIsSuperAdmin) {
           throw Object.assign(
-            new Error('Cannot demote the last active Super Administrator in the organization.'),
-            { status: 400 },
+            new Error('Only a Super Administrator can modify another Super Administrator account.'),
+            { status: 403 },
           );
         }
-      }
 
-      // Guard 5: Self-promotion prevention (Standard Admins cannot alter or elevate their own privileges)
-      if (req.user.id === target.id && !actorIsSuperAdmin) {
-        throw Object.assign(
-          new Error('Administrators cannot alter or elevate their own privileges.'),
-          { status: 403 },
-        );
-      }
+        // Guard 3: Blocking unauthorized promotions (Standard Admins cannot grant SUPER_ADMIN)
+        if (newRole === 'SUPER_ADMIN' && !actorIsSuperAdmin) {
+          throw Object.assign(
+            new Error('Only a Super Administrator can promote a user to Super Administrator.'),
+            { status: 403 },
+          );
+        }
 
-      // Invalidate sessions immediately via session_version = session_version + 1
-      await connection.execute(
-        'UPDATE employees SET role = :newRole, user_type = :newRole, session_version = session_version + 1 WHERE id = :id',
-        { newRole, id: targetId },
-      );
+        // Guard 4: Self-demotion lockout prevention (Last active Super Admin in the organization cannot demote themselves)
+        if (req.user.id === target.id && actorIsSuperAdmin && newRole !== 'SUPER_ADMIN') {
+          const activeSuperCount = await countActiveSuperAdmins();
+          if (activeSuperCount <= 1) {
+            throw Object.assign(
+              new Error('Cannot demote the last active Super Administrator in the organization.'),
+              { status: 400 },
+            );
+          }
+        }
 
-      // Revoke any active session tokens in employee_sessions
-      try {
-        await connection.execute(
-          'UPDATE employee_sessions SET revoked_at = UTC_TIMESTAMP() WHERE employee_id = :id AND revoked_at IS NULL',
-          { id: targetId },
-        );
-      } catch {
-        // Table may not exist in mock or pre-012 environments
-      }
-
-      return target;
-    });
+        // Guard 5: Self-promotion prevention (Standard Admins cannot alter or elevate their own privileges)
+        if (req.user.id === target.id && !actorIsSuperAdmin) {
+          throw Object.assign(
+            new Error('Administrators cannot alter or elevate their own privileges.'),
+            { status: 403 },
+          );
+        }
+      },
+      // Bumps session_version and revokes open sessions, so the old role stops working at once.
+      { endSessions: true },
+    );
 
     // audit(), notify() and notifyAdmins() go through the shared pool, so running them inside
     // the transaction committed them independently of it: a failed commit left an audit entry
@@ -820,21 +706,17 @@ router.post(
         status: 400,
       });
     verifyImageSignature(req.file.buffer, req.file.mimetype);
-    const rows = await query('SELECT id,profile_photo_key FROM employees WHERE id=:id LIMIT 1', {
-      id: req.params.id,
-    });
-    if (!rows[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    if (!(await employeeExists(req.params.id)))
+      throw Object.assign(new Error('Employee not found.'), { status: 404 });
     const saved = await saveProfilePhoto(req.params.id, req.file);
+    let previousKey: string | null;
     try {
-      await query(
-        'UPDATE employees SET profile_photo_key=:key,profile_photo_content_type=:type,profile_photo_filename=:filename WHERE id=:id',
-        { key: saved.key, type: saved.contentType, filename: saved.filename, id: req.params.id },
-      );
+      previousKey = await swapProfilePhoto(req.params.id, saved);
     } catch (error) {
       await deleteProfilePhoto(saved.key);
       throw error;
     }
-    await deleteProfilePhoto(rows[0].profile_photo_key);
+    await deleteProfilePhoto(previousKey);
     await audit({
       actorId: req.user.id,
       action: 'EMPLOYEE_PROFILE_PHOTO_UPDATED',
@@ -851,15 +733,9 @@ router.delete(
   '/users/:id/photo',
   adminMutationLimiter,
   asyncRoute(async (req, res) => {
-    const rows = await query('SELECT profile_photo_key FROM employees WHERE id=:id LIMIT 1', {
-      id: req.params.id,
-    });
-    if (!rows[0]) throw Object.assign(new Error('Employee not found.'), { status: 404 });
-    await query(
-      'UPDATE employees SET profile_photo_key=NULL,profile_photo_content_type=NULL,profile_photo_filename=NULL WHERE id=:id',
-      { id: req.params.id },
-    );
-    await deleteProfilePhoto(rows[0].profile_photo_key);
+    if (!(await employeeExists(req.params.id)))
+      throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    await deleteProfilePhoto(await swapProfilePhoto(req.params.id, null));
     await audit({
       actorId: req.user.id,
       action: 'EMPLOYEE_PROFILE_PHOTO_REMOVED',
@@ -874,11 +750,7 @@ router.delete(
 router.get(
   '/users/:id/photo',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      'SELECT profile_photo_key,profile_photo_content_type,profile_photo_filename FROM employees WHERE id=:id LIMIT 1',
-      { id: req.params.id },
-    );
-    const photo = rows[0];
+    const photo = await getProfilePhoto(req.params.id);
     if (!photo?.profile_photo_key) return res.status(404).end();
     const file = await readProfilePhoto(photo.profile_photo_key);
     res.setHeader('Content-Type', photo.profile_photo_content_type || 'image/jpeg');
@@ -923,26 +795,9 @@ router.get(
 router.get(
   '/approvals',
   asyncRoute(async (req, res) => {
-    const [leave, wfh, correction, flex] = await Promise.all([
-      query(`SELECT r.id,'leave' AS type,r.employee_id,e.full_name,e.employee_code,r.leave_type AS category,r.start_date AS date,r.end_date,r.days,r.half_day,r.reason,r.created_at,r.attachment_id,a.original_filename AS attachment_name,
-      NULL AS requested_check_in_at, NULL AS requested_check_out_at, NULL AS current_check_in_at, NULL AS current_check_out_at
-      FROM leave_requests r JOIN employees e ON e.id=r.employee_id LEFT JOIN attachments a ON a.id=r.attachment_id WHERE r.status='PENDING' ORDER BY r.created_at`),
-      query(`SELECT r.id,'wfh' AS type,r.employee_id,e.full_name,e.employee_code,r.request_kind AS category,r.request_date AS date,NULL AS end_date,1 AS days,r.reason,r.created_at,NULL AS attachment_name,
-      NULL AS requested_check_in_at, NULL AS requested_check_out_at, NULL AS current_check_in_at, NULL AS current_check_out_at
-      FROM wfh_requests r JOIN employees e ON e.id=r.employee_id WHERE r.status='PENDING' ORDER BY r.created_at`),
-      query(`SELECT r.id,'correction' AS type,r.employee_id,e.full_name,e.employee_code,'Attendance correction' AS category,r.attendance_date AS date,NULL AS end_date,NULL AS days,r.reason,r.created_at,NULL AS attachment_name,
-      r.requested_check_in_at, r.requested_check_out_at,
-      ar.check_in_at AS current_check_in_at, ar.check_out_at AS current_check_out_at
-      FROM attendance_correction_requests r
-      JOIN employees e ON e.id=r.employee_id
-      LEFT JOIN attendance_records ar ON ar.employee_id=r.employee_id AND ar.attendance_date=r.attendance_date
-      WHERE r.status='PENDING' ORDER BY r.created_at`),
-      query(`SELECT r.id,'flex' AS type,r.employee_id,e.full_name,e.employee_code,CONCAT('Flex start · ',TIME_FORMAT(r.requested_start_time,'%h:%i %p')) AS category,r.request_date AS date,NULL AS end_date,NULL AS days,r.reason,r.created_at,NULL AS attachment_name,
-      NULL AS requested_check_in_at, NULL AS requested_check_out_at, NULL AS current_check_in_at, NULL AS current_check_out_at
-      FROM flex_start_requests r JOIN employees e ON e.id=r.employee_id WHERE r.status='PENDING' ORDER BY r.created_at`),
-    ]);
+    const pending = await listPendingRequests();
     res.json({
-      approvals: [...leave, ...wfh, ...correction, ...flex].sort(
+      approvals: pending.sort(
         (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
       ),
     });
@@ -968,41 +823,13 @@ router.post(
     let employeeId = null;
     let recordDate = null;
     let itemRecord: any = null;
-    await transaction(async (connection) => {
-      const table = {
-        leave: 'leave_requests',
-        wfh: 'wfh_requests',
-        correction: 'attendance_correction_requests',
-        flex: 'flex_start_requests',
-      }[kind];
-      // Consistent employee-first lock order serializes approvals against submissions.
-      const [ownerRows] = await connection.execute(
-        `SELECT employee_id FROM ${table} WHERE id=:id`,
-        { id: req.params.id },
-      );
-      if (!ownerRows[0])
-        throw Object.assign(new Error('This request was not found.'), { status: 404 });
-      await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
-        employee: ownerRows[0].employee_id,
-      });
-      const [rows] = await connection.execute(
-        `SELECT * FROM ${table} WHERE id=:id AND status='PENDING' FOR UPDATE`,
-        { id: req.params.id },
-      );
-      if (!rows[0])
-        throw Object.assign(new Error('This request is no longer pending.'), { status: 409 });
-      const item = rows[0];
+    await withPendingRequest(kind as RequestKind, req.params.id, async (request) => {
+      const { item } = request;
       itemRecord = item;
       employeeId = item.employee_id;
       recordDate = item.start_date || item.request_date || item.attendance_date;
       if (input.decision === 'APPROVED' && kind === 'leave') {
-        const [employmentRows] = await connection.execute(
-          `SELECT status,
-        (SELECT DATE_FORMAT(MAX(s.last_working_date),'%Y-%m-%d') FROM separation_cases s WHERE s.employee_id=employees.id AND s.status IN ('OPEN','IN_PROGRESS','COMPLETED')) AS last_working_date
-        FROM employees WHERE id=:employee`,
-          { employee: item.employee_id },
-        );
-        const employment = employmentRows[0];
+        const employment = await request.employment();
         if (String(employment?.status || '').toUpperCase() === 'INACTIVE') {
           const lastWorkingDate = String(employment?.last_working_date || '').slice(0, 10);
           if (!lastWorkingDate)
@@ -1021,44 +848,28 @@ router.post(
         // A half-day leave coexists with attendance, WFH, flex-start and correction records
         // on its day, so only full-day leave is checked against them.
         if (!item.half_day) {
-          const [wfhConflict] = await connection.execute(
-            `SELECT id FROM wfh_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND request_date BETWEEN :start AND :end LIMIT 1`,
-            { employee: item.employee_id, start: item.start_date, end: item.end_date },
-          );
-          if (wfhConflict[0])
+          if (await request.hasRequest('wfh', item.start_date, item.end_date))
             throw Object.assign(
               new Error(
                 'This leave overlaps a pending or approved WFH request. Resolve the WFH request before approving leave.',
               ),
               { status: 409 },
             );
-          const [attendanceConflict] = await connection.execute(
-            `SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date BETWEEN :start AND :end LIMIT 1`,
-            { employee: item.employee_id, start: item.start_date, end: item.end_date },
-          );
-          if (attendanceConflict[0])
+          if (await request.hasAttendance(item.start_date, item.end_date))
             throw Object.assign(
               new Error(
                 'Attendance already exists during this leave period. Review the attendance record before approving leave.',
               ),
               { status: 409 },
             );
-          const [flexConflict] = await connection.execute(
-            `SELECT id FROM flex_start_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND request_date BETWEEN :start AND :end LIMIT 1`,
-            { employee: item.employee_id, start: item.start_date, end: item.end_date },
-          );
-          if (flexConflict[0])
+          if (await request.hasRequest('flex', item.start_date, item.end_date))
             throw Object.assign(
               new Error(
                 'This leave overlaps a pending or approved flex-start request. Resolve the flex-start request before approving leave.',
               ),
               { status: 409 },
             );
-          const [correctionConflict] = await connection.execute(
-            `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND status='PENDING' AND attendance_date BETWEEN :start AND :end LIMIT 1`,
-            { employee: item.employee_id, start: item.start_date, end: item.end_date },
-          );
-          if (correctionConflict[0])
+          if (await request.hasRequest('correction', item.start_date, item.end_date, ['PENDING']))
             throw Object.assign(
               new Error(
                 'A pending attendance correction overlaps this leave. Resolve it before approving leave.',
@@ -1068,44 +879,30 @@ router.post(
         }
       }
       if (input.decision === 'APPROVED' && kind === 'wfh') {
-        const [leaveConflict] = await connection.execute(
-          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND half_day IS NULL AND start_date<=:date AND end_date>=:date LIMIT 1`,
-          { employee: item.employee_id, date: item.request_date },
-        );
-        if (leaveConflict[0])
+        if (await request.hasFullDayLeave(item.request_date))
           throw Object.assign(
             new Error(
               'This WFH request overlaps a pending or approved leave request. Resolve the leave request before approving WFH.',
             ),
             { status: 409 },
           );
-        const [attendanceConflict] = await connection.execute(
-          `SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date LIMIT 1`,
-          { employee: item.employee_id, date: item.request_date },
-        );
-        if (attendanceConflict[0])
+        if (await request.hasAttendance(item.request_date, item.request_date))
           throw Object.assign(
             new Error(
               'Attendance already exists for this date. Review the attendance record before approving WFH.',
             ),
             { status: 409 },
           );
-        const [flexConflict] = await connection.execute(
-          `SELECT id FROM flex_start_requests WHERE employee_id=:employee AND request_date=:date AND status IN ('PENDING','APPROVED') LIMIT 1`,
-          { employee: item.employee_id, date: item.request_date },
-        );
-        if (flexConflict[0])
+        if (await request.hasRequest('flex', item.request_date, item.request_date))
           throw Object.assign(
             new Error(
               'This WFH request overlaps a pending or approved flex-start request. Resolve the flex-start request before approving WFH.',
             ),
             { status: 409 },
           );
-        const [correctionConflict] = await connection.execute(
-          `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND attendance_date=:date AND status='PENDING' LIMIT 1`,
-          { employee: item.employee_id, date: item.request_date },
-        );
-        if (correctionConflict[0])
+        if (
+          await request.hasRequest('correction', item.request_date, item.request_date, ['PENDING'])
+        )
           throw Object.assign(
             new Error(
               'A pending attendance correction exists for this date. Resolve it before approving WFH.',
@@ -1114,21 +911,16 @@ router.post(
           );
       }
       if (kind === 'correction' && input.decision === 'APPROVED') {
-        const [leaveConflict] = await connection.execute(
-          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND half_day IS NULL AND start_date<=:date AND end_date>=:date LIMIT 1`,
-          { employee: item.employee_id, date: item.attendance_date },
-        );
-        if (leaveConflict[0])
+        if (await request.hasFullDayLeave(item.attendance_date))
           throw Object.assign(
             new Error(
               'This correction overlaps pending or approved leave. Resolve the leave request before adding attendance to this date.',
             ),
             { status: 409 },
           );
-        const [existing] = await connection.execute(
-          'SELECT * FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date FOR UPDATE',
-          { employee: item.employee_id, date: item.attendance_date },
-        );
+        const existing = await request.attendanceOn(item.attendance_date);
+        const approvedStart = await request.approvedStartOn(item.attendance_date);
+        const lateThreshold = await request.setting('late_threshold');
 
         // DATETIME columns arrive as 'YYYY-MM-DD HH:MM:SS' under dateStrings, which V8 would
         // parse in the server's local zone; pin them to UTC the way policy.mts does.
@@ -1137,19 +929,15 @@ router.post(
 
         let checkIn = input.checkIn
           ? new Date(input.checkIn)
-          : fromDb(item.requested_check_in_at) || fromDb(existing[0]?.check_in_at);
+          : fromDb(item.requested_check_in_at) || fromDb(existing?.check_in_at);
         // A missing or explicit-null checkOut means "leave it as it is". Honouring null as a
         // value previously erased a real recorded check-out and reopened the shift.
         const checkOut = input.checkOut
           ? new Date(input.checkOut)
-          : fromDb(item.requested_check_out_at) || fromDb(existing[0]?.check_out_at);
+          : fromDb(item.requested_check_out_at) || fromDb(existing?.check_out_at);
 
         if (!checkIn) {
-          const [schedule] = await connection.execute(
-            'SELECT approved_start_time FROM employee_schedule_exceptions WHERE employee_id=:employee AND exception_date=:date',
-            { employee: item.employee_id, date: item.attendance_date },
-          );
-          const shiftTime = schedule[0]?.approved_start_time || '09:30:00';
+          const shiftTime = approvedStart || '09:30:00';
           const dateStr = String(item.attendance_date).slice(0, 10);
           checkIn = new Date(
             `${dateStr}T${shiftTime.length === 5 ? shiftTime + ':00' : shiftTime}+05:30`,
@@ -1160,108 +948,62 @@ router.post(
             new Error('Check-out must be after check-in. Please verify the timestamps.'),
             { status: 400 },
           );
-        const [schedule] = await connection.execute(
-          'SELECT approved_start_time FROM employee_schedule_exceptions WHERE employee_id=:employee AND exception_date=:date',
-          { employee: item.employee_id, date: item.attendance_date },
-        );
-        const settingsRows = await connection.execute(
-          "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('late_threshold')",
-        );
-        const settings = Object.fromEntries(
-          settingsRows[0].map((row: any) => [row.setting_key, row.setting_value]),
-        );
         const status = attendanceStatus(
           checkIn,
-          schedule[0]?.approved_start_time || null,
-          String(settings.late_threshold || POLICY.lateThreshold),
+          approvedStart,
+          String(lateThreshold || POLICY.lateThreshold),
         );
-        if (existing[0]) {
-          await connection.execute(
-            `UPDATE attendance_records SET check_in_at=:checkIn,check_out_at=:checkOut,status=:status,correction_pending=FALSE,check_in_method=COALESCE(check_in_method,'ADMIN'),check_out_method=IF(:checkOut IS NULL,check_out_method,'ADMIN') WHERE id=:id`,
-            { checkIn, checkOut: checkOut || null, status, id: existing[0].id },
-          );
-        } else {
-          await connection.execute(
-            `INSERT INTO attendance_records (id,employee_id,attendance_date,check_in_at,check_out_at,check_in_method,check_out_method,status,approved_start_time)
-          VALUES (:id,:employee,:date,:checkIn,:checkOut,'ADMIN',IF(:checkOut IS NULL,NULL,'ADMIN'),:status,:approvedStart)`,
-            {
-              id: crypto.randomUUID(),
-              employee: item.employee_id,
-              date: item.attendance_date,
-              checkIn,
-              checkOut: checkOut || null,
-              status,
-              approvedStart: schedule[0]?.approved_start_time || null,
-            },
-          );
-        }
+        await request.saveCorrectedAttendance({
+          existing,
+          date: item.attendance_date,
+          checkIn,
+          checkOut: checkOut || null,
+          status,
+          approvedStart,
+        });
       }
-      const next = input.decision;
-      await connection.execute(
-        `UPDATE ${table} SET status=:status,reviewed_by=:actor,reviewer_note=:note,reviewed_at=UTC_TIMESTAMP() WHERE id=:id`,
-        { status: next, actor: req.user.id, note: input.note || null, id: req.params.id },
-      );
-      if (kind === 'correction' && item.attendance_id)
-        await connection.execute(
-          'UPDATE attendance_records SET correction_pending=FALSE WHERE id=:id',
-          { id: item.attendance_id },
-        );
-      if (kind === 'flex' && next === 'APPROVED') {
-        const [leaveConflict] = await connection.execute(
-          `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND half_day IS NULL AND start_date<=:date AND end_date>=:date LIMIT 1`,
-          { employee: item.employee_id, date: item.request_date },
-        );
-        if (leaveConflict[0])
+      if (kind === 'flex' && input.decision === 'APPROVED') {
+        if (await request.hasFullDayLeave(item.request_date))
           throw Object.assign(
             new Error(
               'This flex-start request overlaps pending or approved leave. Resolve leave before approving the flex start.',
             ),
             { status: 409 },
           );
-        const [attendanceConflict] = await connection.execute(
-          `SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date LIMIT 1`,
-          { employee: item.employee_id, date: item.request_date },
-        );
-        if (attendanceConflict[0])
+        if (await request.hasAttendance(item.request_date, item.request_date))
           throw Object.assign(
             new Error(
               'Attendance is already recorded for this date. A flex-start approval cannot change it retroactively.',
             ),
             { status: 409 },
           );
-        const [correctionConflict] = await connection.execute(
-          `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND attendance_date=:date AND status='PENDING' LIMIT 1`,
-          { employee: item.employee_id, date: item.request_date },
-        );
-        if (correctionConflict[0])
+        if (
+          await request.hasRequest('correction', item.request_date, item.request_date, ['PENDING'])
+        )
           throw Object.assign(
             new Error(
               'A pending attendance correction exists for this date. Resolve it before approving a flex start.',
             ),
             { status: 409 },
           );
-        const [wfhConflict] = await connection.execute(
-          `SELECT id FROM wfh_requests WHERE employee_id=:employee AND request_date=:date AND status IN ('PENDING','APPROVED') LIMIT 1`,
-          { employee: item.employee_id, date: item.request_date },
-        );
-        if (wfhConflict[0])
+        if (await request.hasRequest('wfh', item.request_date, item.request_date))
           throw Object.assign(
             new Error('This flex-start request overlaps pending or approved WFH.'),
             { status: 409 },
           );
-        await connection.execute(
-          `INSERT INTO employee_schedule_exceptions (id,employee_id,exception_date,approved_start_time,approved_by,reason)
-        VALUES (:id,:employee,:date,:time,:actor,:reason) ON DUPLICATE KEY UPDATE approved_start_time=VALUES(approved_start_time),approved_by=VALUES(approved_by),reason=VALUES(reason)`,
-          {
-            id: crypto.randomUUID(),
-            employee: item.employee_id,
-            date: item.request_date,
-            time: item.requested_start_time,
-            actor: req.user.id,
-            reason: item.reason,
-          },
-        );
+        await request.grantFlexStart({
+          date: item.request_date,
+          time: item.requested_start_time,
+          // The request allows 1,000 characters; the exception's reason column holds 500.
+          reason: String(item.reason || '').slice(0, 500),
+          actorId: req.user.id,
+        });
       }
+      await request.decide({
+        decision: input.decision,
+        actorId: req.user.id,
+        note: input.note || null,
+      });
     });
     const requestLabel =
       kind === 'correction'
@@ -1354,9 +1096,7 @@ router.post(
 router.get(
   '/settings',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      'SELECT setting_key,setting_value,updated_at FROM system_settings ORDER BY setting_key',
-    );
+    const rows = await listSettings();
     res.json({
       settings: Object.fromEntries(
         rows.map((r) => [
@@ -1394,13 +1134,7 @@ router.put(
       })
       .refine((x) => Object.keys(x).length > 0, 'Change at least one setting.');
     const input = validate(schema, req.body);
-    await transaction(async (connection) => {
-      for (const [key, value] of Object.entries(input))
-        await connection.execute(
-          `INSERT INTO system_settings (setting_key,setting_value,updated_by) VALUES (:key,:value,:actor) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value),updated_by=VALUES(updated_by)`,
-          { key, value: String(value), actor: req.user.id },
-        );
-    });
+    await saveSettings(input, req.user.id);
     await audit({
       actorId: req.user.id,
       action: 'SYSTEM_SETTINGS_UPDATED',
@@ -1419,13 +1153,7 @@ router.get(
     const to = String(req.query.to || indiaDate());
     if (!dateSchema.safeParse(from).success || !dateSchema.safeParse(to).success || from > to)
       throw Object.assign(new Error('Choose a valid leave-report date range.'), { status: 400 });
-    const rows = await query(
-      `SELECT r.id,r.leave_type,DATE_FORMAT(r.start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(r.end_date,'%Y-%m-%d') AS end_date,r.days,r.half_day,r.reason,r.status,r.created_at,e.employee_code,e.full_name,e.user_type
-    FROM leave_requests r JOIN employees e ON e.id=r.employee_id
-    WHERE r.start_date<=:to AND r.end_date>=:from
-    ORDER BY r.start_date DESC,r.created_at DESC`,
-      { from, to },
-    );
+    const rows = await listLeaveBetween(from, to);
     const summary = {
       requested: rows.length,
       approved: rows.filter((r) => r.status === 'APPROVED').length,
@@ -1461,10 +1189,9 @@ async function leaveAttendanceSummary(
     });
   const includeInactive = ['1', 'true'].includes(String(filters.includeInactive));
   const year = today.slice(0, 4);
-  const settingRows = await query(
-    `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year','leave_el_max_carry_forward','fixed_lunch_minutes')`,
+  const settings = Object.fromEntries(
+    (await listSettings()).map((r) => [r.setting_key, r.setting_value]),
   );
-  const settings = Object.fromEntries(settingRows.map((r) => [r.setting_key, r.setting_value]));
   const setting = (key: string) => {
     const value = Number(settings[key]);
     return settings[key] !== undefined && Number.isFinite(value) ? value : undefined;
@@ -1477,59 +1204,8 @@ async function leaveAttendanceSummary(
     ? Number(setting('leave_el_max_carry_forward'))
     : 0;
   const carryFrom = `${carryFromYear}-01-01`;
-  const byEmployee = employeeId ? ' AND employee_id=:employeeId' : '';
-  const scoped = (params: Record<string, unknown>) =>
-    employeeId ? { ...params, employeeId } : params;
-  const [people, yearUsage, earnedUsage, encashments, records, leaves, holidayRows] =
-    await Promise.all([
-      query(
-        `SELECT e.id, e.employee_code, e.full_name, e.department, e.user_type, e.role, e.status, e.el_opening_balance,
-        DATE_FORMAT(e.joined_on,'%Y-%m-%d') AS joined_on, DATE_FORMAT(e.probation_end_date,'%Y-%m-%d') AS probation_end_date,
-        sep.last_working_date
-        FROM employees e
-        LEFT JOIN (
-          SELECT employee_id, DATE_FORMAT(MAX(last_working_date),'%Y-%m-%d') AS last_working_date
-          FROM separation_cases
-          WHERE status IN ('OPEN','IN_PROGRESS','COMPLETED')
-          GROUP BY employee_id
-        ) sep ON sep.employee_id = e.id
-        WHERE ${employeeId ? 'e.id=:employeeId' : `e.role IN ('EMPLOYEE','INTERN')${includeInactive ? '' : " AND e.status='ACTIVE'"}`}
-        ORDER BY e.full_name`,
-        scoped({}),
-      ),
-      query(
-        `SELECT employee_id, leave_type, status, SUM(days) AS days FROM leave_requests
-        WHERE status IN ('APPROVED','PENDING') AND start_date BETWEEN :yearStart AND :yearEnd${byEmployee}
-        GROUP BY employee_id, leave_type, status`,
-        scoped({ yearStart: `${year}-01-01`, yearEnd: `${year}-12-31` }),
-      ),
-      query(
-        `SELECT employee_id, status, SUM(days) AS days FROM leave_requests
-        WHERE leave_type='EARNED' AND status IN ('APPROVED','PENDING') AND start_date>=:carryFrom${byEmployee}
-        GROUP BY employee_id, status`,
-        scoped({ carryFrom }),
-      ),
-      query(
-        `SELECT employee_id, status, SUM(days) AS days FROM leave_encashments
-        WHERE status IN ('APPROVED','PENDING') AND created_at>=:carryFrom${byEmployee}
-        GROUP BY employee_id, status`,
-        scoped({ carryFrom }),
-      ),
-      query(
-        `SELECT employee_id, DATE_FORMAT(attendance_date,'%Y-%m-%d') AS date, check_in_at, check_out_at, status, check_in_method
-        FROM attendance_records WHERE check_in_at IS NOT NULL AND attendance_date BETWEEN :from AND :to${byEmployee}`,
-        scoped({ from, to }),
-      ),
-      query(
-        `SELECT employee_id, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date, DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, half_day
-        FROM leave_requests WHERE status='APPROVED' AND start_date<=:to AND end_date>=:from${byEmployee}`,
-        scoped({ from, to }),
-      ),
-      query(
-        `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date FROM company_holidays WHERE holiday_kind='FIXED' AND holiday_date BETWEEN :from AND :to`,
-        { from, to },
-      ),
-    ]);
+  const { people, yearUsage, earnedUsage, encashments, records, leaves, holidayRows } =
+    await getLeaveSummaryData({ from, to, year, carryFrom, employeeId, includeInactive });
   const group = (rows: any[]) => {
     const groups = new Map<string, any[]>();
     for (const row of rows) {
@@ -1636,27 +1312,22 @@ router.put(
       z.object({ days: z.number().min(0).max(365).multipleOf(0.5) }),
       req.body,
     );
-    const previous = await transaction(async (connection) => {
-      const [rows]: any = await connection.execute(
-        'SELECT id, role, user_type, el_opening_balance FROM employees WHERE id=:id FOR UPDATE',
-        { id: req.params.employeeId },
-      );
-      const target = rows[0];
-      if (!target) throw Object.assign(new Error('Employee not found.'), { status: 404 });
-      if (
-        (target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN') &&
-        !isSuperAdmin(req.user)
-      )
-        throw Object.assign(
-          new Error('Only a Super Administrator can modify another Super Administrator account.'),
-          { status: 403 },
-        );
-      await connection.execute('UPDATE employees SET el_opening_balance=:days WHERE id=:id', {
-        days: input.days,
-        id: req.params.employeeId,
-      });
-      return Number(target.el_opening_balance || 0);
-    });
+    const before = await updateEmployee(
+      req.params.employeeId,
+      { el_opening_balance: input.days },
+      (target) => {
+        if (!target) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+        if (
+          (target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN') &&
+          !isSuperAdmin(req.user)
+        )
+          throw Object.assign(
+            new Error('Only a Super Administrator can modify another Super Administrator account.'),
+            { status: 403 },
+          );
+      },
+    );
+    const previous = Number(before.el_opening_balance || 0);
     await audit({
       actorId: req.user.id,
       action: 'EL_OPENING_BALANCE_UPDATED',
@@ -1676,10 +1347,7 @@ router.get(
     if (!dateSchema.safeParse(from).success || !dateSchema.safeParse(to).success || from > to)
       throw Object.assign(new Error('Choose a valid date range.'), { status: 400 });
     const rows = await effectiveAttendance(from, to);
-    const lunchRows = await query(
-      "SELECT setting_value FROM system_settings WHERE setting_key='fixed_lunch_minutes'",
-    );
-    const lunch = Number(lunchRows[0]?.setting_value || POLICY.fixedLunchMinutes);
+    const lunch = Number((await getSetting('fixed_lunch_minutes')) || POLICY.fixedLunchMinutes);
     const columns = [
       'employee_code',
       'full_name',
@@ -1735,10 +1403,10 @@ router.get(
 router.get(
   '/recent-activity',
   asyncRoute(async (req, res) => {
-    const rows =
-      await query(`SELECT l.id,l.action,l.entity_type,l.entity_id,l.created_at,e.full_name AS actor_name,e.employee_code
-    FROM audit_logs l LEFT JOIN employees e ON e.id=l.actor_id ORDER BY l.created_at DESC LIMIT 10`);
-    res.json({ logs: rows });
+    const rows = await listAudit({ limit: 10 });
+    res.json({
+      logs: rows.map(({ details_json: _details, ip_address: _ip, ...row }: any) => row),
+    });
   }),
 );
 
@@ -1747,11 +1415,7 @@ router.get(
   requireSuperAdmin,
   asyncRoute(async (req, res) => {
     const before = String(req.query.before || '');
-    const rows = await query(
-      `SELECT l.id,l.action,l.entity_type,l.entity_id,l.details_json,l.ip_address,l.created_at,e.full_name AS actor_name,e.employee_code
-    FROM audit_logs l LEFT JOIN employees e ON e.id=l.actor_id ${before ? 'WHERE l.created_at<:before' : ''} ORDER BY l.created_at DESC LIMIT 150`,
-      before ? { before } : {},
-    );
+    const rows = await listAudit({ limit: 150, before });
     res.json({
       logs: rows.map((row) => ({
         ...row,
@@ -1768,11 +1432,7 @@ router.get(
     const date = String(req.query.date || indiaDate());
     if (!dateSchema.safeParse(date).success)
       throw Object.assign(new Error('Choose a valid date.'), { status: 400 });
-    const rows = await query(
-      `SELECT x.id,x.left_at,x.returned_at,x.reason,e.full_name,e.employee_code,a.attendance_date FROM temporary_exits x
-    JOIN employees e ON e.id=x.employee_id JOIN attendance_records a ON a.id=x.attendance_id WHERE a.attendance_date=:date ORDER BY x.left_at DESC`,
-      { date },
-    );
+    const rows = await listExitsOn(date);
     res.json({ exits: rows });
   }),
 );

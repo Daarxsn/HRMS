@@ -455,6 +455,38 @@ export async function countOutboxByStatus() {
   return counts;
 }
 
+/** The 50 most recently failed messages, for the administrator. Needs (status, updated_at desc). */
+export async function listFailedOutbox() {
+  if (fs()) {
+    const snap = await outbox()
+      .where('status', '==', 'FAILED')
+      .orderBy('updated_at', 'desc')
+      .limit(50)
+      .get();
+    return snap.docs.map((d) => {
+      const m: any = d.data();
+      return {
+        id: d.id,
+        dedupe_key: m.dedupe_key,
+        subject: m.subject,
+        attempts: m.attempts,
+        max_attempts: m.max_attempts,
+        last_error: m.last_error ?? null,
+        created_at: m.created_at,
+        updated_at: m.updated_at,
+      };
+    });
+  }
+  return query(`SELECT id,dedupe_key,subject,attempts,max_attempts,last_error,created_at,updated_at
+    FROM email_outbox WHERE status='FAILED' ORDER BY updated_at DESC, id DESC LIMIT 50`);
+}
+
+export async function countPendingOutbox(): Promise<number> {
+  if (fs()) return (await outbox().where('status', '==', 'PENDING').count().get()).data().count;
+  const rows = await query("SELECT COUNT(*) AS pending FROM email_outbox WHERE status = 'PENDING'");
+  return Number(rows[0]?.pending || 0);
+}
+
 // ---------------------------------------------------------------- addressing
 
 /** An employee's contact details with their reporting manager's, or null if there is no such person. */

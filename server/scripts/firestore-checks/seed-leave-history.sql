@@ -25,6 +25,8 @@ INSERT INTO leave_requests (id, employee_id, leave_type, start_date, end_date, d
  (UUID(), @anaya, 'EARNED',   '2025-12-22','2025-12-26', 5.00, NULL,   'Before carry start',   'APPROVED', '2025-12-01 10:00:00'),
  (UUID(), @anaya, 'EARNED',   '2026-04-13','2026-04-17', 5.00, NULL,   'After carry start',    'APPROVED', '2026-03-20 10:00:00'),
  (UUID(), @dev,   'CASUAL',   '2026-09-07','2026-09-07', 1.00, NULL,   'Intern personal day',  'APPROVED', '2026-09-01 10:00:00');
+-- The reseed does not clear encashments, so without this every load would add another set.
+DELETE FROM leave_encashments WHERE employee_id IN (SELECT id FROM employees WHERE email LIKE '%@example.test');
 INSERT INTO leave_encashments (id, employee_id, days, reason, status, created_at) VALUES
  (UUID(), @aarav, 3.00, 'Year end encashment', 'APPROVED', '2026-06-30 10:00:00'),
  (UUID(), @aarav, 1.00, 'Another small one',   'PENDING',  '2026-12-01 10:00:00'),

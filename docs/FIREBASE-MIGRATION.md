@@ -5,8 +5,8 @@ production database off. Work happens on the `firebase-migration` branch; `ui-de
 keeps the working MySQL version until the Firebase one passes the same tests.
 
 **Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in, account,
-workplace, leave, attendance and the email outbox ported and verified; 145 of 340 calls. What
-remains is administration and the enterprise HR modules. Every other area still runs on MySQL.**
+workplace, leave, attendance, the email outbox and administration ported and verified; 226 of 340
+calls. What remains is the enterprise HR modules (83), then the read budget below, then cutover.**
 
 ## Progress
 
@@ -14,7 +14,7 @@ remains is administration and the enterprise HR modules. Every other area still 
 |---|---:|---|
 | Sign-in, sessions, audit, notifications (`security.mts`, `routes/auth.mts`) | 23 | **Done, verified on the emulator** |
 | routes/enterprise.mts | 83 | Not started |
-| routes/admin.mts | 81 | Not started |
+| routes/admin.mts | 81 | **Done, verified on both backends** |
 | routes/attendance.mts | 45 | **Done, verified on the emulator** |
 | routes/leave.mts | 28 | **Done, verified on the emulator** |
 | routes/workplace.mts | 22 | **Done, verified on the emulator** |
@@ -141,31 +141,45 @@ counters, maintained on every write, rather than recalculated on every load.
 These follow from guards created in ported areas. Missing one leaves a guard behind, which then
 blocks a legitimate action with a 409.
 
-- **WFH review (admin approvals):** rejecting a request must clear `active_request_date` and
-  delete its `uq_wfh_active_employee_day` guard, exactly as cancelling does in
-  `workplace-store.mts`.
-- **Employee administration:** creating or editing an employee must maintain `email_lower` and the
-  `employees_email` and `employees_employee_code` guards; unlinking a Google identity must delete
-  its `employees_google_subject` guard.
-- **Admin attendance (manual records, corrections and flex-start review, schedule exceptions):**
-  creating an attendance record must create its `uq_attendance_employee_date` guard; approving a
-  correction or flex start must clear `correction_pending` the way MySQL does and keep the
-  `uq_schedule_exception` guard in step; admin approvals and check-in share the
-  `employee-requests__{id}` lock document, as MySQL shares the employee row lock.
-- **Outbox screens in `admin.mts`:** the failed-message list and the pending count still query
-  MySQL. Their `email_outbox` timestamps carry milliseconds, unlike most tables.
+- **Employee records:** any other code that edits an employee must keep `email_lower` and the
+  `employees_email` and `employees_employee_code` guards in step, as `updateEmployee` in
+  `admin-store.mts` does; unlinking a Google identity must delete its `employees_google_subject`
+  guard.
 - **`db.mts` at cutover:** in production it refuses to start without `DB_NAME`, `DB_USER` and
   `DB_PASSWORD`. Drop that check for the Firestore backend once nothing uses MySQL, and require
   the Firebase settings at startup instead.
 - **Every other table in `UNIQUE_CONSTRAINTS`:** create the guard on insert, move it when a
   constrained column changes, delete it on delete.
 
+## Read budget: fix before cutover
+
+Firestore's free tier has allowed 50,000 document reads a day (check the current quota). Every
+screen now works on Firestore, but three things that poll or scan would use that up quickly. These
+are estimates from the queries, for 30 employees; the emulator does not report billed reads.
+
+| What | Reads each time | How often | Adds up to |
+|---|---:|---|---:|
+| Notification bell (`/account/notifications`) | up to 52 | every 60 s per signed-in person | about 3,100 an hour **per person** |
+| Admin Overview (dashboard, approvals, activity, health) | about 100 | every 30 s while visible | about 12,000 an hour per admin |
+| Year-long attendance or leave summary | about 7,500 | per run | 7 runs use the whole day |
+
+Two people with the HRMS open for a working day would exhaust the free quota on notifications
+alone, after which every read fails until it resets, including sign-in. Before cutover:
+
+1. **Notifications:** poll an unread count (one read), and load the list only when it is opened or
+   the count changes.
+2. **Overview:** refresh less often, and only the parts that changed.
+3. **Reports:** keep one summary document per employee per month, updated with each attendance
+   write: a year for 30 people becomes about 360 reads instead of 7,500.
+
+The alternative is the paid Blaze plan, which bills reads beyond the free quota.
+
 ## Parity: the main correctness check
 
 `server/scripts/firestore-checks/parity.mjs` sends the same read-only requests to a MySQL-backed
 API (port 3101) and a Firestore-backed API (port 3201) holding identical data, and requires
-identical responses. Load the data with a reseed, `seed-leave-history.sql`, `seed-attendance-history.sql`, and the
-copier. (`leave.mjs` instead needs a plain reseed: the history uses up the balance it encashes.) It
+identical responses. Load the data with a reseed, `seed-leave-history.sql`,
+`seed-attendance-history.sql`, `seed-admin-today.sql` and the copier. (`leave.mjs` instead needs a plain reseed: the history uses up the balance it encashes.) It
 catches what scenario tests miss, because it compares every field of every response.
 
 ## Testing locally
@@ -187,13 +201,10 @@ not delete documents a test created):
 curl -X DELETE "http://127.0.0.1:8085/emulator/v1/projects/demo-hrms/databases/(default)/documents"
 ```
 
-A reseed does not undo everything the history fixtures change: `seed-leave-history.sql` leaves an
-Earned Leave opening balance on one employee, which then fails `test:integration` by exactly 4.5
-days. Before running that suite on the same database, reset it:
-
-```sql
-UPDATE employees SET el_opening_balance = DEFAULT(el_opening_balance) WHERE email LIKE '%@example.test';
-```
+A reseed does not undo everything the history fixtures change: encashments and an Earned Leave
+opening balance stay behind, which makes `leave.mjs` and `test:integration` fail. Run
+`clear-leave-history.sql` first. `test:integration` also trips over requests from its own earlier
+runs, so give it a new database (create, `db:migrate`, `db:seed`), as CI does.
 
 The leave routes rate-limit each person to 20 changes per 15 minutes, in memory; restart the test
 API if a run uses up the allowance.
@@ -236,10 +247,20 @@ API if a run uses up the allowance.
   capped at ten, backoff, the eighth failure being final, administrator retry, leases (renewal,
   loss, expiry, recovery), manager and HR addressing, and four simultaneous workers sending each
   message exactly once. A fake sender is used; nothing is emailed.
+- `admin.mjs`: 79 of 79 on MySQL and 79 of 79 on Firestore, the same assertions against both —
+  creating and editing people (duplicate emails and codes refused in any letter case, a changed
+  email freeing the old one), every role guard, sessions ended by a role change, opening balances,
+  settings, all four kinds of approval with every conflict, WFH days released when declined,
+  corrections creating or amending a day, leavers, photos, announcements, the audit log and failed
+  emails. Under concurrency: four simultaneous creations with one email make one employee, four
+  simultaneous decisions on a request count once, and two super admins stepping down together
+  leave one.
 - The Firestore suites above were rerun with **no MySQL reachable** from the API: nothing ported
   still depends on it. The readiness check reports 503 within 5 seconds if Firestore is unreachable.
 - `parity.mjs`: now 35 of 35, adding attendance history (one month and one year, for four
   employees, with stored and synthesised days and approved late starts) and the current exit.
+- `parity.mjs`: now 61 of 61, adding every admin list and report over a day, a month and a year,
+  the CSV export and per-employee summaries.
 - `google-linking.mts` now 7 of 7, including the Google-identity guard.
 - MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop and 33 mobile.
 - The copier: all 29 tables, document counts matching row counts.
@@ -247,6 +268,14 @@ API if a run uses up the allowance.
 **Running the email worker on Firestore:** the persistent worker (`worker:email`) polls every 5
 seconds and each poll costs at least two reads, about 35,000 a day against the free 50,000. Use the
 5-minute cron that production already uses, or raise `EMAIL_OUTBOX_POLL_MS`.
+
+**Fixed in the MySQL version along the way:**
+- Two super admins demoting themselves at the same moment could leave the company with none. The
+  check now locks the super admin rows it counts.
+- Creating an employee was two separate writes, so a failure between them left a person with no
+  joining record or onboarding tasks. It is now all or nothing.
+- Approving a flex start whose reason was over 500 characters would have failed: requests allow
+  1,000, the approved exception holds 500. The reason is now shortened.
 
 ## What this does not do
 

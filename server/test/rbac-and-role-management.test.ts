@@ -22,6 +22,7 @@ const migration016 = fs.readFileSync(
   path.resolve(here, '../migrations/016_phase10_hierarchical_rbac_super_admin.sql'),
   'utf8',
 );
+const adminStore = fs.readFileSync(path.resolve(here, '../src/store/admin-store.mts'), 'utf8');
 const adminRoutes = fs.readFileSync(path.resolve(here, '../src/routes/admin.mts'), 'utf8');
 const leaveRoutes = fs.readFileSync(path.resolve(here, '../src/routes/leave.mts'), 'utf8');
 // Client UI lives in K2-style Next.js App Router modules under client/src/{app,components,lib}.
@@ -264,7 +265,9 @@ test('Backend Security Contracts: PUT /employees/:id/role implements all 5 privi
   );
 
   // Session invalidation on role change
-  assert.match(adminRoutes, /session_version = session_version \+ 1/);
+  assert.match(adminRoutes, /endSessions: true/);
+  assert.match(adminStore, /session_version = session_version \+ 1/);
+  assert.match(adminStore, /UPDATE employee_sessions SET revoked_at = UTC_TIMESTAMP\(\)/);
 
   // Audit log and notification dispatch
   assert.match(adminRoutes, /action:\s*'ROLE_CHANGED'/);
