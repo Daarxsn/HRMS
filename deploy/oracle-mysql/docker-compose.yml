@@ -1,0 +1,34 @@
+# MySQL 8.4 for the HRMS, on a single always-on server (Oracle Cloud Always Free, Ampere A1).
+# TLS is mandatory: the server refuses unencrypted connections, and the certificate is issued for
+# this server's public IP so the app can verify it (DB_SSL_MODE=VERIFY_CA). See README.md.
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: hrms-mysql
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - '3306:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./certs:/etc/mysql/certs:ro
+    command:
+      - --require-secure-transport=ON
+      - --tls-version=TLSv1.2,TLSv1.3
+      - --ssl-ca=/etc/mysql/certs/ca.pem
+      - --ssl-cert=/etc/mysql/certs/server-cert.pem
+      - --ssl-key=/etc/mysql/certs/server-key.pem
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --innodb-buffer-pool-size=512M
+      - --max-connections=150
+      - --skip-name-resolve
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mysql-data:
