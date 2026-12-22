@@ -1,0 +1,3 @@
+# These files run on the Linux server. Windows line endings break the shell scripts
+# ("/bin/bash^M: bad interpreter") and can corrupt .env values, so keep LF everywhere.
+* text eol=lf
