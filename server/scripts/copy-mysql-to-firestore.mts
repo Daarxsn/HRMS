@@ -100,5 +100,28 @@ for (const table of tables) {
   );
 }
 
+// The month summaries the reports read (store/attendance-months.mts) have no MySQL table: build them
+// from the records and exits they summarise.
+if (tables.includes('attendance_records')) {
+  const rows: any[] = await query(
+    `SELECT a.*, (SELECT COUNT(*) FROM temporary_exits x WHERE x.attendance_id = a.id) AS exit_count FROM attendance_records a`,
+  );
+  const months = new Map<string, any>();
+  for (const row of rows) {
+    const month = row.attendance_date.slice(0, 7);
+    const id = `${row.employee_id}__${month}`;
+    if (!months.has(id)) months.set(id, { employee_id: row.employee_id, month, days: {} });
+    months.get(id).days[row.attendance_date] = row;
+  }
+  const entries = [...months];
+  for (let i = 0; i < entries.length; i += 100) {
+    const batch = db.batch();
+    for (const [id, doc] of entries.slice(i, i + 100))
+      batch.set(db.collection('attendance_months').doc(id), doc);
+    await batch.commit();
+  }
+  console.log(`ok   attendance_months: ${rows.length} days in ${entries.length} summaries`);
+}
+
 await pool.end();
 process.exit(failed ? 1 : 0);

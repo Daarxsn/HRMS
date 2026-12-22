@@ -441,6 +441,23 @@ export async function saveSettings(input: Record<string, unknown>, actorId: stri
 
 // ---------------------------------------------------------------- audit trail
 
+/**
+ * Changes whenever something is recorded in the audit log, which every change shown on the admin
+ * overview is. Lets that screen ask "anything new?" for one read instead of reloading everything.
+ * It counts today's entries: comparing the newest one would miss two made in the same second.
+ */
+export async function latestChange(): Promise<string> {
+  const today = utcNow().slice(0, 10);
+  const since = `${today} 00:00:00`;
+  const count = fs()
+    ? (
+        await firestore().collection('audit_logs').where('created_at', '>=', since).count().get()
+      ).data().count
+    : (await query('SELECT COUNT(*) AS n FROM audit_logs WHERE created_at>=:since', { since }))[0]
+        .n;
+  return `${today}:${count}`;
+}
+
 /** The newest audit entries, optionally only those before a given time, with who did each. */
 export async function listAudit({ limit, before }: { limit: number; before?: string }) {
   if (fs()) {

@@ -3,7 +3,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { get, todayLocal } from '@/lib/api';
-import { AppContext } from '@/lib/app-context';
+import { AppContext, type AppContextValue } from '@/lib/app-context';
+import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
 import { Toast } from '@/components/ui/Toast';
 import { DatePickerLayer } from '@/components/ui/DatePickerLayer';
@@ -27,7 +28,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [bootError, setBootError] = useState('');
-  const [notifications, setNotifications] = useState({ unread: 0, notifications: [] });
+  const [notifications, setNotifications] = useState<AppContextValue['notifications']>({
+    unread: 0,
+    notifications: [],
+    loaded: false,
+  });
   const [refresh, setRefresh] = useState(0);
   const [currentDate, setCurrentDate] = useState(() => todayLocal());
 
@@ -87,9 +92,30 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const refreshNotifications = async () => {
     if (!user) return;
     try {
-      setNotifications(await get('/account/notifications'));
+      const { unread } = await get('/account/notifications/unread');
+      setNotifications((current) => ({ ...current, unread }));
     } catch {}
   };
+
+  const loadNotifications = async () => {
+    if (!user) return;
+    try {
+      setNotifications({ ...(await get('/account/notifications')), loaded: true });
+    } catch {}
+  };
+
+  const pollNotifications = async () => {
+    if (!user) return;
+    try {
+      const { unread } = await get('/account/notifications/unread');
+      // A screen is showing the list, or has shown it, so bring it up to date too.
+      if (notifications.loaded && unread !== notifications.unread) await loadNotifications();
+      else setNotifications((current) => ({ ...current, unread }));
+    } catch {}
+  };
+  useVisibleRefresh(() => void pollNotifications(), 5 * 60_000, {
+    restartKey: `${user?.id || ''}:${refresh}`,
+  });
 
   useEffect(() => {
     let live = true;
@@ -121,24 +147,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') refreshNotifications();
-    };
-    refreshWhenVisible();
-    const timer = window.setInterval(refreshWhenVisible, 60000);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, refresh]);
-
-  useEffect(() => {
     const onSessionExpired = () => {
       setUser(null);
-      setNotifications({ unread: 0, notifications: [] });
+      setNotifications({ unread: 0, notifications: [], loaded: false });
       try {
         if (
           typeof window !== 'undefined' &&
@@ -182,6 +193,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       refresh: () => setRefresh((v) => v + 1),
       notifications,
       refreshNotifications,
+      loadNotifications,
       theme,
       setTheme,
       today: currentDate,

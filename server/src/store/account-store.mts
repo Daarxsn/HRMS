@@ -120,6 +120,24 @@ export async function listNotifications(employeeId: string) {
   );
 }
 
+/** How many unread notifications someone has. One read on Firestore, so the bell can poll it. */
+export async function countUnreadNotifications(employeeId: string): Promise<number> {
+  if (fs())
+    return (
+      await firestore()
+        .collection('notifications')
+        .where('employee_id', '==', employeeId)
+        .where('read_at', '==', null)
+        .count()
+        .get()
+    ).data().count;
+  const rows = await query(
+    'SELECT COUNT(*) AS unread FROM notifications WHERE employee_id=:employee AND read_at IS NULL',
+    { employee: employeeId },
+  );
+  return Number(rows[0].unread);
+}
+
 /** Marks one notification read, only if it belongs to this employee. Keeps the first read time. */
 export async function markNotificationRead(id: string, employeeId: string) {
   if (fs()) {

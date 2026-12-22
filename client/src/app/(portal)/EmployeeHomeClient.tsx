@@ -46,7 +46,7 @@ function weekDaysFor(date: string) {
 }
 
 export default function EmployeeHomeClient() {
-  const { user, notifications, notify } = useApp();
+  const { user, notifications, loadNotifications, notify } = useApp();
   const [todayRow, setTodayRow] = useState<any>(null);
   const [balance, setBalance] = useState<any[]>([]);
   const [weekRecords, setWeekRecords] = useState<any[]>([]);
@@ -79,13 +79,19 @@ export default function EmployeeHomeClient() {
     return () => clearInterval(timer);
   }, []);
 
+  // For the latest announcement; the shell only keeps the unread count.
+  useEffect(() => {
+    void loadNotifications();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const loadDashboard = async () => {
     const requestId = ++homeRequest.current;
     setLoading(true);
     const results = await Promise.allSettled([
       get(`/attendance?from=${today}&to=${today}`),
       get('/leave/balances'),
-      get(`/attendance?from=${today.slice(0, 4)}-01-01&to=${today}`),
+      get(`/attendance?from=${weekDaysFor(today)[0].date}&to=${today}`),
       get(`/calendar?year=${today.slice(0, 4)}`),
       get('/leave'),
       get('/wfh'),

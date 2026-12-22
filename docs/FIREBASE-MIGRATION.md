@@ -5,8 +5,8 @@ production database off. Work happens on the `firebase-migration` branch; `ui-de
 keeps the working MySQL version until the Firebase one passes the same tests.
 
 **Status: database chosen — Cloud Firestore (owner, 22 December). Every area of the app is ported and
-verified. All SQL the app runs is now in `server/src/store/`, beside its Firestore version. What
-remains is the read budget below, then the data import and cutover.**
+verified. All SQL the app runs is now in `server/src/store/`, beside its Firestore version, and the
+reads are cut to fit the free quota (see Read budget). What remains is the data import and cutover.**
 
 ## Progress
 
@@ -153,33 +153,47 @@ blocks a legitimate action with a 409.
 - **Every other table in `UNIQUE_CONSTRAINTS`:** create the guard on insert, move it when a
   constrained column changes, delete it on delete.
 
-## Read budget: fix before cutover
+## Read budget
 
-Firestore's free tier has allowed 50,000 document reads a day (check the current quota). Every
-screen now works on Firestore, but four things that poll or scan would use that up quickly. These
-are estimates from the queries, for 30 employees; the emulator does not report billed reads.
+Firestore's free tier has allowed 50,000 document reads a day (check the current quota). These are
+**measured**, for 30 people with a year of history: `count-reads.mjs` counts what Firestore would
+bill, `measure-reads.mjs` prints it per request, and `seed-scale.sql` makes the data. Every request
+also pays two reads to check the session, which are included.
 
-| What | Reads each time | How often | Adds up to |
-|---|---:|---|---:|
-| Notification bell (`/account/notifications`) | up to 52 | every 60 s per signed-in person | about 3,100 an hour **per person** |
-| Admin Overview (dashboard, approvals, activity, health) | about 100 | every 30 s while visible | about 12,000 an hour per admin |
-| Year-long attendance or leave summary | about 7,500 | per run | 7 runs use the whole day |
-| HR page (overview, security, lists) | about 1,700 | on opening it and after every change made there | 29 changes use the whole day |
+| What | Before | Now |
+|---|---:|---:|
+| Employee's Attendance page, left open | 379 every 30 s: 45,000 an hour | 109 every 15 min: 440 an hour |
+| Admin Overview, left open | 144 every 30 s: 17,000 an hour | about 630 an hour when nothing changes, up to about 3,900 when something does every 2 min |
+| Notification bell, per signed-in person | 52 every 60 s: 3,100 an hour | 3 every 5 min: 36 an hour |
+| Attendance report, one year | 10,753 | 1,577 |
+| Leave-and-attendance summary, one year | 8,910 | 822 |
+| HR page, on opening | 1,898, and again after every change | 682 for the overview, 105 to 1,109 for other tabs, only the open tab after a change |
 
-Two people with the HRMS open for a working day would exhaust the free quota on notifications
-alone, after which every read fails until it resets, including sign-in. Before cutover:
+The Attendance page was not on the original list and was the worst: one person leaving it open for an
+hour would have used the day's quota.
 
-1. **Notifications:** poll an unread count (one read), and load the list only when it is opened or
-   the count changes.
-2. **Overview:** refresh less often, and only the parts that changed.
-3. **Reports:** keep one summary document per employee per month, updated with each attendance
-   write: a year for 30 people becomes about 360 reads instead of 7,500.
-4. **HR page:** load each tab's data when the tab is opened, and after a change reload only that
-   list. Most of the cost is the security summary, which reads a week of audit entries (about
-   1,000), and the overview. The overview already counts attendance with one read per person per
-   month instead of loading every record, which would have been about 4,000 reads.
+How it works:
 
-The alternative is the paid Blaze plan, which bills reads beyond the free quota.
+- **Month summaries.** `attendance_months` holds one document per employee per month, with a copy of
+  each day's record and its number of temporary exits. Any range longer than a day reads those.
+  `attendance_records` stays the source of truth: every write goes through `createAttendance` or
+  `updateAttendance` in `store/attendance-months.mts`, which change both in one transaction. **Never
+  write `attendance_records` any other way.** The copier builds the summaries for imported data, and
+  `months.mjs` checks that they match.
+- **Notifications.** The bell polls an unread count. The list loads when the bell or the
+  Notifications page is opened, on the home page, and when the count changes after that.
+- **Overview.** Every 2 minutes it asks `/admin/latest-change` whether the audit log has grown today,
+  and reloads only if so, plus once every 15 minutes because lateness and absence move with the clock.
+- **HR page.** A tab loads its data when first opened. A change reloads that tab and drops the rest.
+
+What this costs in freshness: a new notification shows within 5 minutes (or on returning to the
+tab after a minute away) instead of 1, and the Overview is up to 2 minutes behind instead of 30 seconds.
+
+What is still expensive: the HR Security tab (998, it reads a week of audit entries), the HR overview
+(674) and year-long reports. A normal day fits the free quota, but a day of many year-long reports
+could still exceed it, after which every read fails until it resets, including sign-in. The paid
+Blaze plan removes that risk by billing reads beyond the free quota. Watch the usage page in the
+Firebase console for the first weeks.
 
 ## Parity: the main correctness check
 
@@ -280,6 +294,11 @@ API if a run uses up the allowance.
 - `parity.mjs`: now 88 of 88, adding every HR list, the overview, employee records, and the policy,
   document, learning and birthday screens employees see.
 - `google-linking.mts` now 7 of 7, including the Google-identity guard.
+- `parity.mjs`: now 89 of 89, adding the unread count. Also 20 of 20 identical on `seed-scale.sql`
+  data: every attendance report and export over a day, a month, a year and a range starting mid-month.
+- `months.mjs`: after each suite that writes attendance, and after the browser tests, every month
+  summary matches its records and exits.
+- The desktop browser tests on the Firestore backend: 32 passed, 3 skipped, as on MySQL.
 - MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop and 33 mobile.
 - The copier: all 29 tables, document counts matching row counts.
 

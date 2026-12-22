@@ -8,6 +8,7 @@
 import { query } from '../db.mts';
 import { dataBackend, firestore } from './firestore.mts';
 import { byId, docs, exitsForRecords, newestFirst } from './admin-store.mts';
+import { attendanceBetween } from './attendance-months.mts';
 
 const fs = () => dataBackend === 'firestore';
 const PEOPLE_ROLES = ['EMPLOYEE', 'INTERN'];
@@ -38,21 +39,21 @@ async function loadAttendance(from: string, to: string) {
   const db = firestore();
   const between = (collection: string, column: string) =>
     db.collection(collection).where(column, '>=', from).where(column, '<=', to).get();
-  const [employeeSnap, recordSnap, leaveSnap, wfhSnap, holidays, exceptionSnap] = await Promise.all(
-    [
-      db.collection('employees').get(),
-      between('attendance_records', 'attendance_date'),
-      db.collection('leave_requests').where('end_date', '>=', from).get(),
-      between('wfh_requests', 'request_date'),
-      fixedHolidays(from, to),
-      between('employee_schedule_exceptions', 'exception_date'),
-    ],
-  );
+  const [employeeSnap, records, leaveSnap, wfhSnap, holidays, exceptionSnap] = await Promise.all([
+    db.collection('employees').get(),
+    attendanceBetween(from, to),
+    db.collection('leave_requests').where('end_date', '>=', from).get(),
+    between('wfh_requests', 'request_date'),
+    fixedHolidays(from, to),
+    between('employee_schedule_exceptions', 'exception_date'),
+  ]);
   const employees = docs(employeeSnap);
   const employeeById = new Map(employees.map((e) => [e.id, e]));
-  const raw = docs(recordSnap).filter((r) => employeeById.has(r.employee_id));
+  const raw = records.filter((r) => employeeById.has(r.employee_id));
   const recordById = new Map(raw.map((r) => [r.id, r]));
-  const exits = await exitsForRecords(recordById, from, to);
+  // Longer ranges come from the month summaries, which already carry each day's number of exits.
+  const oneDay = from === to;
+  const exits = oneDay ? await exitsForRecords(recordById, from, to) : [];
   const exitCount = new Map<string, number>();
   for (const x of exits) exitCount.set(x.attendance_id, (exitCount.get(x.attendance_id) || 0) + 1);
   const report = {
@@ -77,7 +78,7 @@ async function loadAttendance(from: string, to: string) {
           employee_code: e.employee_code,
           user_type: e.user_type,
           position: e.position ?? e.title,
-          exit_count: exitCount.get(r.id) || 0,
+          exit_count: (oneDay ? exitCount.get(r.id) : r.exit_count) || 0,
         };
       })
       .sort(newestFirst('check_in_at')),
@@ -112,6 +113,7 @@ async function loadAttendance(from: string, to: string) {
       approved_start_time: String(x.approved_start_time).slice(0, 5),
     })),
   };
+  // `exits` is only loaded for a single day.
   return { employees, employeeById, recordById, exits, holidays, report };
 }
 
@@ -301,7 +303,7 @@ export async function getLeaveSummaryData(s: {
         : db.collection(collection);
     // Leave that starts on or after a date also ends on or after it, so one bound covers all three uses.
     const earliest = [yearStart, s.carryFrom, s.from].sort()[0];
-    const [people, leaveSnap, encashmentSnap, recordSnap, separationSnap, holidayRows] =
+    const [people, leaveSnap, encashmentSnap, records, separationSnap, holidayRows] =
       await Promise.all([
         s.employeeId
           ? byId('employees', [s.employeeId]).then((m) => [...m.values()])
@@ -312,10 +314,7 @@ export async function getLeaveSummaryData(s: {
         s.employeeId
           ? scope('leave_encashments').get()
           : scope('leave_encashments').where('created_at', '>=', s.carryFrom).get(),
-        scope('attendance_records')
-          .where('attendance_date', '>=', s.from)
-          .where('attendance_date', '<=', s.to)
-          .get(),
+        attendanceBetween(s.from, s.to, s.employeeId),
         scope('separation_cases').get(),
         fixedHolidays(s.from, s.to),
       ]);
@@ -371,7 +370,7 @@ export async function getLeaveSummaryData(s: {
         ),
         ['employee_id', 'status'],
       ),
-      records: docs(recordSnap)
+      records: records
         .filter((r) => r.check_in_at)
         .map((r) => ({
           employee_id: r.employee_id,

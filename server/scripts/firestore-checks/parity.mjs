@@ -83,6 +83,7 @@ const CASES = [
   ['aarav.mehta', '/calendar?year=2026'],
   ['aarav.mehta', '/account/profile'],
   ['aarav.mehta', '/account/notifications'],
+  ['aarav.mehta', '/account/notifications/unread'],
 ];
 
 const cookies = {};

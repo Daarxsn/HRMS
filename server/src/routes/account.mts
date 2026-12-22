@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   getManagerName,
   getProfilePhoto,
+  countUnreadNotifications,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -133,14 +134,24 @@ router.patch(
 router.get(
   '/notifications',
   asyncRoute(async (req, res) => {
-    const rows = await listNotifications(req.user.id);
+    const [rows, unread] = await Promise.all([
+      listNotifications(req.user.id),
+      countUnreadNotifications(req.user.id),
+    ]);
     res.json({
       notifications: rows.map((r) => ({
         ...r,
         entity: typeof r.entity_json === 'string' ? JSON.parse(r.entity_json) : r.entity_json,
       })),
-      unread: rows.filter((r) => !r.read_at).length,
+      unread,
     });
+  }),
+);
+// Polled by the bell on every screen, so it must stay cheap: the list loads when the bell is opened.
+router.get(
+  '/notifications/unread',
+  asyncRoute(async (req, res) => {
+    res.json({ unread: await countUnreadNotifications(req.user.id) });
   }),
 );
 router.post(

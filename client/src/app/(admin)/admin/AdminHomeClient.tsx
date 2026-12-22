@@ -22,6 +22,7 @@ import {
 import Link from 'next/link';
 import { get, post, formatDate, formatTime, initials } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
+import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { isSuperAdminUser } from '@/lib/auth-utils';
 import { locationFailureMessage } from '@/lib/location';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -39,6 +40,7 @@ function AdminSelfAttendanceCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attendanceProgress, setAttendanceProgress] = useState('');
+  const calendarLoaded = useRef(false);
   const remoteCheckInAvailable = Boolean(user?.wfh_enabled);
 
   const load = async () => {
@@ -47,14 +49,17 @@ function AdminSelfAttendanceCard() {
     try {
       const [attendance, calendar] = await Promise.all([
         get(`/attendance?from=${today}&to=${today}`),
-        get(`/calendar?year=${today.slice(0, 4)}`),
+        calendarLoaded.current ? null : get(`/calendar?year=${today.slice(0, 4)}`),
       ]);
       setRow(attendance.records?.[0] || null);
-      setHoliday(
-        (calendar.holidays || []).find(
-          (item: any) => item.date === today && item.kind === 'FIXED',
-        ) || null,
-      );
+      if (calendar) {
+        calendarLoaded.current = true;
+        setHoliday(
+          (calendar.holidays || []).find(
+            (item: any) => item.date === today && item.kind === 'FIXED',
+          ) || null,
+        );
+      }
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -62,18 +67,7 @@ function AdminSelfAttendanceCard() {
     }
   };
 
-  useEffect(() => {
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') load();
-    };
-    refreshWhenVisible();
-    const timer = window.setInterval(refreshWhenVisible, 30000);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
-    };
-  }, []);
+  useVisibleRefresh(() => void load(), 5 * 60_000);
 
   const getLocation = () =>
     new Promise<{ latitude: number; longitude: number; accuracy: number }>((resolve, reject) => {
@@ -248,6 +242,8 @@ export default function AdminHomeClient() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const adminRequest = useRef(0);
   const adminDashboardLoaded = useRef(false);
+  const seenChange = useRef<string | null>(null);
+  const lastFullLoad = useRef(-Infinity);
   const [adminSections, setAdminSections] = useState({
     dashboard: false,
     approvals: false,
@@ -265,7 +261,7 @@ export default function AdminHomeClient() {
       get('/admin/recent-activity'),
       get('/admin/system-health'),
     ]);
-    if (requestId !== adminRequest.current) return;
+    if (requestId !== adminRequest.current) return false;
     const [dashboard, queue, feed, system] = results;
     const unavailable: string[] = [];
     if (dashboard.status === 'fulfilled') {
@@ -292,21 +288,35 @@ export default function AdminHomeClient() {
         : '',
     );
     setLoading(false);
+    return !unavailable.length;
   };
 
-  useEffect(() => {
-    void load();
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void load();
-    };
-    const timer = window.setInterval(refreshWhenVisible, 30000);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
+  // Reloading everything is expensive, so ask first whether anything changed. Some figures also move
+  // with the clock (people become absent once their start time passes), hence the full load every
+  // 15 minutes.
+  const refreshIfChanged = async () => {
+    const asked = get('/admin/latest-change').then(
+      (result) => result.change as string,
+      () => null,
+    );
+    const overdue = Date.now() - lastFullLoad.current >= 15 * 60_000;
+    const change = overdue ? null : await asked;
+    if (!overdue && change !== null && change === seenChange.current) {
+      setLastUpdated(new Date());
+      return;
+    }
+    lastFullLoad.current = Date.now();
+    const [seen, complete] = await Promise.all([asked, load()]);
+    // If part of it did not load, the next check tries again.
+    seenChange.current = complete ? seen : null;
+  };
+  useVisibleRefresh(() => void refreshIfChanged(), 2 * 60_000);
+  useEffect(
+    () => () => {
       adminRequest.current += 1;
-    };
-  }, []);
+    },
+    [],
+  );
 
   const stats = data?.stats || {};
   const adminHour = Number(

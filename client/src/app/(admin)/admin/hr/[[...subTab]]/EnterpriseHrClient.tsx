@@ -55,6 +55,28 @@ const VALID_TABS = [
   'security',
 ];
 
+// Each tab loads only what it shows, when it is opened: the security summary alone reads a week of
+// audit entries, and every read is billed.
+const SOURCES: Record<string, () => Promise<any>> = {
+  overview: () => get('/enterprise/admin/overview'),
+  people: async () => (await get('/admin/users')).users || [],
+  assets: async () => (await get('/enterprise/admin/assets')).assets || [],
+  policies: async () => (await get('/enterprise/admin/policies')).policies || [],
+  separations: async () => (await get('/enterprise/admin/separations')).separations || [],
+  security: () => get('/enterprise/admin/security'),
+  readiness: () => get('/enterprise/admin/readiness'),
+};
+// The tabs not listed here load their own data.
+const TAB_NEEDS: Record<string, string[]> = {
+  overview: ['overview', 'readiness'],
+  people: ['people'],
+  onboarding: ['people'],
+  assets: ['assets', 'people'],
+  policies: ['policies'],
+  offboarding: ['separations', 'people'],
+  security: ['security', 'people', 'readiness'],
+};
+
 export default function EnterpriseHrClient() {
   // [[...subTab]] route: the param arrives as an array (or undefined on /admin/hr itself).
   const rawTab = (useParams() as { subTab?: string | string[] } | null)?.subTab;
@@ -77,8 +99,8 @@ export default function EnterpriseHrClient() {
 
   const setTab = (nextTab: string) => {
     setTabState(nextTab);
-    // Query string, not a path segment: a changed path param remounts the page (new segment key) and refetches
-    // every HR endpoint, a changed query string does not.
+    // Query string, not a path segment: a changed path param remounts the page (new segment key) and
+    // drops the tabs already loaded, a changed query string does not.
     router.push(`/admin/hr?tab=${nextTab}`);
   };
 
@@ -89,49 +111,59 @@ export default function EnterpriseHrClient() {
     }
   }, [subTab, router]);
 
-  const [data, setData] = useState<any>(null),
+  const [data, setData] = useState<any>({}),
     [error, setError] = useState(''),
-    [loading, setLoading] = useState(true),
     [selectedId, setSelectedId] = useState(''),
     [lifecycle, setLifecycle] = useState<any>(null),
     [modal, setModal] = useState<string | null>(null),
     [notice, setNotice] = useState('');
-  const people = data?.people || [];
+  const people = data.people || [];
+  const tabReady = (TAB_NEEDS[tab] || []).every((key) => data[key] !== undefined);
+
+  // What has been asked for and not since invalidated. A change bumps the generation, so an answer
+  // from before the change cannot overwrite one from after it.
+  const requested = useRef(new Set<string>());
+  const generation = useRef(0);
+  // The tab open now, which may not be the one a slow save was started from.
+  const openTab = useRef(tab);
 
   const load = async () => {
-    setLoading(true);
     setError('');
-    try {
-      const [overview, peopleRows, assets, policies, separations, security, readiness] =
-        await Promise.all([
-          get('/enterprise/admin/overview'),
-          get('/admin/users'),
-          get('/enterprise/admin/assets'),
-          get('/enterprise/admin/policies'),
-          get('/enterprise/admin/separations'),
-          get('/enterprise/admin/security'),
-          get('/enterprise/admin/readiness'),
-        ]);
-      setData({
-        overview,
-        people: peopleRows.users || [],
-        assets: assets.assets || [],
-        policies: policies.policies || [],
-        separations: separations.separations || [],
-        security,
-        readiness,
-      });
-      setSelectedId((current) => current || peopleRows.users?.[0]?.id || '');
-    } catch (e: any) {
-      setError(e.message || 'Could not load HR operations.');
-    } finally {
-      setLoading(false);
-    }
+    const current = generation.current;
+    await Promise.all(
+      (TAB_NEEDS[openTab.current] || [])
+        .filter((key) => !requested.current.has(key))
+        .map(async (key) => {
+          requested.current.add(key);
+          try {
+            const value = await SOURCES[key]();
+            if (current !== generation.current) return;
+            setData((all: any) => ({ ...all, [key]: value }));
+            if (key === 'people') setSelectedId((id) => id || value[0]?.id || '');
+          } catch (e: any) {
+            if (current !== generation.current) return;
+            requested.current.delete(key);
+            setError(e.message || 'Could not load HR operations.');
+          }
+        }),
+    );
+  };
+
+  /** After a change: refresh this tab now, and every other tab when it is next opened. */
+  const reload = async () => {
+    generation.current += 1;
+    requested.current.clear();
+    lifecycleFor.current = '';
+    const needs = TAB_NEEDS[openTab.current] || [];
+    setData((all: any) => Object.fromEntries(needs.map((key) => [key, all[key]])));
+    await load();
   };
 
   const lifecycleRequest = useRef(0);
+  const lifecycleFor = useRef('');
   const loadLifecycle = async (id: string) => {
     const requestId = ++lifecycleRequest.current;
+    lifecycleFor.current = id;
     if (!id) {
       setLifecycle(null);
       return;
@@ -143,18 +175,21 @@ export default function EnterpriseHrClient() {
     } catch (e: any) {
       if (requestId === lifecycleRequest.current) {
         setLifecycle(null);
+        lifecycleFor.current = '';
         setNotice(e.message || 'Could not load employee lifecycle.');
       }
     }
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    openTab.current = tab;
+    void load();
+  }, [tab]);
 
   useEffect(() => {
-    if (selectedId) loadLifecycle(selectedId);
-  }, [selectedId]);
+    if (tab === 'people' && selectedId && lifecycleFor.current !== selectedId)
+      loadLifecycle(selectedId);
+  }, [selectedId, tab]);
 
   // Keep the active tab visible when the strip scrolls sideways (narrow screens, last tabs).
   useEffect(() => {
@@ -174,32 +209,17 @@ export default function EnterpriseHrClient() {
     try {
       await fn();
       setNotice('Saved successfully.');
-      await load();
-      if (selectedId) await loadLifecycle(selectedId);
+      await reload();
+      if (openTab.current === 'people' && selectedId) await loadLifecycle(selectedId);
       setModal(null);
     } catch (e: any) {
       setNotice(e.message || 'Could not complete the action.');
     }
   };
 
-  if (loading && !data)
-    return (
-      <div className="loading-panel">
-        <span className="spinner spinner-large" />
-        <p>Loading HR command center…</p>
-      </div>
-    );
-  if (error && !data)
-    return (
-      <section className="card">
-        <div className="eyebrow">PEOPLE OPERATIONS</div>
-        <h2>Workspace unavailable</h2>
-        <p>{error}</p>
-        <button className="button button-primary" onClick={load}>
-          Retry
-        </button>
-      </section>
-    );
+  const activePeople =
+    data.overview?.headcount?.active ??
+    data.people?.filter((person: any) => person.status === 'ACTIVE').length;
 
   // Tab pattern: roving tabindex, arrows move focus, Enter/Space (native button) opens the tab.
   const onTabKey = (e: React.KeyboardEvent) => {
@@ -240,7 +260,7 @@ export default function EnterpriseHrClient() {
           <span>
             <i className="pulse-dot" /> Live controls
           </span>
-          <small>{data?.overview?.headcount?.active || 0} active people</small>
+          {activePeople !== undefined && <small>{activePeople} active people</small>}
         </div>
       </section>
       <div
@@ -272,7 +292,23 @@ export default function EnterpriseHrClient() {
         className={styles.tabPanel}
         style={{ display: 'grid', gap: 'inherit' }}
       >
-        {tab === 'overview' && (
+        {!tabReady &&
+          (error ? (
+            <section className="card">
+              <div className="eyebrow">PEOPLE OPERATIONS</div>
+              <h2>Workspace unavailable</h2>
+              <p>{error}</p>
+              <button className="button button-primary" onClick={() => void load()}>
+                Retry
+              </button>
+            </section>
+          ) : (
+            <div className="loading-panel">
+              <span className="spinner spinner-large" />
+              <p>Loading HR command center…</p>
+            </div>
+          ))}
+        {tabReady && tab === 'overview' && (
           <Overview
             data={data}
             readiness={data.readiness}
@@ -282,7 +318,7 @@ export default function EnterpriseHrClient() {
             }}
           />
         )}
-        {tab === 'people' && (
+        {tabReady && tab === 'people' && (
           <People
             people={people}
             selectedId={selectedId}
@@ -293,30 +329,32 @@ export default function EnterpriseHrClient() {
             openDocument={() => setModal('document')}
           />
         )}
-        {tab === 'onboarding' && <Onboarding people={people} reload={load} runAction={act} />}
-        {tab === 'assets' && (
-          <Assets assets={data.assets || []} people={people} reload={load} runAction={act} />
+        {tabReady && tab === 'onboarding' && (
+          <Onboarding people={people} reload={reload} runAction={act} />
         )}
-        {tab === 'policies' && (
-          <Policies policies={data.policies || []} reload={load} runAction={act} />
+        {tabReady && tab === 'assets' && (
+          <Assets assets={data.assets || []} people={people} reload={reload} runAction={act} />
+        )}
+        {tabReady && tab === 'policies' && (
+          <Policies policies={data.policies || []} reload={reload} runAction={act} />
         )}
         {tab === 'learning' && <AdminLearningClaimsTab runAction={act} />}
         {tab === 'grievances' && <AdminGrievancesTab runAction={act} />}
         {tab === 'encashments' && <AdminLeaveEncashmentsTab runAction={act} />}
-        {tab === 'offboarding' && (
+        {tabReady && tab === 'offboarding' && (
           <Offboarding
             rows={data.separations || []}
             people={people}
-            reload={load}
+            reload={reload}
             runAction={act}
           />
         )}
-        {tab === 'security' && (
+        {tabReady && tab === 'security' && (
           <Security
             security={data.security}
             people={people}
             readiness={data.readiness}
-            reload={load}
+            reload={reload}
             runAction={act}
           />
         )}

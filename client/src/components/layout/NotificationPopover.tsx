@@ -14,12 +14,19 @@ export function NotificationPopover({
   refresh: () => void;
 }) {
   const popoverRef = useRef<HTMLDivElement>(null);
-  const { notifications, notify } = useApp();
+  const { notifications, loadNotifications, notify } = useApp();
   const [items, setItems] = useState(notifications.notifications);
+  const [ready, setReady] = useState(notifications.loaded);
   const [busy, setBusy] = useState(false);
   const [, setBusyId] = useState<string | number | null>(null);
 
-  useEffect(() => setItems(notifications.notifications), [notifications]);
+  useEffect(() => setItems(notifications.notifications), [notifications.notifications]);
+
+  // The bell only polls the unread count; the list is fetched when someone opens it.
+  useEffect(() => {
+    void loadNotifications().finally(() => setReady(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -116,7 +123,7 @@ export function NotificationPopover({
         ) : (
           <div className="notification-empty">
             <Bell size={20} />
-            <span>No notifications yet</span>
+            <span>{ready ? 'No notifications yet' : 'Loading notifications…'}</span>
           </div>
         )}
       </div>

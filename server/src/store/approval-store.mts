@@ -8,11 +8,11 @@ import {
   firestore,
   utcNow,
   toUtcDateTime,
-  stamped,
   uniqueGuard,
   lockRef,
 } from './firestore.mts';
 import { byId, docs } from './admin-store.mts';
+import { createAttendance, updateAttendance } from './attendance-months.mts';
 
 const fs = () => dataBackend === 'firestore';
 const ACTIVE = ['PENDING', 'APPROVED'];
@@ -317,17 +317,14 @@ export async function withPendingRequest<T>(
           async saveCorrectedAttendance(c) {
             const checkOut = toUtcDateTime(c.checkOut);
             if (c.existing) {
-              tx.update(
-                db.collection('attendance_records').doc(c.existing.id),
-                stamped('attendance_records', {
-                  check_in_at: toUtcDateTime(c.checkIn),
-                  check_out_at: checkOut,
-                  status: c.status,
-                  correction_pending: 0,
-                  check_in_method: c.existing.check_in_method ?? 'ADMIN',
-                  check_out_method: checkOut ? 'ADMIN' : (c.existing.check_out_method ?? null),
-                }),
-              );
+              updateAttendance(tx, c.existing, {
+                check_in_at: toUtcDateTime(c.checkIn),
+                check_out_at: checkOut,
+                status: c.status,
+                correction_pending: 0,
+                check_in_method: c.existing.check_in_method ?? 'ADMIN',
+                check_out_method: checkOut ? 'ADMIN' : (c.existing.check_out_method ?? null),
+              });
               return;
             }
             const now = utcNow();
@@ -352,11 +349,7 @@ export async function withPendingRequest<T>(
               created_at: now,
               updated_at: now,
             };
-            tx.create(uniqueGuard('uq_attendance_employee_date', row)!, {
-              table: 'attendance_records',
-              id: row.id,
-            });
-            tx.set(db.collection('attendance_records').doc(row.id), row);
+            createAttendance(tx, row);
           },
           async decide(d) {
             const update: Record<string, unknown> = {
@@ -374,9 +367,10 @@ export async function withPendingRequest<T>(
             }
             tx.update(ref, update);
             if (linkedAttendance?.exists)
-              tx.update(
-                linkedAttendance.ref,
-                stamped('attendance_records', { correction_pending: 0 }),
+              updateAttendance(
+                tx,
+                { ...(linkedAttendance.data() as any), id: linkedAttendance.id },
+                { correction_pending: 0 },
               );
           },
         });

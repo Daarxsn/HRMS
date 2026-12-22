@@ -8,6 +8,7 @@
 //   FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 node scripts/firestore-checks/attendance.mjs
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { plantSummary } from './plant.mjs';
 initializeApp({ projectId: 'demo-hrms' });
 const db = getFirestore();
 const OFFICE = 'http://127.0.0.1:3201/api';
@@ -244,6 +245,7 @@ const oldShift = {
   updated_at: '2026-12-10 04:00:00',
 };
 await db.collection('attendance_records').doc(oldId).set(oldShift);
+await plantSummary(db, oldShift);
 const d1 = await json(
   await call(C['dev.malhotra'], 'POST', '/attendance/check-in', { method: 'WIFI' }),
 );

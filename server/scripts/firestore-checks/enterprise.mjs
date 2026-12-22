@@ -384,6 +384,8 @@ check(
     (await call(om, 'POST', `${A}/security/revoke/none`)).status === 404,
 );
 q.cookie = await login(q.email);
+// A sign-in answers just before its audit entry is stored; let that land before counting entries.
+await new Promise((r) => setTimeout(r, 1000));
 const people = await rows('employees', {});
 const security = (await call(om, 'GET', `${A}/security`)).body;
 const active = people.filter((e) => e.status === 'ACTIVE').length;

@@ -4,6 +4,7 @@
 //   Firestore: BACKEND=firestore API=http://127.0.0.1:3201/api FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 node …
 // It creates people and requests, so MySQL must be a scratch copy: any other database is refused.
 import { db, sql, rows, row, check, login, call, statuses, BACKEND, finish } from './harness.mjs';
+import { plantSummary, unplantRecord } from './plant.mjs';
 
 const run = Date.now().toString(36);
 
@@ -354,11 +355,13 @@ check(
 
 /** Plants a row directly, for conflicts the submission checks would normally prevent. */
 async function plant(table, data) {
-  if (db) await db.collection(table).doc(data.id).set(data);
-  else await sql.query(`INSERT INTO ${table} SET ?`, data);
+  if (db) {
+    await db.collection(table).doc(data.id).set(data);
+    if (table === 'attendance_records') await plantSummary(db, data);
+  } else await sql.query(`INSERT INTO ${table} SET ?`, data);
 }
 const unplant = async (table, id) =>
-  db ? db.collection(table).doc(id).delete() : sql.query(`DELETE FROM ${table} WHERE id=?`, [id]);
+  db ? unplantRecord(db, table, id) : sql.query(`DELETE FROM ${table} WHERE id=?`, [id]);
 const uuid = () => crypto.randomUUID();
 const now = '2026-12-22 06:00:00';
 const plantAttendance = (id, date) =>

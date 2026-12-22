@@ -49,6 +49,7 @@ import {
   createEmployee,
   employeeExists,
   getDatabaseVersion,
+  latestChange,
   listActiveStaffIds,
   listAudit,
   listExitsOn,
@@ -1397,6 +1398,14 @@ router.get(
     );
     res.setHeader('Cache-Control', 'private, no-store');
     res.send(`\uFEFF${lines.join('\r\n')}`);
+  }),
+);
+
+// The overview polls this and reloads only when the answer differs from last time.
+router.get(
+  '/latest-change',
+  asyncRoute(async (req, res) => {
+    res.json({ change: await latestChange() });
   }),
 );
 

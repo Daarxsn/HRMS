@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { get, post, formatTime } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
+import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { locationFailureMessage } from '@/lib/location';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
@@ -97,19 +98,17 @@ export default function AttendanceClient() {
     setLoading(false);
   };
 
-  useEffect(() => {
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void load();
-    };
-    refreshWhenVisible();
-    const interval = window.setInterval(refreshWhenVisible, 30000);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
+  // This loads the whole year, and little but this person's own actions (which reload it) changes it.
+  useVisibleRefresh(() => void load(), 15 * 60_000, {
+    returnAfterMs: 5 * 60_000,
+    restartKey: user?.role,
+  });
+  useEffect(
+    () => () => {
       attendanceRequest.current += 1;
-    };
-  }, [user?.role]);
+    },
+    [user?.role],
+  );
 
   const current = rows.find((r) => r.attendance_date === today);
   const remoteCheckInAvailable =

@@ -7,16 +7,13 @@
 // 'HH:MM:SS', DATETIME as 'YYYY-MM-DD HH:MM:SS' UTC, and TINYINT flags as 0/1.
 import crypto from 'node:crypto';
 import { query, transaction } from '../db.mts';
+import { dataBackend, firestore, utcNow, parseUtc, toUtcDateTime, lockRef } from './firestore.mts';
 import {
-  dataBackend,
-  firestore,
-  utcNow,
-  parseUtc,
-  toUtcDateTime,
-  stamped,
-  uniqueGuard,
-  lockRef,
-} from './firestore.mts';
+  attendanceBetween,
+  countExit,
+  createAttendance,
+  updateAttendance,
+} from './attendance-months.mts';
 
 const fs = () => dataBackend === 'firestore';
 const ACTIVE = ['PENDING', 'APPROVED'];
@@ -67,11 +64,11 @@ export async function getHistoryData(employee: string, from: string, to: string)
   if (fs()) {
     const db = firestore();
     const [records, leaves, wfh, holidays, person, exceptions] = await Promise.all([
-      mine('attendance_records', employee)
-        .where('attendance_date', '>=', from)
-        .where('attendance_date', '<=', to)
+      attendanceBetween(from, to, employee),
+      mine('leave_requests', employee)
+        .where('status', '==', 'APPROVED')
+        .where('end_date', '>=', from)
         .get(),
-      mine('leave_requests', employee).where('status', '==', 'APPROVED').get(),
       mine('wfh_requests', employee)
         .where('status', '==', 'APPROVED')
         .where('request_date', '>=', from)
@@ -89,7 +86,7 @@ export async function getHistoryData(employee: string, from: string, to: string)
         .get(),
     ]);
     return {
-      rows: docs(records)
+      rows: records
         .sort(
           (a, b) =>
             String(b.attendance_date).localeCompare(String(a.attendance_date)) ||
@@ -108,7 +105,7 @@ export async function getHistoryData(employee: string, from: string, to: string)
         })),
       // Half-days included: they label the day ON_LEAVE rather than ABSENT. See admin.mts.
       leaves: docs(leaves)
-        .filter((l) => String(l.start_date) <= to && String(l.end_date) >= from)
+        .filter((l) => String(l.start_date) <= to)
         .map((l) => ({
           start_date: String(l.start_date).slice(0, 10),
           end_date: String(l.end_date).slice(0, 10),
@@ -298,11 +295,7 @@ export async function checkIn(c: {
         created_at: now,
         updated_at: now,
       };
-      tx.create(uniqueGuard('uq_attendance_employee_date', row)!, {
-        table: 'attendance_records',
-        id: c.id,
-      });
-      tx.set(db.collection('attendance_records').doc(c.id), row);
+      createAttendance(tx, row);
       const audit = auditDoc({
         actorId: c.employee,
         action: 'ATTENDANCE_CHECK_IN',
@@ -433,16 +426,13 @@ export async function checkOut(c: {
           claimed_at: now,
         });
       const gps = out.method === 'GPS';
-      tx.update(
-        db.collection('attendance_records').doc(shift.id),
-        stamped('attendance_records', {
-          check_out_at: now,
-          check_out_method: out.method,
-          check_out_latitude: gps ? dec(c.lat, 7) : null,
-          check_out_longitude: gps ? dec(c.lon, 7) : null,
-          check_out_accuracy_m: gps ? dec(c.accuracy, 2) : null,
-        }),
-      );
+      updateAttendance(tx, shift, {
+        check_out_at: now,
+        check_out_method: out.method,
+        check_out_latitude: gps ? dec(c.lat, 7) : null,
+        check_out_longitude: gps ? dec(c.lon, 7) : null,
+        check_out_accuracy_m: gps ? dec(c.accuracy, 2) : null,
+      });
       const audit = auditDoc({
         actorId: c.employee,
         action: 'ATTENDANCE_CHECK_OUT',
@@ -594,11 +584,7 @@ export async function createCorrection(c: {
         reviewed_at: null,
         created_at: now,
       });
-      if (record)
-        tx.update(
-          db.collection('attendance_records').doc(record.id),
-          stamped('attendance_records', { correction_pending: 1 }),
-        );
+      if (record) updateAttendance(tx, record, { correction_pending: 1 });
       tx.set(lock, { touched_at: now });
     });
     return;
@@ -855,6 +841,7 @@ export async function startExit(e: {
         reason: e.reason,
         created_at: now,
       });
+      countExit(tx, active);
       tx.set(lock, { touched_at: now });
     });
     return;

@@ -24,6 +24,7 @@ import {
   newestFirst,
   type Authorize,
 } from './admin-store.mts';
+import { attendanceBetween } from './attendance-months.mts';
 
 const fs = () => dataBackend === 'firestore';
 const PEOPLE_ROLES = ['EMPLOYEE', 'INTERN'];
@@ -90,31 +91,14 @@ function monthsBefore(date: string, months: number) {
   return new Date(Date.UTC(y, m - 1 - months, Math.min(d, last))).toISOString().slice(0, 10);
 }
 
-/**
- * Attendance over a range: how many different people have a record, and how many late and absent
- * records there are. Firestore cannot count distinct values, but asking "any record?" once per
- * person costs one read each, where loading the range would cost one read per person per day.
- */
-async function attendanceCounts(employeeIds: string[], from: string, to: string) {
-  const records = firestore().collection('attendance_records');
-  const inRange = (q: FirebaseFirestore.Query) =>
-    q.where('attendance_date', '>=', from).where('attendance_date', '<=', to);
-  if (!(await countOf(inRange(records)))) return { present: 0, late: 0, absent: 0 };
-  const [late, absent, ...found] = await Promise.all([
-    countOf(inRange(records.where('status', '==', 'LATE_ENTRY'))),
-    countOf(inRange(records.where('status', '==', 'ABSENT'))),
-    ...employeeIds.map(async (id) =>
-      (
-        await inRange(records.where('employee_id', '==', id))
-          .limit(1)
-          .select()
-          .get()
-      ).empty
-        ? 0
-        : 1,
-    ),
-  ]);
-  return { present: found.reduce((a: number, b) => a + b, 0), late, absent };
+/** How many different people have a record, and how many records are late or absent. */
+function attendanceCounts(records: any[], from: string, to: string) {
+  const inRange = records.filter((r) => r.attendance_date >= from && r.attendance_date <= to);
+  return {
+    present: new Set(inRange.map((r) => r.employee_id)).size,
+    late: inRange.filter((r) => r.status === 'LATE_ENTRY').length,
+    absent: inRange.filter((r) => r.status === 'ABSENT').length,
+  };
 }
 
 async function countByStatus(collection: string, statuses: string[]) {
@@ -136,24 +120,13 @@ export async function getHrOverview() {
     const inDays = (n: number) => utcNow(n * 86400000).slice(0, 10);
     const everyone = docs(await db.collection('employees').get());
     const active = everyone.filter((e) => e.status === 'ACTIVE');
-    const ids = everyone.map((e) => e.id);
     const personById = new Map(everyone.map((e) => [e.id, e]));
 
     const trendStart = monthsBefore(today, 5);
     const months = [5, 4, 3, 2, 1, 0].map((n) => monthsBefore(`${today.slice(0, 7)}-01`, n));
-    const [attendance, trend, leaveRows, onboarding, assets, policyRows, cases, withDocuments] =
+    const [records, leaveRows, onboarding, assets, policyRows, cases, withDocuments] =
       await Promise.all([
-        attendanceCounts(ids, inDays(-29), today),
-        Promise.all(
-          months.map(async (first) => ({
-            month: first.slice(0, 7),
-            ...(await attendanceCounts(
-              ids,
-              first < trendStart ? trendStart : first,
-              `${first.slice(0, 7)}-31`,
-            )),
-          })),
-        ),
+        attendanceBetween(trendStart, `${today.slice(0, 7)}-31`),
         db
           .collection('leave_requests')
           .where('start_date', '>=', `${today.slice(0, 4)}-01-01`)
@@ -176,6 +149,16 @@ export async function getHrOverview() {
           }),
         ),
       ]);
+
+    const attendance = attendanceCounts(records, inDays(-29), today);
+    const trend = months.map((first) => ({
+      month: first.slice(0, 7),
+      ...attendanceCounts(
+        records,
+        first < trendStart ? trendStart : first,
+        `${first.slice(0, 7)}-31`,
+      ),
+    }));
 
     const departments = new Map<string, { department: string; total: number }>();
     for (const e of active) {
