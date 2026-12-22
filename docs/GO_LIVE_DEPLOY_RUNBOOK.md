@@ -57,6 +57,21 @@ protection you want. Pending for this release:
 | `017_leave_carry_forward_and_half_days.sql` | `half_day`, EL carry-forward columns, `leave_el_carry_from_year`, and the cancelling `UPDATE` from step 1 |
 | `018_el_carry_forward_ceiling_and_encashment_index.sql` | `leave_el_max_carry_forward` (**30 days, confirmed policy**), and an index on `leave_encashments (status, created_at)` |
 
+**Before migrating, check what production already recorded.** Until 22 December, migration files
+were converted to CRLF line endings on Windows checkouts, so a migration applied from a Windows
+machine was recorded with a different checksum than the committed file. That is fixed now
+(`server/migrations/.gitattributes`), but a database migrated before the fix may hold the old
+hash. Run this against production:
+
+```sql
+SELECT version, LEFT(checksum, 8) FROM schema_migrations WHERE version >= '017' ORDER BY version;
+```
+
+The committed files hash to `a09acb42…` (017) and `ab1d900a…` (018). No rows means neither is
+applied yet, which is the expected case. A row with a different value means that migration was
+applied from a Windows checkout: the schema is fine, but `migrate.ts` will refuse to continue.
+Correct only that row's checksum to the committed file's full SHA-256, then migrate.
+
 If it refuses with a checksum error, **stop**. Do not edit the file to make it pass; that
 breaks every other environment. Work out why the file differs first.
 

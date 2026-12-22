@@ -1,0 +1,5 @@
+# migrate.ts records a SHA-256 of each migration file and refuses to run if an applied file
+# changes. Line-ending conversion changes those bytes: with core.autocrlf=true a Windows checkout
+# turned 017 and 018 into CRLF, so the same migration hashed differently depending on which
+# machine applied it. -text means "never convert": every machine reads exactly the committed bytes.
+*.sql -text
