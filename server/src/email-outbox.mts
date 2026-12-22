@@ -1,6 +1,14 @@
-import crypto from 'node:crypto';
-import { query, transaction } from './db.mts';
 import { getHrNotificationEmail, sendEmail, smtpConfigured, type EmailMessage } from './mailer.mts';
+import {
+  claimOutboxEntries,
+  countOutboxByStatus,
+  extendOutboxLease,
+  insertOutboxEntry,
+  markOutboxAttemptFailed,
+  markOutboxSent,
+  recoverStaleOutboxEntries,
+  resetFailedOutboxEntry,
+} from './store/email-store.mts';
 
 export const EMAIL_OUTBOX_MAX_ATTEMPTS = 8;
 export const EMAIL_OUTBOX_BATCH_SIZE = 10;
@@ -54,60 +62,24 @@ export async function enqueueEmail(message: EmailMessage, dedupeKey: string) {
       { status: 400 },
     );
   }
-  const candidateId = crypto.randomUUID();
-  try {
-    await query(
-      `INSERT INTO email_outbox
-      (id,dedupe_key,recipients_json,cc_json,subject,text_body,html_body,reply_to,from_name,status,attempts,max_attempts,available_at)
-      VALUES (:id,:dedupeKey,:recipients,:ccRecipients,:subject,:text,:html,:replyTo,:fromName,'PENDING',0,:maxAttempts,UTC_TIMESTAMP(3))
-      ON DUPLICATE KEY UPDATE dedupe_key=VALUES(dedupe_key)`,
-      {
-        id: candidateId,
-        dedupeKey: key,
-        recipients: JSON.stringify(recipients),
-        ccRecipients: ccRecipients.length ? JSON.stringify(ccRecipients) : null,
-        subject: message.subject.slice(0, 255),
-        text: message.text,
-        html: message.html,
-        replyTo: message.replyTo || null,
-        fromName: message.fromName ? String(message.fromName).slice(0, 120) : null,
-        maxAttempts: EMAIL_OUTBOX_MAX_ATTEMPTS,
-      },
-    );
-  } catch (err: any) {
-    if (err?.code === 'ER_BAD_FIELD_ERROR' || String(err?.message || '').includes('cc_json')) {
-      await query(
-        `INSERT INTO email_outbox
-        (id,dedupe_key,recipients_json,subject,text_body,html_body,reply_to,from_name,status,attempts,max_attempts,available_at)
-        VALUES (:id,:dedupeKey,:recipients,:subject,:text,:html,:replyTo,:fromName,'PENDING',0,:maxAttempts,UTC_TIMESTAMP(3))
-        ON DUPLICATE KEY UPDATE dedupe_key=VALUES(dedupe_key)`,
-        {
-          id: candidateId,
-          dedupeKey: key,
-          recipients: JSON.stringify([...recipients, ...ccRecipients]),
-          subject: message.subject.slice(0, 255),
-          text: message.text,
-          html: message.html,
-          replyTo: message.replyTo || null,
-          fromName: message.fromName ? String(message.fromName).slice(0, 120) : null,
-          maxAttempts: EMAIL_OUTBOX_MAX_ATTEMPTS,
-        },
-      );
-    } else {
-      throw err;
-    }
-  }
-  const rows = await query(
-    'SELECT id,status,attempts FROM email_outbox WHERE dedupe_key=:dedupeKey LIMIT 1',
-    { dedupeKey: key },
-  );
-  if (!rows[0]) throw new Error('The email outbox entry could not be verified after enqueueing.');
+  const entry = await insertOutboxEntry({
+    dedupeKey: key,
+    recipients,
+    ccRecipients,
+    subject: message.subject.slice(0, 255),
+    text: message.text,
+    html: message.html,
+    replyTo: message.replyTo || null,
+    fromName: message.fromName ? String(message.fromName).slice(0, 120) : null,
+    maxAttempts: EMAIL_OUTBOX_MAX_ATTEMPTS,
+  });
+  if (!entry) throw new Error('The email outbox entry could not be verified after enqueueing.');
   return {
     queued: true,
     skipped: false,
-    id: String(rows[0].id),
-    status: String(rows[0].status),
-    attempts: Number(rows[0].attempts || 0),
+    id: entry.id,
+    status: entry.status,
+    attempts: entry.attempts,
     recipientCount: recipients.length + ccRecipients.length,
   };
 }
@@ -131,39 +103,9 @@ export async function enqueueHrNotificationEmail(
   return { ...result, configured: smtpConfigured(), recipient, recipients: result.recipientCount };
 }
 
-type ClaimedMessage = {
-  id: string;
-  dedupe_key: string;
-  recipients_json: string | string[];
-  cc_json: string | string[] | null;
-  subject: string;
-  text_body: string;
-  html_body: string;
-  reply_to: string | null;
-  from_name: string | null;
-  attempts: number;
-  lock_token: string;
-};
-
 export async function recoverAbandonedOutboxJobs(staleSeconds: number = 300): Promise<number> {
   const stale = Math.max(30, Math.floor(staleSeconds || 300));
-  const result = await query(
-    `UPDATE email_outbox
-    SET status=IF(attempts>=max_attempts,'FAILED','PENDING'),
-        lock_token=NULL,
-        locked_at=NULL,
-        lease_until=NULL,
-        available_at=IF(attempts>=max_attempts,available_at,UTC_TIMESTAMP(3)),
-        last_error=IF(attempts>=max_attempts,COALESCE(last_error,'Delivery lease expired after final attempt'),'Recovered from abandoned worker process')
-    WHERE status='PROCESSING' AND (
-      lease_until < UTC_TIMESTAMP(3)
-      OR (lease_until IS NULL AND (locked_at IS NULL OR locked_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL :stale SECOND)))
-      OR (locked_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL :stale SECOND))
-    )`,
-    { stale },
-  );
-
-  const recoveredCount = Number((result as any)?.affectedRows || 0);
+  const recoveredCount = await recoverStaleOutboxEntries(stale);
   if (recoveredCount > 0) {
     console.warn(
       JSON.stringify({
@@ -181,89 +123,18 @@ export async function renewLockLease(
   extensionSeconds: number = EMAIL_OUTBOX_LEASE_SECONDS,
 ): Promise<boolean> {
   const extension = Math.max(30, Math.floor(extensionSeconds || EMAIL_OUTBOX_LEASE_SECONDS));
-  const result = await query(
-    `UPDATE email_outbox
-    SET lease_until=DATE_ADD(UTC_TIMESTAMP(3), INTERVAL :extension SECOND),
-        updated_at=UTC_TIMESTAMP(3)
-    WHERE id=:id AND status='PROCESSING' AND lock_token=:token`,
-    {
-      id: jobId,
-      token: lockToken,
-      extension,
-    },
-  );
-  return Number((result as any)?.affectedRows) === 1;
-}
-
-async function claimBatch(batchSize: number, onlyId?: string): Promise<ClaimedMessage[]> {
-  const size = Math.max(
-    1,
-    Math.min(EMAIL_OUTBOX_BATCH_SIZE, Math.floor(batchSize || EMAIL_OUTBOX_BATCH_SIZE)),
-  );
-  return transaction(async (connection) => {
-    await connection.execute(`UPDATE email_outbox
-      SET status=IF(attempts>=max_attempts,'FAILED','PENDING'),lock_token=NULL,locked_at=NULL,lease_until=NULL,
-          available_at=IF(attempts>=max_attempts,available_at,UTC_TIMESTAMP(3)),
-          last_error=IF(attempts>=max_attempts,COALESCE(last_error,'Delivery lease expired after the final attempt'),last_error)
-      WHERE status='PROCESSING' AND (
-        lease_until < UTC_TIMESTAMP(3)
-        OR (lease_until IS NULL AND (locked_at IS NULL OR locked_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 300 SECOND)))
-      )`);
-    let rows: any;
-    try {
-      const [r] = await connection.execute(
-        `SELECT id,dedupe_key,recipients_json,cc_json,subject,text_body,html_body,reply_to,from_name,attempts
-        FROM email_outbox
-        WHERE status='PENDING' AND available_at<=UTC_TIMESTAMP(3) AND attempts<max_attempts
-          AND (:onlyId IS NULL OR id=:onlyId)
-        ORDER BY available_at,created_at
-        LIMIT :limit FOR UPDATE SKIP LOCKED`,
-        { limit: size, onlyId: onlyId || null },
-      );
-      rows = r;
-    } catch (err: any) {
-      if (err?.code === 'ER_BAD_FIELD_ERROR' || String(err?.message || '').includes('cc_json')) {
-        const [r] = await connection.execute(
-          `SELECT id,dedupe_key,recipients_json,NULL AS cc_json,subject,text_body,html_body,reply_to,from_name,attempts
-          FROM email_outbox
-          WHERE status='PENDING' AND available_at<=UTC_TIMESTAMP(3) AND attempts<max_attempts
-            AND (:onlyId IS NULL OR id=:onlyId)
-          ORDER BY available_at,created_at
-          LIMIT :limit FOR UPDATE SKIP LOCKED`,
-          { limit: size, onlyId: onlyId || null },
-        );
-        rows = r;
-      } else {
-        throw err;
-      }
-    }
-    const claimed: ClaimedMessage[] = [];
-    for (const row of rows as any[]) {
-      const token = crypto.randomUUID();
-      const [update] = await connection.execute(
-        `UPDATE email_outbox
-        SET status='PROCESSING',attempts=attempts+1,lock_token=:token,locked_at=UTC_TIMESTAMP(3),
-            lease_until=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL :lease SECOND),updated_at=UTC_TIMESTAMP(3)
-        WHERE id=:id AND status='PENDING'`,
-        { token, lease: EMAIL_OUTBOX_LEASE_SECONDS, id: row.id },
-      );
-      if (Number(update.affectedRows) !== 1) continue;
-      claimed.push({
-        ...row,
-        attempts: Number(row.attempts) + 1,
-        lock_token: token,
-      } as ClaimedMessage);
-    }
-    return claimed;
-  });
+  return extendOutboxLease(jobId, lockToken, extension);
 }
 
 export async function processEmailOutboxBatch(
   options: { batchSize?: number; outboxId?: string; send?: typeof sendEmail } = {},
 ) {
-  const batchSize = options.batchSize ?? EMAIL_OUTBOX_BATCH_SIZE;
+  const batchSize = Math.max(
+    1,
+    Math.min(EMAIL_OUTBOX_BATCH_SIZE, Math.floor(options.batchSize || EMAIL_OUTBOX_BATCH_SIZE)),
+  );
   const sender = options.send || sendEmail;
-  const jobs = await claimBatch(batchSize, options.outboxId);
+  const jobs = await claimOutboxEntries(batchSize, EMAIL_OUTBOX_LEASE_SECONDS, options.outboxId);
   const summary = { claimed: jobs.length, sent: 0, retried: 0, failed: 0, lostLease: 0 };
 
   for (const job of jobs) {
@@ -300,13 +171,7 @@ export async function processEmailOutboxBatch(
 
     if (delivered) {
       try {
-        const resultRows = await query(
-          `UPDATE email_outbox SET status='SENT',sent_at=UTC_TIMESTAMP(3),last_error=NULL,
-          lock_token=NULL,locked_at=NULL,lease_until=NULL,updated_at=UTC_TIMESTAMP(3)
-          WHERE id=:id AND status='PROCESSING' AND lock_token=:token`,
-          { id: job.id, token: job.lock_token },
-        );
-        if (Number(resultRows.affectedRows) === 1) summary.sent += 1;
+        if (await markOutboxSent(job.id, job.lock_token)) summary.sent += 1;
         else {
           summary.lostLease += 1;
           console.warn(
@@ -329,20 +194,9 @@ export async function processEmailOutboxBatch(
     const lastError = safeError(deliveryError);
     const terminal = job.attempts >= EMAIL_OUTBOX_MAX_ATTEMPTS;
     const availableAt = new Date(Date.now() + (terminal ? 0 : retryBackoffMs(job.attempts)));
-    const updated = await query(
-      `UPDATE email_outbox SET
-      status=:status,available_at=:availableAt,last_error=:lastError,lock_token=NULL,locked_at=NULL,lease_until=NULL,
-      updated_at=UTC_TIMESTAMP(3)
-      WHERE id=:id AND status='PROCESSING' AND lock_token=:token`,
-      {
-        status: terminal ? 'FAILED' : 'PENDING',
-        availableAt,
-        lastError,
-        id: job.id,
-        token: job.lock_token,
-      },
-    );
-    if (Number(updated.affectedRows) === 1) {
+    if (
+      await markOutboxAttemptFailed(job.id, job.lock_token, { terminal, availableAt, lastError })
+    ) {
       if (terminal) summary.failed += 1;
       else summary.retried += 1;
     } else summary.lostLease += 1;
@@ -360,21 +214,9 @@ export async function processEmailOutboxBatch(
 }
 
 export async function getEmailOutboxSummary() {
-  const rows = await query(`SELECT status,COUNT(*) AS total,MIN(created_at) AS oldest_created_at
-    FROM email_outbox GROUP BY status`);
-  const counts = { PENDING: 0, PROCESSING: 0, SENT: 0, FAILED: 0 };
-  for (const row of rows)
-    if (Object.prototype.hasOwnProperty.call(counts, String(row.status)))
-      counts[row.status] = Number(row.total || 0);
-  return counts;
+  return countOutboxByStatus();
 }
 
 export async function retryFailedEmail(outboxId: string) {
-  const result = await query(
-    `UPDATE email_outbox SET status='PENDING',attempts=0,available_at=UTC_TIMESTAMP(3),
-    last_error=NULL,lock_token=NULL,locked_at=NULL,lease_until=NULL,updated_at=UTC_TIMESTAMP(3)
-    WHERE id=:id AND status='FAILED'`,
-    { id: outboxId },
-  );
-  return Number(result.affectedRows) === 1;
+  return resetFailedOutboxEntry(outboxId);
 }

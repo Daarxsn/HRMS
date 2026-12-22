@@ -5,6 +5,10 @@ SET @anaya = (SELECT id FROM employees WHERE email='anaya.patel@example.test');
 SET @mira = (SELECT id FROM employees WHERE email='mira.desai@example.test');
 SET @admin = (SELECT id FROM employees WHERE email='om.admin@example.test');
 
+-- The reseed clears attendance_records but not schedule exceptions, so make this repeatable.
+DELETE FROM employee_schedule_exceptions WHERE id LIKE 'a7710000-%';
+DELETE FROM attendance_records WHERE id LIKE 'a7700000-%';
+
 INSERT INTO attendance_records
   (id, employee_id, attendance_date, check_in_at, check_out_at, check_in_method, check_out_method,
    check_in_latitude, check_in_longitude, check_in_accuracy_m, check_in_distance_m,

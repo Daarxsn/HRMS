@@ -9,6 +9,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
 import { pool } from './db.mts';
+import { dataBackend, pingFirestore } from './store/firestore.mts';
 import { errorHandler } from './validate.mts';
 import { rateLimitKey } from './security.mts';
 import authRoutes from './routes/auth.mts';
@@ -185,6 +186,7 @@ const healthPayload = (res, payload, status = 200) => {
   res.setHeader('Cache-Control', 'no-store');
   res.status(status).json(payload);
 };
+const pingDatabase = () => (dataBackend === 'firestore' ? pingFirestore() : pool.query('SELECT 1'));
 app.get('/api/health/live', (req, res) =>
   healthPayload(res, {
     status: 'ok',
@@ -197,7 +199,7 @@ app.get('/api/health/live', (req, res) =>
 app.get('/api/health/ready', async (req, res) => {
   let database = 'ok';
   try {
-    await pool.query('SELECT 1');
+    await pingDatabase();
   } catch {
     database = 'unavailable';
   }
@@ -222,7 +224,7 @@ app.get('/api/health/ready', async (req, res) => {
 });
 app.get('/api/health', async (req, res) => {
   try {
-    await pool.query('SELECT 1');
+    await pingDatabase();
     healthPayload(res, {
       status: 'ok',
       service: 'falchion-xeniaa-api',

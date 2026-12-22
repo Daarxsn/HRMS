@@ -16,6 +16,7 @@ const migration015 = fs.readFileSync(
   'utf8',
 );
 const outboxSource = fs.readFileSync(path.resolve(here, '../src/email-outbox.mts'), 'utf8');
+const outboxStore = fs.readFileSync(path.resolve(here, '../src/store/email-store.mts'), 'utf8');
 const workerSource = fs.readFileSync(path.resolve(here, '../src/email-outbox-worker.mts'), 'utf8');
 const workplaceRoutes = fs.readFileSync(path.resolve(here, '../src/routes/workplace.mts'), 'utf8');
 const enterpriseRoutes = fs.readFileSync(
@@ -111,7 +112,7 @@ test('Outbox Worker Recovery: recoverAbandonedOutboxJobs and renewLockLease prot
     'Must export recoverAbandonedOutboxJobs',
   );
   assert.ok(
-    contains(outboxSource, "SET status=IF(attempts>=max_attempts,'FAILED','PENDING')"),
+    contains(outboxStore, "SET status=IF(attempts>=max_attempts,'FAILED','PENDING')"),
     'Must mark terminal jobs as FAILED',
   );
   assert.ok(
@@ -125,10 +126,7 @@ test('Outbox Worker Recovery: recoverAbandonedOutboxJobs and renewLockLease prot
     'Must export renewLockLease',
   );
   assert.ok(
-    contains(
-      outboxSource,
-      'SET lease_until=DATE_ADD(UTC_TIMESTAMP(3), INTERVAL :extension SECOND)',
-    ),
+    contains(outboxStore, 'SET lease_until=DATE_ADD(UTC_TIMESTAMP(3), INTERVAL :extension SECOND)'),
     'Must extend lease_until',
   );
 });

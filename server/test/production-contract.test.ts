@@ -18,6 +18,8 @@ const leave = fs.readFileSync(path.join(root, 'src/routes/leave.mts'), 'utf8');
 const leaveStore = fs.readFileSync(path.join(root, 'src/store/leave-store.mts'), 'utf8');
 const email = fs.readFileSync(path.join(root, 'src/mailer.mts'), 'utf8');
 const emailOutbox = fs.readFileSync(path.join(root, 'src/email-outbox.mts'), 'utf8');
+// The outbox's storage moved to the data layer when it gained a Firestore backend.
+const emailStore = fs.readFileSync(path.join(root, 'src/store/email-store.mts'), 'utf8');
 const emailOutboxRoutes = fs.readFileSync(path.join(root, 'src/email-outbox-routes.mts'), 'utf8');
 const emailOutboxWorker = fs.readFileSync(path.join(root, 'src/email-outbox-worker.mts'), 'utf8');
 const emailOutboxMigration = fs.readFileSync(
@@ -310,8 +312,12 @@ assert.match(validate, /LIMIT_FILE_SIZE/);
 assert.match(auth, /googleLoginLimiter/);
 assert.match(auth, /claims\.email_verified !== true/);
 assert.match(emailOutboxMigration, /uq_email_outbox_dedupe_key/);
-assert.match(emailOutbox, /FOR UPDATE SKIP LOCKED/);
-assert.match(emailOutbox, /lease_until/);
+// A message must never be leased to two workers: row locks on MySQL; on Firestore a transaction per
+// message that re-checks it is still pending.
+assert.match(emailStore, /FOR UPDATE SKIP LOCKED/);
+assert.match(emailStore, /if \(!claimable\(row\)\) return null;/);
+assert.match(emailStore, /lease_until/);
+assert.match(emailStore, /row\?\.status !== 'PROCESSING' \|\| row\.lock_token !== token/);
 assert.match(emailOutbox, /EMAIL_OUTBOX_MAX_ATTEMPTS/);
 assert.match(emailOutbox, /retryBackoffMs/);
 assert.match(emailOutbox, /SMTP delivery is not configured/);

@@ -155,7 +155,36 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "email_outbox",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "available_at",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "created_at",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "email_outbox",
+      "fieldPath": "text_body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "email_outbox",
+      "fieldPath": "html_body",
+      "indexes": []
+    }
+  ]
 }

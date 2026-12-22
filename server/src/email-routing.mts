@@ -1,4 +1,3 @@
-import { query } from './db.mts';
 import {
   getHrNotificationEmail,
   renderBrandedEmailHtml,
@@ -6,6 +5,7 @@ import {
   escapeHtml,
 } from './mailer.mts';
 import { enqueueEmail } from './email-outbox.mts';
+import { getEmailContact } from './store/email-store.mts';
 
 export function getPortalOrigin(): string {
   const origin = String(process.env.APP_ORIGIN || '').replace(/\/$/, '');
@@ -36,14 +36,7 @@ export type RecipientRoutingResult = {
 export async function resolveRequestRecipients(
   employeeId: string,
 ): Promise<RecipientRoutingResult> {
-  const [emp] = await query(
-    `SELECT e.id, e.full_name, e.email, e.employee_code, e.reporting_manager_id,
-            m.full_name AS manager_name, m.email AS manager_email
-     FROM employees e
-     LEFT JOIN employees m ON m.id = e.reporting_manager_id
-     WHERE e.id = :id LIMIT 1`,
-    { id: employeeId },
-  );
+  const emp = await getEmailContact(employeeId);
 
   const hrEmail = getHrNotificationEmail();
   const employeeName = emp?.full_name || 'Team member';
@@ -256,10 +249,7 @@ export type WorkflowStatusEmailOptions = {
 };
 
 export async function dispatchWorkflowStatusEmail(options: WorkflowStatusEmailOptions) {
-  const [emp] = await query(
-    `SELECT full_name, email, employee_code FROM employees WHERE id = :id LIMIT 1`,
-    { id: options.employeeId },
-  );
+  const emp = await getEmailContact(options.employeeId);
   if (!emp?.email) return null;
 
   const origin = getPortalOrigin();

@@ -5,7 +5,8 @@ production database off. Work happens on the `firebase-migration` branch; `ui-de
 keeps the working MySQL version until the Firebase one passes the same tests.
 
 **Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in, account,
-workplace, leave and attendance ported and verified; 128 of 340 calls. Every other area still runs on MySQL.**
+workplace, leave, attendance and the email outbox ported and verified; 145 of 340 calls. What
+remains is administration and the enterprise HR modules. Every other area still runs on MySQL.**
 
 ## Progress
 
@@ -17,9 +18,9 @@ workplace, leave and attendance ported and verified; 128 of 340 calls. Every oth
 | routes/attendance.mts | 45 | **Done, verified on the emulator** |
 | routes/leave.mts | 28 | **Done, verified on the emulator** |
 | routes/workplace.mts | 22 | **Done, verified on the emulator** |
-| email-outbox.mts | 13 | Not started |
+| email-outbox.mts | 13 | **Done, verified on both backends** |
 | routes/account.mts | 10 | **Done, verified on the emulator** |
-| index.mts, email-routing.mts | 4 | Not started |
+| index.mts, email-routing.mts | 4 | **Done, verified on both backends** |
 
 The data copier (`server/scripts/copy-mysql-to-firestore.mts`) is done and copies all 29 tables.
 
@@ -151,6 +152,11 @@ blocks a legitimate action with a 409.
   correction or flex start must clear `correction_pending` the way MySQL does and keep the
   `uq_schedule_exception` guard in step; admin approvals and check-in share the
   `employee-requests__{id}` lock document, as MySQL shares the employee row lock.
+- **Outbox screens in `admin.mts`:** the failed-message list and the pending count still query
+  MySQL. Their `email_outbox` timestamps carry milliseconds, unlike most tables.
+- **`db.mts` at cutover:** in production it refuses to start without `DB_NAME`, `DB_USER` and
+  `DB_PASSWORD`. Drop that check for the Firestore backend once nothing uses MySQL, and require
+  the Firebase settings at startup instead.
 - **Every other table in `UNIQUE_CONSTRAINTS`:** create the guard on insert, move it when a
   constrained column changes, delete it on delete.
 
@@ -179,6 +185,14 @@ not delete documents a test created):
 
 ```bash
 curl -X DELETE "http://127.0.0.1:8085/emulator/v1/projects/demo-hrms/databases/(default)/documents"
+```
+
+A reseed does not undo everything the history fixtures change: `seed-leave-history.sql` leaves an
+Earned Leave opening balance on one employee, which then fails `test:integration` by exactly 4.5
+days. Before running that suite on the same database, reset it:
+
+```sql
+UPDATE employees SET el_opening_balance = DEFAULT(el_opening_balance) WHERE email LIKE '%@example.test';
 ```
 
 The leave routes rate-limit each person to 20 changes per 15 minutes, in memory; restart the test
@@ -217,11 +231,22 @@ API if a run uses up the allowance.
   today's shift closed before an older one), corrections, flex starts and temporary exits. Under
   concurrency: five simultaneous check-ins make one record; four simultaneous check-outs,
   exits, corrections and flex requests each succeed exactly once.
+- `email-outbox.mts`: 34 of 34 on MySQL and 34 of 34 on Firestore, the same assertions against
+  both — one message per deduplication key even for six simultaneous requests, oldest-first batches
+  capped at ten, backoff, the eighth failure being final, administrator retry, leases (renewal,
+  loss, expiry, recovery), manager and HR addressing, and four simultaneous workers sending each
+  message exactly once. A fake sender is used; nothing is emailed.
+- The Firestore suites above were rerun with **no MySQL reachable** from the API: nothing ported
+  still depends on it. The readiness check reports 503 within 5 seconds if Firestore is unreachable.
 - `parity.mjs`: now 35 of 35, adding attendance history (one month and one year, for four
   employees, with stored and synthesised days and approved late starts) and the current exit.
 - `google-linking.mts` now 7 of 7, including the Google-identity guard.
 - MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop and 33 mobile.
 - The copier: all 29 tables, document counts matching row counts.
+
+**Running the email worker on Firestore:** the persistent worker (`worker:email`) polls every 5
+seconds and each poll costs at least two reads, about 35,000 a day against the free 50,000. Use the
+5-minute cron that production already uses, or raise `EMAIL_OUTBOX_POLL_MS`.
 
 ## What this does not do
 

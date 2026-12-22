@@ -135,3 +135,21 @@ export function uniqueGuard(constraint: string, row: Record<string, unknown>) {
 export function lockRef(name: string) {
   return firestore().collection('_locks').doc(name);
 }
+
+/**
+ * One cheap read, for the health endpoints. The SDK retries an unreachable server for a minute, so
+ * this gives up after `timeoutMs`: a health check must answer, not hang.
+ */
+export async function pingFirestore(timeoutMs = 5000): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      firestore().collection('_health').doc('ping').get(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Firestore did not respond.')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
