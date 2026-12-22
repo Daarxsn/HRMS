@@ -43,6 +43,8 @@ const rollback = fs.readFileSync(
   'utf8',
 );
 const security = fs.readFileSync(path.join(root, 'src/security.mts'), 'utf8');
+// The signed-in employee's columns moved to the data layer when it gained a Firestore backend.
+const authStore = fs.readFileSync(path.join(root, 'src/store/auth-store.mts'), 'utf8');
 const auth = fs.readFileSync(path.join(root, 'src/routes/auth.mts'), 'utf8');
 const sessionMigration = fs.readFileSync(
   path.join(root, 'migrations/002_session_revocation.sql'),
@@ -232,18 +234,24 @@ assert.match(rollback, /gcloud artifacts docker images describe/);
 assert.match(rollback, /gcloud run deploy/);
 assert.match(rollback, /Database migrations: not run during rollback/);
 assert.match(security, /session_version/);
-assert.match(security, /profile_photo_key, wfh_enabled, joined_on/);
+assert.match(authStore, /'profile_photo_key',\s*'wfh_enabled',\s*'joined_on'/);
+assert.match(authStore, /'session_version'/);
+assert.match(security, /getEmployeeById\(payload\.sub\)/);
 assert.match(security, /Your session has been revoked/);
 assert.match(security, /platformFor/);
 assert.match(security, /requirePeople/);
 assert.match(security, /Administrator access is required/);
 assert.match(security, /algorithms: \['HS256'\]/);
+// Google identity linking must be atomic on both backends: a MySQL row lock, and a Firestore
+// transaction that re-reads the employee inside it. The route delegates to claimGoogleSignIn.
+assert.match(auth, /claimGoogleSignIn\(email, claims\.sub\)/);
 assert.match(
-  auth,
+  authStore,
   /SELECT \$\{userSelect\}, google_subject FROM employees WHERE LOWER\(email\)=:email AND status='ACTIVE' LIMIT 1 FOR UPDATE/,
 );
-assert.match(auth, /make Google identity linking atomic|transaction\(async \(connection\) =>/);
-assert.match(auth, /session_version/);
+assert.match(authStore, /transaction\(async \(connection\) =>/);
+assert.match(authStore, /db\.runTransaction\(async \(tx\) =>\s*\{\s*const snap = await tx\.get\(/);
+assert.match(authStore, /session_version/);
 assert.match(auth, /publicUser/);
 assert.match(auth, /AUTH_LOGOUT/);
 assert.match(sessionMigration, /ADD COLUMN session_version/);

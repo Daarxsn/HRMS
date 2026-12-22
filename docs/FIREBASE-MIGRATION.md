@@ -4,7 +4,24 @@ Decided by the owner on 22 December 2026, after Aiven retired its free MySQL pla
 production database off. Work happens on the `firebase-migration` branch; `ui-declutter-home`
 keeps the working MySQL version until the Firebase one passes the same tests.
 
-**Status: planning. No application code has changed yet.**
+**Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in slice ported and verified.
+Every other area still runs on MySQL.**
+
+## Progress
+
+| Area | SQL calls | State |
+|---|---:|---|
+| Sign-in, sessions, audit, notifications (`security.mts`, `routes/auth.mts`) | 23 | **Done, verified on the emulator** |
+| routes/enterprise.mts | 83 | Not started |
+| routes/admin.mts | 81 | Not started |
+| routes/attendance.mts | 45 | Not started |
+| routes/leave.mts | 28 | Not started |
+| routes/workplace.mts | 22 | Not started |
+| email-outbox.mts | 13 | Not started |
+| routes/account.mts | 10 | Not started |
+| index.mts, email-routing.mts | 4 | Not started |
+
+The data copier (`server/scripts/copy-mysql-to-firestore.mts`) is done and copies all 28 tables.
 
 ---
 
@@ -76,6 +93,44 @@ counters, maintained on every write, rather than recalculated on every load.
 7. **Verification.** The existing 79 server tests, 15 policy tests and the e2e suites must pass
    against Firebase before anything switches.
 8. **Cutover.** Point Vercel at Firebase, keep the MySQL version deployable as a rollback.
+
+## How it is built
+
+- **One switch.** `DATA_BACKEND=firestore` moves an area onto Firestore; anything else keeps
+  MySQL. Each ported area lives in `server/src/store/`, with a MySQL and a Firestore version of
+  every function, so the app keeps working while areas move one at a time. **Do not set
+  `DATA_BACKEND=firestore` in production until every area is ported**: unported routes would still
+  read MySQL while signed-in users came from Firestore.
+- **Same values on both backends.** Dates are stored as the exact strings MySQL returns today
+  (`YYYY-MM-DD HH:MM:SS`, UTC), and numeric flags stay numbers, so routes and the frontend see
+  identical data either way. The strings sort correctly, so range queries still work.
+- **Document ids are the MySQL primary keys**, read from MySQL itself rather than assumed
+  (`company_holidays` is keyed by `holiday_date`, `system_settings` by `setting_key`).
+- **Sessions are looked up by the id inside the signed token**, so the check on every request is
+  one direct document read, not a query.
+- **Employees carry `email_lower`** for case-insensitive sign-in lookup. Anything that creates or
+  edits an employee must set it; the admin people routes are not ported yet.
+
+## Testing locally
+
+The Firestore emulator runs offline with any project id starting with `demo-`. firebase-tools 16
+needs Java 25; 15.40.0 works with Java 21:
+
+```bash
+npx -y firebase-tools@15.40.0 emulators:start --only firestore --project demo-hrms
+```
+
+with a `firebase.json` setting the Firestore port to 8085. Then copy the test data and run the
+checks in `server/scripts/firestore-checks/`.
+
+**Verified on 22 December**, sign-in slice only:
+- `sign-in-flow.mjs`: 22 of 22 — sign-in, session listing, revoking one device, revoking all
+  others, logout, sign-out everywhere (`session_version` bump), deactivated accounts, unknown
+  emails, forged and missing cookies, and audit entries written during the run.
+- `google-linking.mts`: 6 of 6 — including six simultaneous first sign-ins with different Google
+  identities, of which exactly one is linked.
+- MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop.
+- The copier: all 28 tables, document counts matching row counts.
 
 ## What this does not do
 

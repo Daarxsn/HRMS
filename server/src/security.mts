@@ -1,7 +1,14 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { ipKeyGenerator } from 'express-rate-limit';
-import { query } from './db.mts';
+import {
+  getEmployeeById,
+  getSessionBySid,
+  touchSession,
+  insertAudit,
+  insertNotifications,
+  getActiveAdminIds,
+} from './store/auth-store.mts';
 
 // Generated once per process and never shared. A constant fallback would let anyone mint
 // sessions on any deployment whose NODE_ENV is not exactly 'production'.
@@ -184,11 +191,8 @@ export async function requireAuth(req: any, res: any, next: any) {
       issuer: 'falchion-xeniaa',
       algorithms: ['HS256'],
     });
-    const rows = await query(
-      `SELECT id, employee_code, full_name, email, role, user_type, status, title, phone, branch, department, position, profile_photo_key, wfh_enabled, joined_on, probation_end_date, session_version
-      FROM employees WHERE id = :id LIMIT 1`,
-      { id: payload.sub },
-    );
+    const employee = await getEmployeeById(payload.sub);
+    const rows = employee ? [employee] : [];
     if (!rows[0] || rows[0].status !== 'ACTIVE')
       return res.status(401).json({ error: 'This account is not active.' });
     const validRole = ['SUPER_ADMIN', 'ADMIN', 'EMPLOYEE', 'INTERN'].includes(rows[0].role);
@@ -210,13 +214,9 @@ export async function requireAuth(req: any, res: any, next: any) {
       return res.status(401).json({ error: 'Your session has been revoked. Sign in again.' });
 
     if (payload.sid) {
-      const hash = crypto.createHash('sha256').update(payload.sid).digest('hex');
       try {
-        const sessionRows = await query(
-          `SELECT id, revoked_at, expires_at, TIMESTAMPDIFF(MINUTE, last_active_at, UTC_TIMESTAMP()) AS idle_minutes
-          FROM employee_sessions WHERE session_token_hash = :hash LIMIT 1`,
-          { hash },
-        );
+        const session = await getSessionBySid(payload.sid);
+        const sessionRows = session ? [session] : [];
         if (sessionRows[0]) {
           if (sessionRows[0].revoked_at) {
             res.clearCookie('fx_session', authCookieOptions());
@@ -231,17 +231,7 @@ export async function requireAuth(req: any, res: any, next: any) {
           if (Number(sessionRows[0].idle_minutes || 0) >= 5) {
             const remainingHours =
               (new Date(sessionRows[0].expires_at).getTime() - Date.now()) / (3600 * 1000);
-            if (remainingHours < 2) {
-              void query(
-                'UPDATE employee_sessions SET last_active_at = UTC_TIMESTAMP(), expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR) WHERE id = :id',
-                { id: sessionRows[0].id },
-              ).catch(() => {});
-            } else {
-              void query(
-                'UPDATE employee_sessions SET last_active_at = UTC_TIMESTAMP() WHERE id = :id',
-                { id: sessionRows[0].id },
-              ).catch(() => {});
-            }
+            void touchSession(sessionRows[0].id, remainingHours < 2).catch(() => {});
           }
         }
       } catch {
@@ -290,62 +280,18 @@ export async function audit({
   details = {},
   ipAddress = null,
 }) {
-  await query(
-    `INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, details_json, ip_address, created_at)
-    VALUES (:id, :actorId, :action, :entityType, :entityId, :details, :ipAddress, UTC_TIMESTAMP())`,
-    {
-      id: crypto.randomUUID(),
-      actorId,
-      action,
-      entityType,
-      entityId,
-      details: JSON.stringify(details),
-      ipAddress,
-    },
-  );
+  await insertAudit({ actorId, action, entityType, entityId, details, ipAddress });
 }
 // One chunked multi-row insert instead of a query per recipient. A per-user Promise.all
 // issued every INSERT in the same tick, which exhausted the pool's wait queue once a company
 // grew past ~30 active people - failing the request after committing a partial notification set.
 export async function notifyMany(userIds, title, body, kind = 'UPDATE', entity = null) {
-  const ids = [...new Set((userIds || []).filter(Boolean))];
-  if (!ids.length) return;
-  const entityJson = entity ? JSON.stringify(entity) : null;
-  for (let i = 0; i < ids.length; i += 200) {
-    const chunk = ids.slice(i, i + 200);
-    const values = chunk.map(() => '(?,?,?,?,?,?,UTC_TIMESTAMP())').join(',');
-    const params: any[] = [];
-    for (const userId of chunk)
-      params.push(crypto.randomUUID(), userId, title, body, kind, entityJson);
-    await query(
-      `INSERT INTO notifications (id, employee_id, title, body, kind, entity_json, created_at) VALUES ${values}`,
-      params,
-    );
-  }
+  await insertNotifications(userIds, title, body, kind, entity);
 }
 export async function notify(userId, title, body, kind = 'UPDATE', entity = null) {
-  await query(
-    `INSERT INTO notifications (id, employee_id, title, body, kind, entity_json, created_at)
-    VALUES (:id, :userId, :title, :body, :kind, :entity, UTC_TIMESTAMP())`,
-    {
-      id: crypto.randomUUID(),
-      userId,
-      title,
-      body,
-      kind,
-      entity: entity ? JSON.stringify(entity) : null,
-    },
-  );
+  await insertNotifications([userId], title, body, kind, entity);
 }
 export async function notifyAdmins(title, body, kind = 'REQUEST', entity = null) {
-  const admins = await query(
-    `SELECT id FROM employees WHERE role IN ('SUPER_ADMIN','ADMIN') AND status='ACTIVE'`,
-  );
-  await notifyMany(
-    admins.map((admin) => admin.id),
-    title,
-    body,
-    kind,
-    entity,
-  );
+  const adminIds = await getActiveAdminIds();
+  await notifyMany(adminIds, title, body, kind, entity);
 }
