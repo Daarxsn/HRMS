@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { query, transaction } from '../db.mts';
-import { dataBackend, firestore, utcNow, parseUtc, stamped } from './firestore.mts';
+import { dataBackend, firestore, utcNow, parseUtc, stamped, uniqueGuard } from './firestore.mts';
 
 const EMPLOYEE_FIELDS = [
   'id',
@@ -149,8 +149,13 @@ export async function claimGoogleSignIn(email: string, subject: string) {
       const doc = snap.docs[0];
       const data: any = doc.data();
       if (data.google_subject && data.google_subject !== subject) throw mismatch();
-      if (!data.google_subject)
+      if (!data.google_subject) {
         tx.update(doc.ref, stamped('employees', { google_subject: subject }));
+        // employees.google_subject is unique in MySQL: one Google identity, one employee.
+        tx.create(uniqueGuard('employees_google_subject', { google_subject: subject })!, {
+          employee_id: doc.id,
+        });
+      }
       return pick({ id: doc.id, ...data });
     });
   }

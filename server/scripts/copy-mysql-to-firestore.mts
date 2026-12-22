@@ -10,7 +10,7 @@
 // Safety: refuses to write anywhere but the emulator unless --to-production is passed, because the
 // target is whatever FIREBASE_PROJECT_ID names and a wrong project would be overwritten silently.
 import { query, pool } from '../src/db.mts';
-import { firestore } from '../src/store/firestore.mts';
+import { firestore, UNIQUE_CONSTRAINTS, uniqueGuard } from '../src/store/firestore.mts';
 
 const args = process.argv.slice(2);
 const toProduction = args.includes('--to-production');
@@ -76,11 +76,27 @@ for (const table of tables) {
     await batch.commit();
     written += Math.min(400, rows.length - i);
   }
+  // Recreate the unique guard documents for this table, so the copy carries MySQL's constraints.
+  let guards = 0;
+  for (const [name, spec] of Object.entries(UNIQUE_CONSTRAINTS)) {
+    if (spec.table !== table) continue;
+    for (let i = 0; i < rows.length; i += 400) {
+      const batch = db.batch();
+      for (const row of rows.slice(i, i + 400)) {
+        const ref = uniqueGuard(name, row);
+        if (ref) {
+          batch.set(ref, { table, id: keyOf(row) });
+          guards += 1;
+        }
+      }
+      await batch.commit();
+    }
+  }
   const count = (await db.collection(table).count().get()).data().count;
   const ok = count >= rows.length;
   if (!ok) failed = true;
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${table.padEnd(32)} mysql=${rows.length} copied=${written} firestore=${count}`,
+    `${ok ? 'ok  ' : 'FAIL'} ${table.padEnd(32)} mysql=${rows.length} copied=${written} firestore=${count}${guards ? ` guards=${guards}` : ''}`,
   );
 }
 

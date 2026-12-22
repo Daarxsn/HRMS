@@ -34,7 +34,12 @@ export function errorHandler(error, req, res, next) {
     return res
       .status(400)
       .json({ error: 'Please check the information and try again.', requestId: req.requestId });
-  if (error.code === 'ER_DUP_ENTRY')
+  // MySQL's duplicate key, or Firestore's ALREADY_EXISTS (gRPC code 6) from a unique guard document:
+  // the same condition, so the same response on either backend.
+  if (
+    error.code === 'ER_DUP_ENTRY' ||
+    (error.code === 6 && /ALREADY_EXISTS/.test(String(error.message)))
+  )
     return res.status(409).json({ error: 'That record already exists.' });
   const status = error.status || 500;
   if (status >= 500)

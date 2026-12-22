@@ -26,6 +26,8 @@ const emailOutboxWorkflow = fs.readFileSync(
 );
 
 const workplace = fs.readFileSync(path.join(root, 'src/routes/workplace.mts'), 'utf8');
+// workplace.mts's queries moved to the data layer when it gained a Firestore backend.
+const workplaceStore = fs.readFileSync(path.join(root, 'src/store/workplace-store.mts'), 'utf8');
 const admin = fs.readFileSync(path.join(root, 'src/routes/admin.mts'), 'utf8');
 const enterprise = fs.readFileSync(path.join(root, 'src/routes/enterprise.mts'), 'utf8');
 const enterpriseMigration = fs.readFileSync(
@@ -154,8 +156,10 @@ assert.match(workplace, /dispatchWorkflowRequestEmails|enqueueHrNotificationEmai
 assert.match(workplace, /replyTo:req\.user\.email|dispatchWorkflowRequestEmails/);
 assert.doesNotMatch(workplace, /gmailAccessToken|sendEmployeeHrEmail/);
 assert.match(workplace, /New WFH request/);
-assert.match(workplace, /DATE_FORMAT\(request_date,'%Y-%m-%d'\) AS request_date/);
-assert.match(workplace, /approvedToday: Boolean\(todayApproval\[0\]\)/);
+assert.match(workplaceStore, /DATE_FORMAT\(request_date,'%Y-%m-%d'\) AS request_date/);
+assert.match(workplaceStore, /request_date: String\(w\.request_date\)\.slice\(0, 10\)/);
+assert.match(workplace, /const approvedToday = await hasApprovedWfh\(employee, today\)/);
+assert.match(workplaceStore, /request_date=:date AND status='APPROVED'/);
 assert.match(workplace, /res\.setHeader\('Cache-Control', 'private, no-store'\)/);
 assert.match(
   workplace,
@@ -358,7 +362,8 @@ assert.match(attendance, /Browser coordinates are client-controlled/);
 assert.match(attendance, /verifyOfficeNetwork\(req\);\s*method = 'GPS'/);
 assert.match(attendance, /approvedStartByDate/);
 assert.match(admin, /approvedStartByEmployeeDate/);
-assert.match(workplace, /A pending or approved WFH request already exists for this date/);
+assert.match(workplaceStore, /A pending or approved WFH request already exists for this date/);
+assert.match(workplaceStore, /uniqueGuard\('uq_wfh_active_employee_day'/);
 assert.match(workflowMigration, /uq_wfh_active_employee_day/);
 assert.match(workflowMigration, /OFF_PREMISES/);
 

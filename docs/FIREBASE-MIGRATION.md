@@ -4,8 +4,8 @@ Decided by the owner on 22 December 2026, after Aiven retired its free MySQL pla
 production database off. Work happens on the `firebase-migration` branch; `ui-declutter-home`
 keeps the working MySQL version until the Firebase one passes the same tests.
 
-**Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in and account
-ported and verified; 33 of 340 calls. Every other area still runs on MySQL.**
+**Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in, account and
+workplace ported and verified; 55 of 340 calls. Every other area still runs on MySQL.**
 
 ## Progress
 
@@ -16,7 +16,7 @@ ported and verified; 33 of 340 calls. Every other area still runs on MySQL.**
 | routes/admin.mts | 81 | Not started |
 | routes/attendance.mts | 45 | Not started |
 | routes/leave.mts | 28 | Not started |
-| routes/workplace.mts | 22 | Not started |
+| routes/workplace.mts | 22 | **Done, verified on the emulator** |
 | email-outbox.mts | 13 | Not started |
 | routes/account.mts | 10 | **Done, verified on the emulator** |
 | index.mts, email-routing.mts | 4 | Not started |
@@ -113,8 +113,33 @@ counters, maintained on every write, rather than recalculated on every load.
   through `stamped()` in `store/firestore.mts`. The table list was read from `information_schema`.
 - **Composite indexes are declared in `firebase/firestore.indexes.json`.** The emulator does not
   enforce them, production does: a query that filters and sorts fails there without its index.
+- **Unique constraints become guard documents.** MySQL enforces 14 unique constraints (one
+  attendance record per employee per day, one active WFH request per day, unique emails, employee
+  codes and Google identities, and more); Firestore has none. Each becomes a document in `_unique`,
+  created in the same transaction as the row with `create`, which fails if it already exists and
+  turns into the same 409 "That record already exists." the API returned for MySQL's duplicate key.
+  The list lives in `UNIQUE_CONSTRAINTS` in `store/firestore.mts`, read from `information_schema`,
+  and the copier recreates the guards for existing rows. `employee_sessions.session_token_hash` is
+  left out on purpose: it is a hash of a random UUID.
+- **Parent-row locks become lock documents.** MySQL serialises an employee's request submissions
+  with `SELECT ... FOR UPDATE` on the employee row; Firestore uses a document in `_locks` that every
+  such transaction reads first and writes last (`lockRef`).
 - **Employees carry `email_lower`** for case-insensitive sign-in lookup. Anything that creates or
   edits an employee must set it; the admin people routes are not ported yet.
+
+## Obligations on areas not yet ported
+
+These follow from guards created in ported areas. Missing one leaves a guard behind, which then
+blocks a legitimate action with a 409.
+
+- **WFH review (admin approvals):** rejecting a request must clear `active_request_date` and
+  delete its `uq_wfh_active_employee_day` guard, exactly as cancelling does in
+  `workplace-store.mts`.
+- **Employee administration:** creating or editing an employee must maintain `email_lower` and the
+  `employees_email` and `employees_employee_code` guards; unlinking a Google identity must delete
+  its `employees_google_subject` guard.
+- **Every other table in `UNIQUE_CONSTRAINTS`:** create the guard on insert, move it when a
+  constrained column changes, delete it on delete.
 
 ## Testing locally
 
@@ -138,6 +163,13 @@ checks in `server/scripts/firestore-checks/`.
   notifications listed newest-first and only your own, marking read without touching another
   employee's, read-all, and profile photos: upload, the same bytes back, replace, a fake image
   refused, delete, and four simultaneous uploads leaving no orphaned files on disk.
+- `workplace.mjs`: 40 of 40 — the holiday calendar (add, rename keeping `created_at`, delete,
+  national holidays protected), WFH validation, the active-day guard, conflicts with leave
+  (half-day leave correctly not blocking), attendance and other requests, cancellation releasing the
+  guard, and private attachments visible only to their owner, admins and the employee whose leave
+  uses them. Under concurrency: five simultaneous requests let exactly the two remaining
+  monthly-cap slots through, and five simultaneous requests for one day created exactly one.
+- `google-linking.mts` now 7 of 7, including the Google-identity guard.
 - MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop and 33 mobile.
 - The copier: all 29 tables, document counts matching row counts.
 

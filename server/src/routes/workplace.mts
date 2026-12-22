@@ -5,7 +5,19 @@ import { Readable } from 'node:stream';
 import multer from 'multer';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { query, transaction } from '../db.mts';
+import {
+  cancelWfhRequest,
+  createWfhRequest,
+  deleteHoliday,
+  getAttachmentForViewer,
+  getSetting,
+  hasApprovedWfh,
+  insertAttachment,
+  isFixedHoliday,
+  listHolidaysForYear,
+  listWfhRequests,
+  upsertHoliday,
+} from '../store/workplace-store.mts';
 import {
   audit,
   isAdmin,
@@ -93,18 +105,14 @@ router.post(
         .slice(0, 255) || 'attachment';
     try {
       await saveObject(key, req.file.buffer, req.file.mimetype);
-      await query(
-        `INSERT INTO attachments (id, uploaded_by, original_filename, object_key, content_type, size_bytes)
-      VALUES (:id, :owner, :name, :key, :type, :size)`,
-        {
-          id,
-          owner: req.user.id,
-          name: safeFilename,
-          key,
-          type: req.file.mimetype,
-          size: req.file.size,
-        },
-      );
+      await insertAttachment({
+        id,
+        owner: req.user.id,
+        name: safeFilename,
+        key,
+        type: req.file.mimetype,
+        size: req.file.size,
+      });
     } catch (error) {
       try {
         await deleteObject(key);
@@ -135,12 +143,7 @@ router.post(
 router.get(
   '/files/:id',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      `SELECT a.*, EXISTS(SELECT 1 FROM leave_requests l WHERE l.attachment_id=a.id AND l.employee_id=:employee) AS attached_to_user
-    FROM attachments a WHERE a.id=:id`,
-      { employee: req.user.id, id: req.params.id },
-    );
-    const file = rows[0];
+    const file = await getAttachmentForViewer(req.params.id, req.user.id);
     if (!file || (!isAdmin(req.user) && file.uploaded_by !== req.user.id && !file.attached_to_user))
       throw Object.assign(new Error('File not found.'), { status: 404 });
     res.setHeader('Content-Type', file.content_type);
@@ -168,26 +171,16 @@ router.get(
   asyncRoute(async (req, res) => {
     const employee = req.user.id;
     const today = indiaDate();
-    // Serialize MySQL DATE values as a stable yyyy-mm-dd key rather than relying
-    // on browser or driver timezone parsing for daily approval detection.
-    const requests = await query(
-      `SELECT id, DATE_FORMAT(request_date,'%Y-%m-%d') AS request_date, request_kind, reason, status, reviewer_note, created_at FROM wfh_requests WHERE employee_id=:employee ORDER BY request_date DESC LIMIT 100`,
-      { employee },
-    );
-    const todayApproval = await query(
-      `SELECT id FROM wfh_requests WHERE employee_id=:employee AND request_date=:date AND status='APPROVED' LIMIT 1`,
-      { employee, date: today },
-    );
-    const setting = await query(
-      `SELECT setting_value FROM system_settings WHERE setting_key='wfh_monthly_cap'`,
-    );
+    const requests = await listWfhRequests(employee);
+    const approvedToday = await hasApprovedWfh(employee, today);
+    const monthlyCap = Number((await getSetting('wfh_monthly_cap')) || 4);
     const enabled = req.user.wfh_enabled === true || Number(req.user.wfh_enabled) === 1;
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({
       enabled,
       today,
-      approvedToday: Boolean(todayApproval[0]),
-      monthlyCap: Number(setting[0]?.setting_value || 4),
+      approvedToday,
+      monthlyCap,
       requests,
     });
   }),
@@ -220,18 +213,12 @@ router.post(
         ),
         { status: 400 },
       );
-    const holidayRows = await query(
-      `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date FROM company_holidays WHERE holiday_date=:date AND holiday_kind='FIXED'`,
-      { date: input.date },
-    );
-    if (!isScheduledWorkday(input.date, new Set(holidayRows.map((x) => x.date))))
+    const holidayDates = (await isFixedHoliday(input.date)) ? [input.date] : [];
+    if (!isScheduledWorkday(input.date, new Set(holidayDates)))
       throw Object.assign(new Error('Choose a scheduled workday for your WFH request.'), {
         status: 400,
       });
-    const settings = await query(
-      `SELECT setting_value FROM system_settings WHERE setting_key='wfh_monthly_cap'`,
-    );
-    const cap = Number(settings[0]?.setting_value || 4);
+    const cap = Number((await getSetting('wfh_monthly_cap')) || 4);
     const monthStart = `${input.date.slice(0, 7)}-01`;
     const [year, month] = input.date.split('-').map(Number);
     const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
@@ -246,84 +233,15 @@ router.post(
         );
     }
     const id = crypto.randomUUID();
-    await transaction(async (connection) => {
-      await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
-        employee: req.user.id,
-      });
-      const [activeRequest] = await connection.execute(
-        `SELECT id FROM wfh_requests WHERE employee_id=:employee AND request_date=:date AND status IN ('PENDING','APPROVED') LIMIT 1 FOR UPDATE`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (activeRequest[0])
-        throw Object.assign(
-          new Error('A pending or approved WFH request already exists for this date.'),
-          { status: 409 },
-        );
-      const [leaveOverlap] = await connection.execute(
-        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND half_day IS NULL AND start_date<=:date AND end_date>=:date LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (leaveOverlap[0])
-        throw Object.assign(
-          new Error(
-            'A pending or approved leave request already covers this date. Resolve it before requesting WFH.',
-          ),
-          { status: 409 },
-        );
-      const [flexOverlap] = await connection.execute(
-        `SELECT id FROM flex_start_requests WHERE employee_id=:employee AND request_date=:date AND status IN ('PENDING','APPROVED') LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (flexOverlap[0])
-        throw Object.assign(
-          new Error(
-            'A pending or approved flex-start request already exists for this date. Resolve it before requesting WFH.',
-          ),
-          { status: 409 },
-        );
-      const [correctionOverlap] = await connection.execute(
-        `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND attendance_date=:date AND status='PENDING' LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (correctionOverlap[0])
-        throw Object.assign(
-          new Error(
-            'A pending attendance correction exists for this date. Resolve it before requesting WFH.',
-          ),
-          { status: 409 },
-        );
-      const [attendanceExists] = await connection.execute(
-        `SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date LIMIT 1`,
-        { employee: req.user.id, date: input.date },
-      );
-      if (attendanceExists[0])
-        throw Object.assign(
-          new Error(
-            'Attendance has already been recorded for this date. Contact HR if the record needs correction.',
-          ),
-          { status: 409 },
-        );
-      const [count] = await connection.execute(
-        `SELECT COUNT(*) AS count FROM wfh_requests WHERE employee_id=:employee AND request_date BETWEEN :start AND :end AND status IN ('APPROVED','PENDING')`,
-        { employee: req.user.id, start: monthStart, end: monthEnd },
-      );
-      if (Number(count[0].count) >= cap)
-        throw Object.assign(
-          new Error(
-            `You have reached the usual limit of ${cap} WFH day(s) for this month. Ask a manager to approve an exception.`,
-          ),
-          { status: 400 },
-        );
-      await connection.execute(
-        `INSERT INTO wfh_requests (id, employee_id, request_date, request_kind, reason) VALUES (:id, :employee, :date, :kind, :reason)`,
-        {
-          id,
-          employee: req.user.id,
-          date: input.date,
-          kind: input.kind,
-          reason: input.reason,
-        },
-      );
+    await createWfhRequest({
+      id,
+      employeeId: req.user.id,
+      date: input.date,
+      kind: input.kind,
+      reason: input.reason,
+      cap,
+      monthStart,
+      monthEnd,
     });
     await audit({
       actorId: req.user.id,
@@ -394,10 +312,7 @@ router.get(
     const year = Number(req.query.year || indiaDate().slice(0, 4));
     if (!Number.isInteger(year) || year < 2020 || year > 2100)
       throw Object.assign(new Error('Choose a valid year.'), { status: 400 });
-    const rows = await query(
-      `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date, name, holiday_kind AS kind FROM company_holidays WHERE YEAR(holiday_date)=:year`,
-      { year },
-    );
+    const rows = await listHolidaysForYear(year);
     const holidays = new Map<
       string,
       { name: string; kind: 'FIXED' | 'FLOATING'; isPolicy?: boolean }
@@ -453,10 +368,7 @@ router.delete(
       throw Object.assign(new Error('National statutory holidays cannot be deleted.'), {
         status: 400,
       });
-    const result: any = await query('DELETE FROM company_holidays WHERE holiday_date = :date', {
-      date,
-    });
-    if (!result.affectedRows)
+    if (!(await deleteHoliday(date)))
       throw Object.assign(new Error('Holiday record not found.'), { status: 404 });
     await audit({
       actorId: req.user.id,
@@ -472,48 +384,7 @@ router.delete(
   '/wfh/:id',
   requirePeople,
   asyncRoute(async (req, res) => {
-    const cancelled = await transaction(async (connection) => {
-      await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
-        employee: req.user.id,
-      });
-      const [rows] = await connection.execute(
-        `SELECT id,DATE_FORMAT(request_date,'%Y-%m-%d') AS request_date,status FROM wfh_requests WHERE id=:id AND employee_id=:employee FOR UPDATE`,
-        { id: req.params.id, employee: req.user.id },
-      );
-      if (!rows[0] || !['PENDING', 'APPROVED'].includes(String(rows[0].status)))
-        throw Object.assign(new Error('Only pending or approved WFH requests can be cancelled.'), {
-          status: 409,
-        });
-      const requestDate = String(rows[0].request_date).slice(0, 10);
-      if (requestDate < indiaDate())
-        throw Object.assign(
-          new Error(
-            'Past WFH records cannot be cancelled. Contact HR if a historical record needs correction.',
-          ),
-          { status: 409 },
-        );
-      const [attendance] = await connection.execute(
-        'SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date LIMIT 1',
-        { employee: req.user.id, date: requestDate },
-      );
-      if (attendance[0])
-        throw Object.assign(
-          new Error(
-            'Attendance is already recorded for this date. Contact HR instead of cancelling an in-use WFH approval.',
-          ),
-          { status: 409 },
-        );
-      const [updated] = await connection.execute(
-        `UPDATE wfh_requests SET status='CANCELLED' WHERE id=:id AND employee_id=:employee AND status IN ('PENDING','APPROVED')`,
-        { id: req.params.id, employee: req.user.id },
-      );
-      if (!updated.affectedRows)
-        throw Object.assign(
-          new Error('The WFH request changed before cancellation. Refresh and try again.'),
-          { status: 409 },
-        );
-      return { id: String(rows[0].id), date: requestDate, previousStatus: String(rows[0].status) };
-    });
+    const cancelled = await cancelWfhRequest(req.params.id, req.user.id, indiaDate());
     await audit({
       actorId: req.user.id,
       action: 'WFH_REQUEST_CANCELLED',
@@ -553,11 +424,12 @@ router.post(
       }),
       req.body,
     );
-    await query(
-      `INSERT INTO company_holidays (holiday_date, name, holiday_kind, created_by) VALUES (:date, :name, :kind, :actor)
-    ON DUPLICATE KEY UPDATE name=VALUES(name), holiday_kind=VALUES(holiday_kind), created_by=VALUES(created_by)`,
-      { date: input.date, name: input.name, kind: input.kind, actor: req.user.id },
-    );
+    await upsertHoliday({
+      date: input.date,
+      name: input.name,
+      kind: input.kind,
+      actor: req.user.id,
+    });
     await audit({
       actorId: req.user.id,
       action: 'HOLIDAY_ADDED',
