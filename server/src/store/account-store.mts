@@ -115,7 +115,7 @@ export async function listNotifications(employeeId: string) {
     });
   }
   return query(
-    `SELECT id,title,body,kind,entity_json,read_at,created_at FROM notifications WHERE employee_id=:employee ORDER BY created_at DESC LIMIT 50`,
+    `SELECT id,title,body,kind,entity_json,read_at,created_at FROM notifications WHERE employee_id=:employee ORDER BY created_at DESC, id DESC LIMIT 50`,
     { employee: employeeId },
   );
 }

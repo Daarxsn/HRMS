@@ -169,7 +169,7 @@ export async function listWfhRequests(employeeId: string) {
     });
   }
   return query(
-    `SELECT id, DATE_FORMAT(request_date,'%Y-%m-%d') AS request_date, request_kind, reason, status, reviewer_note, created_at FROM wfh_requests WHERE employee_id=:employee ORDER BY request_date DESC LIMIT 100`,
+    `SELECT id, DATE_FORMAT(request_date,'%Y-%m-%d') AS request_date, request_kind, reason, status, reviewer_note, created_at FROM wfh_requests WHERE employee_id=:employee ORDER BY request_date DESC, id DESC LIMIT 100`,
     { employee: employeeId },
   );
 }

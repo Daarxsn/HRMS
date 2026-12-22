@@ -4,8 +4,8 @@ Decided by the owner on 22 December 2026, after Aiven retired its free MySQL pla
 production database off. Work happens on the `firebase-migration` branch; `ui-declutter-home`
 keeps the working MySQL version until the Firebase one passes the same tests.
 
-**Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in, account and
-workplace ported and verified; 55 of 340 calls. Every other area still runs on MySQL.**
+**Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in, account,
+workplace and leave ported and verified; 83 of 340 calls. Every other area still runs on MySQL.**
 
 ## Progress
 
@@ -15,7 +15,7 @@ workplace ported and verified; 55 of 340 calls. Every other area still runs on M
 | routes/enterprise.mts | 83 | Not started |
 | routes/admin.mts | 81 | Not started |
 | routes/attendance.mts | 45 | Not started |
-| routes/leave.mts | 28 | Not started |
+| routes/leave.mts | 28 | **Done, verified on the emulator** |
 | routes/workplace.mts | 22 | **Done, verified on the emulator** |
 | email-outbox.mts | 13 | Not started |
 | routes/account.mts | 10 | **Done, verified on the emulator** |
@@ -124,6 +124,14 @@ counters, maintained on every write, rather than recalculated on every load.
 - **Parent-row locks become lock documents.** MySQL serialises an employee's request submissions
   with `SELECT ... FOR UPDATE` on the employee row; Firestore uses a document in `_locks` that every
   such transaction reads first and writes last (`lockRef`).
+- **Decimals keep MySQL's string form.** mysql2 returns `DECIMAL(5,2)` as a string such as
+  `"2.00"`, and the API passes it through. Firestore stores the same string, so responses match.
+- **Every sorted list has a tiebreaker.** Firestore breaks ties by document id in the sort
+  direction; MySQL left ties undefined. Every ported MySQL list now ends `, id DESC`, so both
+  backends return the same order. Found by the parity check, on WFH requests sharing a date and
+  notifications created in the same second.
+- **Policy stays put.** `policy.mts` and the balance logic in the route are unchanged; only the
+  data loading moved. Balance checks read through the same transaction as the insert they guard.
 - **Employees carry `email_lower`** for case-insensitive sign-in lookup. Anything that creates or
   edits an employee must set it; the admin people routes are not ported yet.
 
@@ -141,6 +149,13 @@ blocks a legitimate action with a 409.
 - **Every other table in `UNIQUE_CONSTRAINTS`:** create the guard on insert, move it when a
   constrained column changes, delete it on delete.
 
+## Parity: the main correctness check
+
+`server/scripts/firestore-checks/parity.mjs` sends the same read-only requests to a MySQL-backed
+API (port 3101) and a Firestore-backed API (port 3201) holding identical data, and requires
+identical responses. Load the data with a reseed, `seed-leave-history.sql`, and the copier. It
+catches what scenario tests miss, because it compares every field of every response.
+
 ## Testing locally
 
 The Firestore emulator runs offline with any project id starting with `demo-`. firebase-tools 16
@@ -152,6 +167,16 @@ npx -y firebase-tools@15.40.0 emulators:start --only firestore --project demo-hr
 
 with a `firebase.json` setting the Firestore port to 8085. Then copy the test data and run the
 checks in `server/scripts/firestore-checks/`.
+
+To reset the emulator between runs, wipe it rather than re-copying (the copier overwrites but does
+not delete documents a test created):
+
+```bash
+curl -X DELETE "http://127.0.0.1:8085/emulator/v1/projects/demo-hrms/databases/(default)/documents"
+```
+
+The leave routes rate-limit each person to 20 changes per 15 minutes, in memory; restart the test
+API if a run uses up the allowance.
 
 **Verified on 22 December:**
 - `sign-in-flow.mjs`: 22 of 22 — sign-in, session listing, revoking one device, revoking all
@@ -169,6 +194,15 @@ checks in `server/scripts/firestore-checks/`.
   guard, and private attachments visible only to their owner, admins and the employee whose leave
   uses them. Under concurrency: five simultaneous requests let exactly the two remaining
   monthly-cap slots through, and five simultaneous requests for one day created exactly one.
+- `parity.mjs`: 25 of 25 identical — balances, history, encashments and eligibility for five
+  employees (including an intern, carried-forward Earned Leave, an open separation and every
+  leave type and status across two years), the admin encashment list, WFH, the calendar, the
+  profile and notifications.
+- `leave.mjs`: 33 of 33 — balances shown per year, overlap and conflict rules, half-day leave
+  alongside WFH, the Learning cap per quarter, intern rules, withdrawal, encashment tenure and
+  balance, and under concurrency: six simultaneous requests taking exactly what the pool holds,
+  three simultaneous full-balance encashments accepting one, and two simultaneous reviews
+  accepting one with one notification.
 - `google-linking.mts` now 7 of 7, including the Google-identity guard.
 - MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop and 33 mobile.
 - The copier: all 29 tables, document counts matching row counts.

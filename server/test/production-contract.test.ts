@@ -12,6 +12,8 @@ const db = fs.readFileSync(path.join(root, 'src/db.mts'), 'utf8');
 const migrate = fs.readFileSync(path.join(root, 'src/migrate.ts'), 'utf8');
 const attendance = fs.readFileSync(path.join(root, 'src/routes/attendance.mts'), 'utf8');
 const leave = fs.readFileSync(path.join(root, 'src/routes/leave.mts'), 'utf8');
+// leave.mts's queries moved to the data layer when it gained a Firestore backend.
+const leaveStore = fs.readFileSync(path.join(root, 'src/store/leave-store.mts'), 'utf8');
 const email = fs.readFileSync(path.join(root, 'src/mailer.mts'), 'utf8');
 const emailOutbox = fs.readFileSync(path.join(root, 'src/email-outbox.mts'), 'utf8');
 const emailOutboxRoutes = fs.readFileSync(path.join(root, 'src/email-outbox-routes.mts'), 'utf8');
@@ -355,7 +357,10 @@ const workflowMigration = fs.readFileSync(
 assert.match(filesSeedForAudit, /setting_value=VALUES\(setting_value\)/);
 assert.match(leave, /leaveBalanceSummary/);
 assert.match(leave, /input\.type === 'SICK' \? 'Sick leave'/);
-assert.match(leave, /wfhOverlap/);
+// Leave submission must refuse days that overlap a pending or approved WFH request, on both backends.
+assert.match(leaveStore, /FROM wfh_requests WHERE employee_id=:employee AND status IN \('PENDING','APPROVED'\) AND request_date BETWEEN :start AND :end/);
+assert.match(leaveStore, /mine\('wfh_requests'\)\.where\('status', 'in', ACTIVE\)/);
+assert.match(leaveStore, /A pending or approved WFH request already exists during those dates/);
 assert.match(attendance, /pending attendance correction already exists/);
 assert.match(attendance, /OFF_PREMISES/);
 assert.match(attendance, /Browser coordinates are client-controlled/);

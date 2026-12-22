@@ -278,7 +278,8 @@ export async function listActiveSessions(employeeId: string, currentSid: string 
       .sort(
         (a, b) =>
           b.is_current - a.is_current ||
-          String(b.last_active_at).localeCompare(String(a.last_active_at)),
+          String(b.last_active_at).localeCompare(String(a.last_active_at)) ||
+          String(b.id).localeCompare(String(a.id)),
       );
   } else {
     rows = await query(
@@ -286,7 +287,7 @@ export async function listActiveSessions(employeeId: string, currentSid: string 
              (session_token_hash = :currentHash) AS is_current
       FROM employee_sessions
       WHERE employee_id = :employeeId AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP()
-      ORDER BY (session_token_hash = :currentHash) DESC, last_active_at DESC`,
+      ORDER BY (session_token_hash = :currentHash) DESC, last_active_at DESC, id DESC`,
       { employeeId, currentHash },
     );
   }

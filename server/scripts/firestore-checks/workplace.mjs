@@ -153,33 +153,27 @@ check(
 );
 
 // --- conflicts with other request types
-await db
-  .collection('leave_requests')
-  .doc('chk-leave-full')
-  .set({
-    id: 'chk-leave-full',
-    employee_id: kabir.id,
-    leave_type: 'CASUAL',
-    start_date: '2027-03-16',
-    end_date: '2027-03-18',
-    days: 3,
-    status: 'APPROVED',
-    half_day: null,
-  });
+await db.collection('leave_requests').doc('chk-leave-full').set({
+  id: 'chk-leave-full',
+  employee_id: kabir.id,
+  leave_type: 'CASUAL',
+  start_date: '2027-03-16',
+  end_date: '2027-03-18',
+  days: 3,
+  status: 'APPROVED',
+  half_day: null,
+});
 check('a day inside approved leave is refused', (await wfh('2027-03-16')).status === 409);
-await db
-  .collection('leave_requests')
-  .doc('chk-leave-half')
-  .set({
-    id: 'chk-leave-half',
-    employee_id: kabir.id,
-    leave_type: 'CASUAL',
-    start_date: '2027-03-19',
-    end_date: '2027-03-19',
-    days: 0.5,
-    status: 'APPROVED',
-    half_day: 'FIRST',
-  });
+await db.collection('leave_requests').doc('chk-leave-half').set({
+  id: 'chk-leave-half',
+  employee_id: kabir.id,
+  leave_type: 'CASUAL',
+  start_date: '2027-03-19',
+  end_date: '2027-03-19',
+  days: 0.5,
+  status: 'APPROVED',
+  half_day: 'FIRST',
+});
 const halfOk = await json(await wfh('2027-03-19'));
 check(
   'a half-day leave does not block WFH (as in MySQL)',
@@ -286,15 +280,12 @@ check(
   (await call(k, 'GET', `/files/${up.body.id}`)).status === 404,
 );
 check('an admin can see it', (await call(admin, 'GET', `/files/${up.body.id}`)).status === 200);
-await db
-  .collection('leave_requests')
-  .doc('chk-leave-att')
-  .set({
-    id: 'chk-leave-att',
-    employee_id: kabir.id,
-    attachment_id: up.body.id,
-    status: 'PENDING',
-  });
+await db.collection('leave_requests').doc('chk-leave-att').set({
+  id: 'chk-leave-att',
+  employee_id: kabir.id,
+  attachment_id: up.body.id,
+  status: 'PENDING',
+});
 check(
   'an employee whose leave uses it can see it',
   (await call(k, 'GET', `/files/${up.body.id}`)).status === 200,
