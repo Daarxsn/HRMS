@@ -6,6 +6,9 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
+// A misspelt value must not quietly fall back to MySQL.
+if (!['', 'mysql', 'firestore'].includes(process.env.DATA_BACKEND || ''))
+  throw new Error('DATA_BACKEND must be mysql or firestore.');
 export const dataBackend: 'mysql' | 'firestore' =
   process.env.DATA_BACKEND === 'firestore' ? 'firestore' : 'mysql';
 

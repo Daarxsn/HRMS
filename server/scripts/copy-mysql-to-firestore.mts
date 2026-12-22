@@ -5,10 +5,12 @@
 //
 // Values are copied exactly as the app reads them from MySQL (dates as 'YYYY-MM-DD HH:MM:SS' strings),
 // so routes behave identically on either backend. Re-running overwrites documents with the same id,
-// so it is safe to repeat.
+// so it is safe to repeat
+// until people are using the Firestore version; after that it would undo their changes.
 //
 // Safety: refuses to write anywhere but the emulator unless --to-production is passed, because the
-// target is whatever FIREBASE_PROJECT_ID names and a wrong project would be overwritten silently.
+// target is whatever FIREBASE_PROJECT_ID names and a wrong project would be overwritten silently. Even
+// then it refuses a project that already has employees, unless --overwrite is passed too.
 import { query, pool } from '../src/db.mts';
 import { firestore, UNIQUE_CONSTRAINTS, uniqueGuard } from '../src/store/firestore.mts';
 
@@ -49,6 +51,16 @@ if (!tables.length) {
 }
 
 const db = firestore();
+if (
+  toProduction &&
+  !args.includes('--overwrite') &&
+  !(await db.collection('employees').limit(1).get()).empty
+) {
+  console.error(
+    'Refusing to write: this project already has employees, and copying would undo changes made since. If nobody is using it yet, pass --overwrite.',
+  );
+  process.exit(2);
+}
 let failed = false;
 
 for (const table of tables) {

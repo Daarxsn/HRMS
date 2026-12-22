@@ -1,6 +1,9 @@
 import mysql from 'mysql2/promise';
+import { dataBackend } from './store/firestore.mts';
 
-const production = process.env.NODE_ENV === 'production';
+// On Firestore the pool is created but never connects, so its production requirements do not apply;
+// production-config.mts checks the Firebase settings instead.
+const production = process.env.NODE_ENV === 'production' && dataBackend === 'mysql';
 // On Vercel every warm function instance holds its own pool, so the per-instance default is
 // kept small: total connections against the managed database are limit x instance count.
 const serverless = process.env.VERCEL === '1';

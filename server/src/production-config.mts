@@ -9,4 +9,28 @@ export function assertProductionConfiguration(env: NodeJS.ProcessEnv): void {
   if (!env.GOOGLE_CLIENT_ID) {
     throw new Error('Set GOOGLE_CLIENT_ID in production.');
   }
+  // On MySQL, db.mts checks the DB_* settings.
+  if (env.DATA_BACKEND === 'firestore') assertFirebaseConfiguration(env);
+}
+
+// The messages never quote the credentials: startup errors end up in the deployment logs.
+function assertFirebaseConfiguration(env: NodeJS.ProcessEnv): void {
+  if (env.FIRESTORE_EMULATOR_HOST)
+    throw new Error('Remove FIRESTORE_EMULATOR_HOST in production: it is for local testing.');
+  if (!env.FIREBASE_PROJECT_ID) throw new Error('Set FIREBASE_PROJECT_ID in production.');
+  if (!env.FIREBASE_SERVICE_ACCOUNT) throw new Error('Set FIREBASE_SERVICE_ACCOUNT in production.');
+  let account: any;
+  try {
+    account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+  } catch {
+    account = null;
+  }
+  if (!account?.project_id || !account.client_email || !account.private_key)
+    throw new Error(
+      'FIREBASE_SERVICE_ACCOUNT must be the whole service-account JSON file from the Firebase console.',
+    );
+  if (account.project_id !== env.FIREBASE_PROJECT_ID)
+    throw new Error(
+      'FIREBASE_SERVICE_ACCOUNT belongs to a different project than FIREBASE_PROJECT_ID.',
+    );
 }

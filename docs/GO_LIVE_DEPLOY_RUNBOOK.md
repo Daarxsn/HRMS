@@ -10,10 +10,7 @@ Read the whole thing once before starting. Steps 1–3 happen **before** any dep
 
 ## The one thing most likely to go wrong
 
-**Migrations do not run by themselves.** `server/src/auto-migrate.mts` still exists, but
-**nothing imports it** — verified by searching the whole `server/` tree. Boot applies
-nothing. (`CLAUDE.md` still describes it as running on every non-test boot; that is now
-stale.)
+**Migrations do not run by themselves.** Boot applies nothing.
 
 So on Vercel, where there is no boot step you control, the sequence is strictly:
 

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
@@ -133,6 +134,63 @@ test('production configuration requires portal origin and Google client id', () 
     }),
   );
   assert.doesNotThrow(() => assertProductionConfiguration({ NODE_ENV: 'development' }));
+});
+
+test('production on Firestore requires complete Firebase settings, and never quotes them', () => {
+  const account = {
+    project_id: 'fx-hrms',
+    client_email: 'server@fx-hrms.iam.gserviceaccount.com',
+    private_key: 'not-a-real-key',
+  };
+  const start = (firebase: Record<string, string | undefined>) => () =>
+    assertProductionConfiguration({
+      NODE_ENV: 'production',
+      JWT_SECRET: 'production-secret-0123456789-abcdef',
+      APP_ORIGIN: 'https://hrms.example.test',
+      GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
+      DATA_BACKEND: 'firestore',
+      FIREBASE_PROJECT_ID: 'fx-hrms',
+      FIREBASE_SERVICE_ACCOUNT: JSON.stringify(account),
+      ...firebase,
+    });
+  assert.doesNotThrow(start({}));
+  assert.throws(start({ FIREBASE_PROJECT_ID: undefined }), /Set FIREBASE_PROJECT_ID/);
+  assert.throws(start({ FIREBASE_SERVICE_ACCOUNT: undefined }), /Set FIREBASE_SERVICE_ACCOUNT/);
+  assert.throws(start({ FIREBASE_PROJECT_ID: 'another' }), /a different project/);
+  assert.throws(start({ FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085' }), /FIRESTORE_EMULATOR_HOST/);
+  for (const broken of ['sekret-not-json', 'null', JSON.stringify({ private_key: 'sekret' })])
+    assert.throws(start({ FIREBASE_SERVICE_ACCOUNT: broken }), (error: Error) => {
+      assert.match(error.message, /must be the whole service-account JSON file/);
+      assert.doesNotMatch(error.message, /sekret/);
+      return true;
+    });
+});
+
+test('only the chosen database has to be configured in production', () => {
+  // A fresh process each time: these settings are read when the module loads.
+  const load = (env: Record<string, string>) =>
+    spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', '-e', "import('./src/db.mts').then(() => process.exit(0))"],
+      {
+        cwd: new URL('..', import.meta.url),
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env },
+      },
+    );
+  const mysql = load({ NODE_ENV: 'production' });
+  assert.notEqual(mysql.status, 0);
+  assert.match(mysql.stderr, /DB_NAME, DB_USER and DB_PASSWORD are required in production/);
+  // Leftover MySQL settings must not stop a Firestore deployment either.
+  const firestore = load({
+    NODE_ENV: 'production',
+    DATA_BACKEND: 'firestore',
+    DB_SSL_MODE: 'VERIFY_CA',
+  });
+  assert.equal(firestore.status, 0, firestore.stderr);
+  const typo = load({ DATA_BACKEND: 'Firestore' });
+  assert.notEqual(typo.status, 0);
+  assert.match(typo.stderr, /DATA_BACKEND must be mysql or firestore/);
 });
 
 test('rate limit buckets signed-in staff per person, everyone else per IP', () => {

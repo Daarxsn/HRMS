@@ -59,10 +59,11 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 ### Server — Express 5 + mysql2
 
 - Entry `server/src/index.mts` builds the Express app, mounts route modules from `server/src/routes/*.mts` under `/api/*` (`auth`, `attendance`, `leave`, `workplace` at `/api`, `admin`, `account`, `enterprise`, internal `email-outbox`), exposes `/api/health{,/live,/ready}`, and, if `client/dist` (the legacy Vite build) exists, serves it as a static SPA fallback — the Next build is not served by Express. It exports `app` as default (Vercel function) and only calls `listen` when not on Vercel / not in test.
+- **Two databases.** `DATA_BACKEND` picks `mysql` (default) or `firestore`. All database code is in `server/src/store/`, where every function has both versions; routes contain no SQL. Read `docs/FIREBASE-MIGRATION.md` before changing a store: unique guards, `stamped()`, month summaries and the read budget. Production startup checks the settings of the chosen one (`production-config.mts`, `db.mts`).
 - `db.mts` is the single mysql2 pool. **`namedPlaceholders` is on — write SQL with `:name` params**, call `query(sql, { name })` / `transaction(...)`. `undefined` params are coerced to `null`. `dateStrings: true`, `timezone: 'Z'`.
-- Migrations are numbered SQL files in `server/migrations/` (`NNN_*.sql`), recorded in `schema_migrations` with a SHA-256 checksum. There are two runners:
-  - `migrate.ts` (`npm run db:migrate`) is the strict one: preflight checks, and it fails if an applied file's checksum changed. Never edit an applied file, add the next numbered one (the only exception is a hard-coded legacy checksum allow-list for `006`).
-  - `auto-migrate.mts` is **not wired up**: the file still exists, but nothing imports it, so **no migration runs on boot** and `npm run db:migrate` must be run by hand before deploying. (It was written to apply pending files in the background without comparing checksums, logging `auto_migration_error` rather than stopping the server. If it is ever re-attached, remember that a healthy boot would then not prove the schema is current.)
+- Migrations are numbered SQL files in `server/migrations/` (`NNN_*.sql`), recorded in `schema_migrations` with a SHA-256 checksum. One runner:
+  - `migrate.ts` (`npm run db:migrate`): preflight checks, and it fails if an applied file's checksum changed. Never edit an applied file, add the next numbered one (the only exception is a hard-coded legacy checksum allow-list for `006`).
+  - **No migration runs on boot**: run `npm run db:migrate` by hand before deploying.
 - Request validation is zod via `validate(schema, input)` in `validate.mts` (throws a 400); shared `idSchema` / `dateSchema` / `timeSchema` live there too, along with the central `errorHandler`.
 - `.mts` ESM throughout; always import with the explicit `.mts` extension.
 

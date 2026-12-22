@@ -6,7 +6,8 @@ keeps the working MySQL version until the Firebase one passes the same tests.
 
 **Status: database chosen — Cloud Firestore (owner, 22 December). Every area of the app is ported and
 verified. All SQL the app runs is now in `server/src/store/`, beside its Firestore version, and the
-reads are cut to fit the free quota (see Read budget). What remains is the data import and cutover.**
+reads are cut to fit the free quota (see Read budget). What remains is the data import and cutover: follow
+[`FIREBASE-CUTOVER.md`](FIREBASE-CUTOVER.md).**
 
 ## Progress
 
@@ -51,7 +52,7 @@ seven in auto-migrate.mts and db.mts are not ported):
 | routes/auth.mts | 12 |
 | routes/account.mts | 10 |
 | security.mts | 8 |
-| auto-migrate.mts | 6 (unused; deleted, not ported) |
+| auto-migrate.mts | 6 (unused, now deleted) |
 | index.mts, email-routing.mts, db.mts | 5 |
 
 Plus 25 transactions, 36 row locks (`FOR UPDATE`), 29 joins and 83 aggregates
@@ -146,10 +147,9 @@ blocks a legitimate action with a 409.
   `employees_email` and `employees_employee_code` guards in step, as `updateEmployee` in
   `admin-store.mts` does; unlinking a Google identity must delete its `employees_google_subject`
   guard.
-- **`db.mts` at cutover:** in production it refuses to start without `DB_NAME`, `DB_USER` and
-  `DB_PASSWORD`. Nothing on the Firestore backend uses MySQL now, so at cutover make that check
-  apply to MySQL only, and require the Firebase settings at startup instead. The email worker also
-  closes the MySQL pool on shutdown, which is harmless.
+- **Startup:** production checks only the chosen database. On Firestore, `production-config.mts`
+  requires the Firebase settings and `db.mts` ignores the MySQL ones; a misspelt `DATA_BACKEND` stops
+  the server instead of falling back to MySQL.
 - **Every other table in `UNIQUE_CONSTRAINTS`:** create the guard on insert, move it when a
   constrained column changes, delete it on delete.
 
