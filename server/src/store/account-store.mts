@@ -1,0 +1,162 @@
+// Database operations behind routes/account.mts: the signed-in employee's own profile, profile
+// photo and notifications. Each has a MySQL and a Firestore implementation; see auth-store.mts.
+import { query, transaction } from '../db.mts';
+import { dataBackend, firestore, utcNow, stamped } from './firestore.mts';
+
+const fs = () => dataBackend === 'firestore';
+
+type Photo = { key: string; contentType: string; filename: string };
+
+export async function getProfilePhoto(employeeId: string) {
+  if (fs()) {
+    const snap = await firestore().collection('employees').doc(employeeId).get();
+    const e: any = snap.data() || {};
+    return {
+      profile_photo_key: e.profile_photo_key ?? null,
+      profile_photo_content_type: e.profile_photo_content_type ?? null,
+      profile_photo_filename: e.profile_photo_filename ?? null,
+    };
+  }
+  const rows = await query(
+    'SELECT profile_photo_key, profile_photo_content_type, profile_photo_filename FROM employees WHERE id=:id LIMIT 1',
+    { id: employeeId },
+  );
+  return rows[0] || null;
+}
+
+/**
+ * Replaces (or, with null, clears) the employee's profile photo and returns the key it replaced,
+ * so the caller can delete the old file. Atomic on both backends: two uploads at once cannot both
+ * read the same "previous" key and leave one file orphaned. The MySQL route used to issue
+ * SELECT ... FOR UPDATE outside a transaction, where the lock is released immediately.
+ */
+export async function swapProfilePhoto(employeeId: string, photo: Photo | null) {
+  const fields = {
+    profile_photo_key: photo?.key ?? null,
+    profile_photo_content_type: photo?.contentType ?? null,
+    profile_photo_filename: photo?.filename ?? null,
+  };
+  if (fs()) {
+    const db = firestore();
+    return db.runTransaction(async (tx) => {
+      const ref = db.collection('employees').doc(employeeId);
+      const previous = ((await tx.get(ref)).data() as any)?.profile_photo_key ?? null;
+      tx.update(ref, stamped('employees', fields));
+      return previous as string | null;
+    });
+  }
+  return transaction(async (connection) => {
+    const [rows]: any = await connection.execute(
+      'SELECT profile_photo_key FROM employees WHERE id=:id FOR UPDATE',
+      { id: employeeId },
+    );
+    await connection.execute(
+      'UPDATE employees SET profile_photo_key=:key, profile_photo_content_type=:type, profile_photo_filename=:filename WHERE id=:id',
+      {
+        key: fields.profile_photo_key,
+        type: fields.profile_photo_content_type,
+        filename: fields.profile_photo_filename,
+        id: employeeId,
+      },
+    );
+    return (rows[0]?.profile_photo_key ?? null) as string | null;
+  });
+}
+
+export async function getManagerName(employeeId: string): Promise<string | null> {
+  if (fs()) {
+    const db = firestore();
+    const managerId = ((await db.collection('employees').doc(employeeId).get()).data() as any)
+      ?.reporting_manager_id;
+    if (!managerId) return null;
+    return (
+      ((await db.collection('employees').doc(String(managerId)).get()).data() as any)?.full_name ??
+      null
+    );
+  }
+  const rows = await query(
+    `SELECT full_name FROM employees WHERE id=(SELECT reporting_manager_id FROM employees WHERE id=:id)`,
+    { id: employeeId },
+  );
+  return rows[0]?.full_name || null;
+}
+
+export async function updatePhone(employeeId: string, phone: string | null) {
+  if (fs()) {
+    await firestore()
+      .collection('employees')
+      .doc(employeeId)
+      .update(stamped('employees', { phone }));
+    return;
+  }
+  await query('UPDATE employees SET phone=:phone WHERE id=:id', { phone, id: employeeId });
+}
+
+/** The 50 most recent notifications, newest first. Needs the (employee_id, created_at desc) index. */
+export async function listNotifications(employeeId: string) {
+  if (fs()) {
+    const snap = await firestore()
+      .collection('notifications')
+      .where('employee_id', '==', employeeId)
+      .orderBy('created_at', 'desc')
+      .limit(50)
+      .get();
+    return snap.docs.map((d) => {
+      const n: any = d.data();
+      return {
+        id: d.id,
+        title: n.title,
+        body: n.body,
+        kind: n.kind,
+        entity_json: n.entity_json ?? null,
+        read_at: n.read_at ?? null,
+        created_at: n.created_at,
+      };
+    });
+  }
+  return query(
+    `SELECT id,title,body,kind,entity_json,read_at,created_at FROM notifications WHERE employee_id=:employee ORDER BY created_at DESC LIMIT 50`,
+    { employee: employeeId },
+  );
+}
+
+/** Marks one notification read, only if it belongs to this employee. Keeps the first read time. */
+export async function markNotificationRead(id: string, employeeId: string) {
+  if (fs()) {
+    const db = firestore();
+    await db.runTransaction(async (tx) => {
+      const ref = db.collection('notifications').doc(String(id));
+      const snap = await tx.get(ref);
+      const n: any = snap.data();
+      if (!snap.exists || n.employee_id !== employeeId || n.read_at) return;
+      tx.update(ref, { read_at: utcNow() });
+    });
+    return;
+  }
+  await query(
+    'UPDATE notifications SET read_at=COALESCE(read_at,UTC_TIMESTAMP()) WHERE id=:id AND employee_id=:employee',
+    { id, employee: employeeId },
+  );
+}
+
+export async function markAllNotificationsRead(employeeId: string) {
+  if (fs()) {
+    const db = firestore();
+    const snap = await db
+      .collection('notifications')
+      .where('employee_id', '==', employeeId)
+      .where('read_at', '==', null)
+      .get();
+    const now = utcNow();
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const batch = db.batch();
+      for (const doc of snap.docs.slice(i, i + 400)) batch.update(doc.ref, { read_at: now });
+      await batch.commit();
+    }
+    return;
+  }
+  await query(
+    'UPDATE notifications SET read_at=UTC_TIMESTAMP() WHERE employee_id=:employee AND read_at IS NULL',
+    { employee: employeeId },
+  );
+}

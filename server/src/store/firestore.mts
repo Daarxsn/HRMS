@@ -39,6 +39,31 @@ export function utcNow(offsetMs = 0): string {
   return new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace('T', ' ');
 }
 
+/**
+ * MySQL refreshes `updated_at` itself (ON UPDATE CURRENT_TIMESTAMP) on 13 tables; Firestore does
+ * nothing automatically. Every Firestore update to one of those tables must go through this, or
+ * the column silently stops moving.
+ */
+const TABLES_WITH_UPDATED_AT = new Set([
+  // Read from information_schema (extra LIKE '%on update%'), not guessed.
+  'attendance_records',
+  'company_assets',
+  'company_policies',
+  'confidential_grievances',
+  'email_outbox',
+  'employee_documents',
+  'employee_emergency_contacts',
+  'employees',
+  'learning_allowances',
+  'leave_encashments',
+  'onboarding_tasks',
+  'separation_cases',
+  'system_settings',
+]);
+export function stamped<T extends Record<string, unknown>>(table: string, update: T): T {
+  return TABLES_WITH_UPDATED_AT.has(table) ? { ...update, updated_at: utcNow() } : update;
+}
+
 export function parseUtc(value: unknown): number {
   return Date.parse(String(value || '').replace(' ', 'T') + 'Z');
 }

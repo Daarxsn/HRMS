@@ -1,7 +1,15 @@
 import { Router } from 'express';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
-import { query } from '../db.mts';
+import {
+  getManagerName,
+  getProfilePhoto,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  swapProfilePhoto,
+  updatePhone,
+} from '../store/account-store.mts';
 import { audit, requireAuth, publicUser } from '../security.mts';
 import { asyncRoute, validate } from '../validate.mts';
 import {
@@ -24,27 +32,15 @@ router.post(
         status: 400,
       });
     verifyImageSignature(req.file.buffer, req.file.mimetype);
-    const currentRows = await query(
-      'SELECT profile_photo_key FROM employees WHERE id=:id FOR UPDATE',
-      { id: req.user.id },
-    );
-    const current = currentRows[0];
     const saved = await saveProfilePhoto(req.user.id, req.file);
+    let previousKey: string | null;
     try {
-      await query(
-        'UPDATE employees SET profile_photo_key=:key, profile_photo_content_type=:type, profile_photo_filename=:filename WHERE id=:id',
-        {
-          key: saved.key,
-          type: saved.contentType,
-          filename: saved.filename,
-          id: req.user.id,
-        },
-      );
+      previousKey = await swapProfilePhoto(req.user.id, saved);
     } catch (error) {
       await deleteProfilePhoto(saved.key);
       throw error;
     }
-    await deleteProfilePhoto(current?.profile_photo_key);
+    await deleteProfilePhoto(previousKey);
     await audit({
       actorId: req.user.id,
       action: 'PROFILE_PHOTO_UPDATED',
@@ -60,15 +56,8 @@ router.post(
 router.delete(
   '/profile/photo',
   asyncRoute(async (req, res) => {
-    const rows = await query('SELECT profile_photo_key FROM employees WHERE id=:id FOR UPDATE', {
-      id: req.user.id,
-    });
-    const key = rows[0]?.profile_photo_key;
+    const key = await swapProfilePhoto(req.user.id, null);
     if (!key) return res.json({ ok: true });
-    await query(
-      'UPDATE employees SET profile_photo_key=NULL, profile_photo_content_type=NULL, profile_photo_filename=NULL WHERE id=:id',
-      { id: req.user.id },
-    );
     await deleteProfilePhoto(key);
     await audit({
       actorId: req.user.id,
@@ -84,11 +73,7 @@ router.delete(
 router.get(
   '/profile/photo',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      'SELECT profile_photo_key, profile_photo_content_type, profile_photo_filename FROM employees WHERE id=:id LIMIT 1',
-      { id: req.user.id },
-    );
-    const photo = rows[0];
+    const photo = await getProfilePhoto(req.user.id);
     if (!photo?.profile_photo_key) return res.status(404).end();
     const file = await readProfilePhoto(photo.profile_photo_key);
     res.setHeader('Content-Type', photo.profile_photo_content_type || 'image/jpeg');
@@ -120,11 +105,8 @@ router.get(
 router.get(
   '/profile',
   asyncRoute(async (req, res) => {
-    const managers = await query(
-      `SELECT full_name FROM employees WHERE id=(SELECT reporting_manager_id FROM employees WHERE id=:id)`,
-      { id: req.user.id },
-    );
-    res.json({ profile: { ...publicUser(req.user), manager: managers[0]?.full_name || null } });
+    const manager = await getManagerName(req.user.id);
+    res.json({ profile: { ...publicUser(req.user), manager } });
   }),
 );
 router.patch(
@@ -136,10 +118,7 @@ router.patch(
     );
     if (input.phone === undefined)
       throw Object.assign(new Error('Update at least one profile detail.'), { status: 400 });
-    await query('UPDATE employees SET phone=:phone WHERE id=:id', {
-      phone: input.phone || null,
-      id: req.user.id,
-    });
+    await updatePhone(req.user.id, input.phone || null);
     await audit({
       actorId: req.user.id,
       action: 'PROFILE_UPDATED',
@@ -154,10 +133,7 @@ router.patch(
 router.get(
   '/notifications',
   asyncRoute(async (req, res) => {
-    const rows = await query(
-      `SELECT id,title,body,kind,entity_json,read_at,created_at FROM notifications WHERE employee_id=:employee ORDER BY created_at DESC LIMIT 50`,
-      { employee: req.user.id },
-    );
+    const rows = await listNotifications(req.user.id);
     res.json({
       notifications: rows.map((r) => ({
         ...r,
@@ -170,20 +146,14 @@ router.get(
 router.post(
   '/notifications/:id/read',
   asyncRoute(async (req, res) => {
-    await query(
-      'UPDATE notifications SET read_at=COALESCE(read_at,UTC_TIMESTAMP()) WHERE id=:id AND employee_id=:employee',
-      { id: req.params.id, employee: req.user.id },
-    );
+    await markNotificationRead(req.params.id, req.user.id);
     res.json({ ok: true });
   }),
 );
 router.post(
   '/notifications/read-all',
   asyncRoute(async (req, res) => {
-    await query(
-      'UPDATE notifications SET read_at=UTC_TIMESTAMP() WHERE employee_id=:employee AND read_at IS NULL',
-      { employee: req.user.id },
-    );
+    await markAllNotificationsRead(req.user.id);
     res.json({ ok: true });
   }),
 );

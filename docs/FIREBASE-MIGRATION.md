@@ -4,8 +4,8 @@ Decided by the owner on 22 December 2026, after Aiven retired its free MySQL pla
 production database off. Work happens on the `firebase-migration` branch; `ui-declutter-home`
 keeps the working MySQL version until the Firebase one passes the same tests.
 
-**Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in slice ported and verified.
-Every other area still runs on MySQL.**
+**Status: database chosen — Cloud Firestore (owner, 22 December). Sign-in and account
+ported and verified; 33 of 340 calls. Every other area still runs on MySQL.**
 
 ## Progress
 
@@ -18,16 +18,16 @@ Every other area still runs on MySQL.**
 | routes/leave.mts | 28 | Not started |
 | routes/workplace.mts | 22 | Not started |
 | email-outbox.mts | 13 | Not started |
-| routes/account.mts | 10 | Not started |
+| routes/account.mts | 10 | **Done, verified on the emulator** |
 | index.mts, email-routing.mts | 4 | Not started |
 
-The data copier (`server/scripts/copy-mysql-to-firestore.mts`) is done and copies all 28 tables.
+The data copier (`server/scripts/copy-mysql-to-firestore.mts`) is done and copies all 29 tables.
 
 ---
 
 ## What has to move
 
-**28 tables:**
+**29 tables:**
 attachments, attendance_correction_requests, attendance_records, audit_logs, birthday_passes,
 company_assets, company_holidays, company_policies, confidential_grievances, email_outbox,
 employee_documents, employee_emergency_contacts, employee_schedule_exceptions,
@@ -82,7 +82,7 @@ counters, maintained on every write, rather than recalculated on every load.
 1. **Data access layer.** Put every query behind one repository module per area, so routes stop
    containing SQL. This is the safe first step either way, and it can be tested against MySQL
    before Firebase is involved.
-2. **Schema design.** Map 28 tables to collections (Firestore) or PostgreSQL tables (Data Connect),
+2. **Schema design.** Map 29 tables to collections (Firestore) or PostgreSQL tables (Data Connect),
    designed around how each screen reads, not around the old tables.
 3. **Concurrency.** Rebuild the 25 transactions and 36 row locks: double approval, duplicate
    check-in, leave-balance overdraw. Each gets a test that runs two requests at once.
@@ -108,6 +108,11 @@ counters, maintained on every write, rather than recalculated on every load.
   (`company_holidays` is keyed by `holiday_date`, `system_settings` by `setting_key`).
 - **Sessions are looked up by the id inside the signed token**, so the check on every request is
   one direct document read, not a query.
+- **`updated_at` is set by hand.** MySQL refreshes it automatically on 13 tables
+  (`ON UPDATE CURRENT_TIMESTAMP`); Firestore does not. Every Firestore update to those tables goes
+  through `stamped()` in `store/firestore.mts`. The table list was read from `information_schema`.
+- **Composite indexes are declared in `firebase/firestore.indexes.json`.** The emulator does not
+  enforce them, production does: a query that filters and sorts fails there without its index.
 - **Employees carry `email_lower`** for case-insensitive sign-in lookup. Anything that creates or
   edits an employee must set it; the admin people routes are not ported yet.
 
@@ -123,14 +128,18 @@ npx -y firebase-tools@15.40.0 emulators:start --only firestore --project demo-hr
 with a `firebase.json` setting the Firestore port to 8085. Then copy the test data and run the
 checks in `server/scripts/firestore-checks/`.
 
-**Verified on 22 December**, sign-in slice only:
+**Verified on 22 December:**
 - `sign-in-flow.mjs`: 22 of 22 — sign-in, session listing, revoking one device, revoking all
   others, logout, sign-out everywhere (`session_version` bump), deactivated accounts, unknown
   emails, forged and missing cookies, and audit entries written during the run.
 - `google-linking.mts`: 6 of 6 — including six simultaneous first sign-ins with different Google
   identities, of which exactly one is linked.
-- MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop.
-- The copier: all 28 tables, document counts matching row counts.
+- `account.mjs`: 25 of 25 — profile and manager lookup, phone updates (and `updated_at` moving),
+  notifications listed newest-first and only your own, marking read without touching another
+  employee's, read-all, and profile photos: upload, the same bytes back, replace, a fake image
+  refused, delete, and four simultaneous uploads leaving no orphaned files on disk.
+- MySQL mode unchanged: typecheck, lint, 79 server tests, 15 policy tests, e2e 32 desktop and 33 mobile.
+- The copier: all 29 tables, document counts matching row counts.
 
 ## What this does not do
 

@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { query, transaction } from '../db.mts';
-import { dataBackend, firestore, utcNow, parseUtc } from './firestore.mts';
+import { dataBackend, firestore, utcNow, parseUtc, stamped } from './firestore.mts';
 
 const EMPLOYEE_FIELDS = [
   'id',
@@ -149,7 +149,8 @@ export async function claimGoogleSignIn(email: string, subject: string) {
       const doc = snap.docs[0];
       const data: any = doc.data();
       if (data.google_subject && data.google_subject !== subject) throw mismatch();
-      if (!data.google_subject) tx.update(doc.ref, { google_subject: subject });
+      if (!data.google_subject)
+        tx.update(doc.ref, stamped('employees', { google_subject: subject }));
       return pick({ id: doc.id, ...data });
     });
   }
@@ -368,9 +369,7 @@ export async function signOutEverywhere(employeeId: string) {
     await db
       .collection('employees')
       .doc(employeeId)
-      .update({
-        session_version: FieldValue.increment(1),
-      });
+      .update(stamped('employees', { session_version: FieldValue.increment(1) }));
     const snap = await db
       .collection('employee_sessions')
       .where('employee_id', '==', employeeId)
