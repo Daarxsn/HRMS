@@ -113,7 +113,7 @@ check(
   'works_as is only for administrators, and only EMPLOYEE or INTERN',
   [
     ['B-1,Wrong Role,a@check.test,EMPLOYEE,,,,,,,,,,INTERN', /only for administrators/],
-    ['B-1,Wrong Value,a@check.test,ADMIN,,,,,,,,,,BOSS', /must be EMPLOYEE, INTERN or empty/],
+    ['B-1,Wrong Value,a@check.test,ADMIN,,,,,,,,,,BOSS', /must be EMPLOYEE, INTERN, NONE or empty/],
     ['B-1,Has Leave,a@check.test,ADMIN,,,,,,,,,4,INTERN', /interns have no Earned Leave/],
   ].every(([line, message]) => message.test(run([WORKS, line]).text)),
 );
@@ -139,6 +139,18 @@ const clash = run([HEAD, 's-01,Other,other@check.test,EMPLOYEE,,,,,2026-11-02,,,
 check(
   'a code that belongs to someone else is refused',
   /already belongs to Meera Head/.test(clash.text) && (await people()) === 4,
+);
+
+const startsOn = (await row('system_settings', { setting_key: 'attendance_starts_on' }))
+  ?.setting_value;
+check(
+  'attendance counts from today, in India, unless told otherwise',
+  startsOn === new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10),
+  startsOn,
+);
+check(
+  'an administrator in the list is tracked as an employee',
+  (await rows('employees', { role: 'SUPER_ADMIN' })).every((e) => e.works_as === 'EMPLOYEE'),
 );
 
 // ---- the HRMS works from there

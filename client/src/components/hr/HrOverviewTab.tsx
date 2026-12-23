@@ -40,7 +40,6 @@ export function Overview({
           />
           <Metric label="Active admins" value={o?.headcount?.admins || 0} />
           <Metric label="Late entries · 30d" value={o?.attendance30d?.late || 0} />
-          <Metric label="Absences · 30d" value={o?.attendance30d?.absent || 0} />
           <Metric
             label="Onboarding completion"
             value={tasks ? Math.round((done * 100) / tasks) + '%' : '0%'}
@@ -102,7 +101,7 @@ export function Overview({
         <div className="card-heading">
           <div>
             <h2>Attendance trend</h2>
-            <p>Presence, late entries and absences over six months.</p>
+            <p>Presence and late entries over six months. Absences are in Reports.</p>
           </div>
         </div>
         <div className="trend-list">
@@ -124,13 +123,6 @@ export function Overview({
                     } as React.CSSProperties
                   }
                 />
-                <i
-                  style={
-                    {
-                      '--absent': trendWidth(m.absent, o?.attendanceTrend || []),
-                    } as React.CSSProperties
-                  }
-                />
               </div>
               <b>{m.present}</b>
             </div>
@@ -144,10 +136,6 @@ export function Overview({
           <span>
             <i />
             Late
-          </span>
-          <span>
-            <i />
-            Absent
           </span>
         </div>
       </section>

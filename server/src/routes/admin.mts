@@ -14,7 +14,7 @@ import {
   requireSuperAdmin,
 } from '../security.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
-import { assertNotOwnRequest, worksAsIntern } from '../people.mts';
+import { assertNotOwnRequest, countedFrom, worksAs, worksAsIntern } from '../people.mts';
 import {
   attendanceStatus,
   hasPassedAbsenceCutoff,
@@ -92,6 +92,16 @@ const emailTestLimiter = rateLimit({
   keyGenerator: (req) => `admin-email-test:${req.user.id}`,
 });
 
+/** Someone promoted to administrator keeps their attendance and leave, under the rules they had. */
+function keepTracking(changes: Record<string, any>, target: any) {
+  if (
+    ['SUPER_ADMIN', 'ADMIN'].includes(changes.role) &&
+    ['EMPLOYEE', 'INTERN'].includes(target.role) &&
+    changes.works_as === undefined
+  )
+    changes.works_as = worksAs(target);
+}
+
 async function effectiveAttendance(from, to, preloaded?: any) {
   const fromDate = new Date(`${from}T12:00:00Z`);
   const toDate = new Date(`${to}T12:00:00Z`);
@@ -107,8 +117,14 @@ async function effectiveAttendance(from, to, preloaded?: any) {
       status: 400,
     });
   }
-  const { records, people, leaves, wfh, customHolidays, scheduleExceptions } =
-    preloaded || (await getAttendanceData(from, to));
+  const [data, startsOn] = await Promise.all([
+    preloaded || getAttendanceData(from, to),
+    getSetting('attendance_starts_on'),
+  ]);
+  const { records, people, leaves, wfh, customHolidays, scheduleExceptions } = data;
+  const firstDay = new Map<string, string | null>(
+    people.map((person) => [person.id, countedFrom(person.joined_on, startsOn)]),
+  );
   const holidays = new Set(customHolidays.map((x) => x.date));
   for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++)
     for (const [month, day] of [
@@ -132,7 +148,7 @@ async function effectiveAttendance(from, to, preloaded?: any) {
     if (date > today || !isScheduledWorkday(date, holidays)) continue;
     const isPast = date < today;
     for (const person of people) {
-      if (date < person.joined_on || present.has(`${person.id}:${date}`)) continue;
+      if (date < (firstDay.get(person.id) || '') || present.has(`${person.id}:${date}`)) continue;
       const scheduledStart =
         approvedStartByEmployeeDate.get(`${person.id}:${date}`) || POLICY.standardStart;
       const absenceCutoff =
@@ -425,6 +441,8 @@ router.post(
         wfhEnabled: z.boolean().default(false),
         joinedOn: dateSchema.optional(),
         probationEndDate: dateSchema.nullable().optional(),
+        // Administrators are tracked like everyone else; null is for a shared account.
+        worksAs: z.enum(['EMPLOYEE', 'INTERN']).nullable().default('EMPLOYEE'),
       }),
       req.body,
     );
@@ -451,6 +469,7 @@ router.post(
       phone: input.phone || null,
       joined,
       probation,
+      worksAs: ['SUPER_ADMIN', 'ADMIN'].includes(role) ? input.worksAs : null,
       wfh: input.wfhEnabled,
       history: {
         title: input.title || input.position || 'Employee',
@@ -525,6 +544,7 @@ router.patch(
         const targetIsSuperAdmin =
           target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN';
         const actorIsSuperAdmin = isSuperAdmin(req.user);
+        keepTracking(changes, target);
         if (input.worksAs !== undefined && !actorIsSuperAdmin)
           throw Object.assign(
             new Error('Only a Super Administrator can change who also works as staff.'),
@@ -599,9 +619,10 @@ router.put(
     const targetId = req.params.id;
     const newRole = input.role;
 
+    const changes: Record<string, any> = { role: newRole, user_type: newRole };
     const changedTarget = await updateEmployee(
       targetId,
-      { role: newRole, user_type: newRole },
+      changes,
       async (target, countActiveSuperAdmins) => {
         // Guard 1: Target existence and active status
         if (!target) {
@@ -612,6 +633,7 @@ router.put(
             status: 400,
           });
         }
+        keepTracking(changes, target);
 
         const targetIsSuperAdmin =
           target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN';
@@ -1136,6 +1158,7 @@ router.put(
         leave_casual_sl_entitlement: z.number().int().min(0).max(30).optional(),
         leave_earned_entitlement: z.number().int().min(0).max(30).optional(),
         leave_floating_entitlement: z.number().int().min(0).max(15).optional(),
+        attendance_starts_on: dateSchema.optional(),
       })
       .refine((x) => Object.keys(x).length > 0, 'Change at least one setting.');
     const input = validate(schema, req.body);
@@ -1269,7 +1292,7 @@ async function leaveAttendanceSummary(
         from,
         to,
         today,
-        joinedOn: person.attendance_from,
+        joinedOn: countedFrom(person.attendance_from, settings.attendance_starts_on),
         lastWorkingDate: person.status === 'INACTIVE' ? person.last_working_date : null,
         holidays,
         records: (recordsBy.get(person.id) ?? []).map((r) => ({

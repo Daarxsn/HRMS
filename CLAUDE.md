@@ -70,7 +70,7 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 ### Auth & RBAC
 
 - Google Sign-In only, against a provisioned-employee allowlist (no domain rule). Session is a signed JWT in an HTTP-only cookie, backed by an `employee_sessions` row; logout bumps `session_version` for server-side revocation. `requireAuth` in `security.mts`.
-- An ADMIN or SUPER_ADMIN with `employees.works_as` set to EMPLOYEE or INTERN is also staff: `people.mts` decides who counts as staff (`worksAs`, `staffSql`, `staffFilter`), so never test `role IN ('EMPLOYEE','INTERN')` directly. `joined_on` may be null until the person enters it at first sign-in, and nobody may decide their own request (`assertNotOwnRequest`).
+- An ADMIN or SUPER_ADMIN with `employees.works_as` set to EMPLOYEE (the default for new administrators) or INTERN is also staff: `people.mts` decides who counts as staff (`worksAs`, `staffSql`, `staffFilter`), so never test `role IN ('EMPLOYEE','INTERN')` directly. `joined_on` may be null until the person enters it at first sign-in, attendance is counted from the setting `attendance_starts_on` (`countedFrom`), and nobody may decide their own request (`assertNotOwnRequest`).
 - Roles live in `security.mts`: `isAdmin` / `isSuperAdmin` / `isIntern`, `platformFor` (`ADMIN` vs `PEOPLE`), and `accessFor` which returns the capability list that gates both platforms. Add new capabilities there, not ad hoc per route.
 - Demo sign-in (`/api/auth/demo`) is hard-disabled unless `NODE_ENV!=='production'` and `DEMO_AUTH_ENABLED==='true'`; used only for seeded E2E.
 

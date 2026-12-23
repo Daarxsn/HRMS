@@ -16,7 +16,7 @@ import {
   signToken,
 } from '../src/security.mts';
 import { internLeaveEntitlement, calculateTenureMonths, probationAfter } from '../src/policy.mts';
-import { assertNotOwnRequest, attendanceFrom, worksAs } from '../src/people.mts';
+import { assertNotOwnRequest, attendanceFrom, countedFrom, worksAs } from '../src/people.mts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migration016 = fs.readFileSync(
@@ -381,6 +381,13 @@ test('An administrator is staff only when works_as says so, and keeps their acce
   assert.equal(access.platform, 'ADMIN');
   assert.ok(access.capabilities.includes('leave'));
   assert.ok(!accessFor(superAdmin).capabilities.includes('leave'));
+});
+
+test('No day before the HRMS went live is counted', () => {
+  assert.equal(countedFrom('2026-09-01', '2026-12-23'), '2026-12-23');
+  assert.equal(countedFrom('2027-02-01', '2026-12-23'), '2027-02-01');
+  assert.equal(countedFrom('2026-09-01', null), '2026-09-01');
+  assert.equal(countedFrom(null, null), null);
 });
 
 test('Nobody decides their own request', () => {

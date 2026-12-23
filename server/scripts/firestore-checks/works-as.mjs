@@ -13,13 +13,14 @@ const weekday = (from) => {
   while ([0, 6].includes(new Date(`${day(n)}T12:00:00Z`).getUTCDay())) n++;
   return day(n);
 };
-const create = async (n, userType) => {
+const create = async (n, userType, worksAs) => {
   const email = `works.${n}.${run}@check.test`;
   const r = await call(om, 'POST', '/admin/users', {
     employeeCode: `WA-${run}-${n}`,
     fullName: `Works ${n}`,
     email,
     userType,
+    worksAs,
     position: 'Tester',
     joinedOn: '2026-01-05',
   });
@@ -28,11 +29,11 @@ const create = async (n, userType) => {
 };
 
 // ---- an administrator who works as an intern
-const boss = await create('boss', 'SUPER_ADMIN');
+const boss = await create('boss', 'SUPER_ADMIN', null);
 const me = async () => (await call(boss.cookie, 'GET', '/auth/me')).body.user;
-check('by default an administrator is not staff', (await me()).worksAs === null);
+check('a shared administrator account is not staff', (await me()).worksAs === null);
 check('and cannot take leave', (await call(boss.cookie, 'GET', '/leave/balances')).status === 403);
-const plain = await create('plain', 'ADMIN');
+const plain = await create('plain', 'ADMIN', null);
 check(
   'an ordinary administrator cannot set who works as staff',
   (await call(plain.cookie, 'PATCH', `/admin/users/${plain.id}`, { worksAs: 'INTERN' })).status ===
@@ -136,6 +137,75 @@ check(
   'turning it off removes staff access',
   (await call(boss.cookie, 'GET', '/leave/balances')).status === 403,
 );
+
+// ---- administrators are tracked unless told otherwise
+const usual = await create('usual', 'ADMIN');
+check(
+  'a new administrator is tracked as an employee',
+  (await call(usual.cookie, 'GET', '/auth/me')).body.user.worksAs === 'EMPLOYEE',
+);
+for (const [n, path, body] of [
+  ['upa', (id) => ['PATCH', `/admin/users/${id}`], { userType: 'ADMIN' }],
+  ['upb', (id) => ['PUT', `/admin/employees/${id}/role`], { role: 'ADMIN' }],
+]) {
+  const intern = await create(n, 'INTERN');
+  const changed = await call(om, ...path(intern.id), body);
+  const after = await row('employees', { id: intern.id });
+  check(
+    'an intern made administrator stays tracked under intern rules',
+    changed.status === 200 && after.role === 'ADMIN' && after.works_as === 'INTERN',
+    [changed.status, after.works_as],
+  );
+}
+
+// ---- nothing counts before the day the HRMS went live
+const old = await create('old', 'EMPLOYEE'); // joined in January 2026
+const absences = async () => ({
+  list: (await report(day(-60), today)).records.filter(
+    (r) => r.employee_id === old.id && r.status === 'ABSENT' && String(r.attendance_date) < today,
+  ),
+  own: (
+    await call(old.cookie, 'GET', `/attendance?from=${day(-60)}&to=${today}`)
+  ).body.records.filter((r) => r.status === 'ABSENT' && String(r.attendance_date) < today),
+  total: (
+    await call(om, 'GET', `/admin/leave-attendance-summary?from=${day(-60)}&to=${today}`)
+  ).body.rows.find((r) => r.employeeId === old.id).attendance,
+});
+const without = await absences();
+check(
+  'the three attendance views agree on absences',
+  without.list.length > 0 &&
+    without.list.length === without.own.length &&
+    without.list.length === without.total.absent,
+  [without.list.length, without.own.length, without.total.absent],
+);
+const startOn = (cookie, date) =>
+  call(cookie, 'PUT', '/admin/settings', { attendance_starts_on: date });
+check(
+  'an administrator cannot set the first day',
+  (await startOn(usual.cookie, today)).status === 403,
+);
+check('a wrong date is refused', (await startOn(om, '2026-02-30')).status === 400);
+check('a super admin sets it to today', (await startOn(om, today)).status === 200);
+const live = await absences();
+check(
+  'someone who joined months earlier has no absences before it',
+  live.list.length === 0 && live.own.length === 0 && live.total.absent === 0,
+  [live.list.length, live.own.length, live.total],
+);
+check('and today is the only working day counted', live.total.workingDays <= 1, live.total);
+await startOn(om, day(-7));
+const week = await absences();
+check(
+  'days after it do count, in all three views',
+  week.list.length > 0 &&
+    week.list.length < without.list.length &&
+    week.list.every((r) => String(r.attendance_date).slice(0, 10) >= day(-7)) &&
+    week.own.length === week.list.length &&
+    week.total.absent === week.list.length,
+  [week.list.length, week.own.length, week.total],
+);
+await startOn(om, '2020-01-01');
 
 // ---- entering a joining date once
 const newcomer = await create('new', 'EMPLOYEE');

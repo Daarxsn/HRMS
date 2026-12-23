@@ -16,6 +16,7 @@ import {
   startExit,
 } from '../store/attendance-store.mts';
 import { getSetting, hasApprovedWfh, isFixedHoliday } from '../store/workplace-store.mts';
+import { countedFrom } from '../people.mts';
 import { requireAuth, audit, notifyAdmins, requirePeople, isAdmin } from '../security.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
 import { htmlEscape } from '../mailer.mts';
@@ -147,8 +148,12 @@ router.get(
       throw Object.assign(new Error('Choose a valid date range of no more than one year.'), {
         status: 400,
       });
-    const { rows, leaves, remoteDays, holidays, joinedOn, scheduleExceptions } =
-      await getHistoryData(req.user.id, date, to);
+    const [history, startsOn] = await Promise.all([
+      getHistoryData(req.user.id, date, to),
+      getSetting('attendance_starts_on'),
+    ]);
+    const { rows, leaves, remoteDays, holidays, joinedOn, scheduleExceptions } = history;
+    const firstDay = countedFrom(joinedOn, startsOn) || '';
     const holidaySet = new Set(holidays.map((x) => x.date));
     for (let year = Number(date.slice(0, 4)); year <= Number(to.slice(0, 4)); year++)
       for (const [month, day] of [
@@ -173,7 +178,7 @@ router.get(
       if (
         day > today ||
         !isScheduledWorkday(day, holidaySet) ||
-        day < (joinedOn || '') ||
+        day < firstDay ||
         existing.has(day)
       )
         continue;

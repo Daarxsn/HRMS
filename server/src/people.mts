@@ -36,6 +36,18 @@ export function attendanceFrom(person: any): string | null {
 export const attendanceFromSql = (alias = '') =>
   `DATE_FORMAT(COALESCE(${alias}joined_on, DATE(${alias}created_at + INTERVAL 330 MINUTE)),'%Y-%m-%d')`;
 
+/**
+ * The first day to count for someone: `from`, but never before the HRMS went live (the setting
+ * attendance_starts_on). Earlier days have no records here, so they would all look like absences.
+ */
+export function countedFrom(from: unknown, startsOn: unknown): string | null {
+  const day = (value: unknown) => {
+    const text = String(value ?? '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : '';
+  };
+  return [day(from), day(startsOn)].sort()[1] || null;
+}
+
 /** Nobody, whatever their access, decides a request they made themselves. */
 export function assertNotOwnRequest(employeeId: unknown, reviewerId: unknown) {
   if (String(employeeId) === String(reviewerId))

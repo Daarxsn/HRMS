@@ -59,6 +59,7 @@ export default function SettingsClient() {
         geofence_meters: settings.geofence_meters,
         gps_max_accuracy_meters: settings.gps_max_accuracy_meters,
         wfh_monthly_cap: settings.wfh_monthly_cap,
+        attendance_starts_on: settings.attendance_starts_on,
       });
       setSettingsAvailable(true);
     } else {
@@ -113,7 +114,8 @@ export default function SettingsClient() {
         if (raw === '' || !Number.isFinite(value) || value < min || value > max)
           throw new Error(`${label} must be a number between ${min} and ${max}.`);
       }
-      const body = { ...form, ...numeric };
+      const body: Record<string, unknown> = { ...form, ...numeric };
+      if (!body.attendance_starts_on) delete body.attendance_starts_on;
       await put('/admin/settings', body);
       notify('Office settings saved.');
       await load();
@@ -252,6 +254,16 @@ export default function SettingsClient() {
                     />
                   </label>
                 </div>
+                <label className="form-field">
+                  <span>Attendance counts from</span>
+                  <input
+                    type="date"
+                    value={form.attendance_starts_on ?? ''}
+                    onChange={(e) => set('attendance_starts_on', e.target.value)}
+                    required={Boolean(form.attendance_starts_on)}
+                  />
+                  <small>The day the HRMS went live. No one is marked absent before it.</small>
+                </label>
                 <div className="locked-policy">
                   <span>
                     <Clock3 size={16} />

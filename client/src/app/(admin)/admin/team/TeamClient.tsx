@@ -966,23 +966,23 @@ function PersonDrawer({
 
         {isSuperAdmin && ['SUPER_ADMIN', 'ADMIN'].includes(person.role) && (
           <label className="form-field">
-            <span>Also works as</span>
+            <span>Attendance and leave</span>
             <div className="select-wrap">
               <select
                 value={person.works_as || ''}
                 onChange={(e) => onUpdate(person, { worksAs: e.target.value || null })}
                 disabled={busy}
-                aria-label="Also works as"
+                aria-label="Attendance and leave"
               >
-                <option value="">Administrator only</option>
-                <option value="EMPLOYEE">Employee</option>
-                <option value="INTERN">Intern</option>
+                <option value="EMPLOYEE">Employee rules</option>
+                <option value="INTERN">Intern rules</option>
+                <option value="">Not tracked (shared account)</option>
               </select>
               <ChevronDown size={14} />
             </div>
             <small>
-              Keeps their administrator access, and adds their own attendance, leave and requests
-              under these rules.
+              Their administrator access stays the same. Not tracked means they are left out of
+              attendance and reports.
             </small>
           </label>
         )}

@@ -26,13 +26,16 @@ holds personal details. Open it in Excel, replace the two example rows, and save
 | `date_of_birth`        |        | Used for the birthday pass                                                                                  |
 | `wfh_enabled`          |        | `yes` allows working from home at any time. Empty means no                                                  |
 | `earned_leave_balance` |        | Earned Leave days left on **31 December 2026**, in whole or half days, up to 30. Leave it empty for interns |
-| `works_as` | | Only for administrators: `INTERN` or `EMPLOYEE` also gives them their own attendance, leave and reports under those rules. They keep their access |
+| `works_as` | | Only for administrators, who check in, take leave and appear in reports like everyone else. Empty means employee rules, `INTERN` means intern rules, `NONE` is for a shared account that is not a person |
 
 People whose phone or joining date is empty fill it in when they first sign in. Saving the joining date also sets
 their probation and the Earned Leave balance for 31 December 2026, counted from the date. Only an administrator can
-change the date afterwards, on the People screen. Untracked administrators can skip the form.
+change the date afterwards, on the People screen. A shared account (`NONE`) can skip the form.
 
 Nobody can approve their own request, whatever their access.
+
+Attendance counts from the day the list is written, or from `--attendance-from=2026-12-23`. Nobody is marked absent
+before that day, however early they joined. A Super Admin can change it under Office settings.
 
 How leave behaves after a fresh start:
 

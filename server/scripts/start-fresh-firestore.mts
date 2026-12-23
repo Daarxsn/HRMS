@@ -4,6 +4,8 @@
 //   node --experimental-strip-types scripts/start-fresh-firestore.mts staff.csv                  (check only)
 //   node --experimental-strip-types scripts/start-fresh-firestore.mts staff.csv --to-production  (write)
 //
+// --attendance-from=2026-12-23 is the first day that counts for attendance; it is today if left out.
+//
 // The columns are explained in docs/FIREBASE-FRESH-START.md. Nothing is written unless the whole file
 // is valid. Running it again is safe: it adds what is missing and never changes what is there.
 //
@@ -15,7 +17,7 @@ process.env.DATA_BACKEND = 'firestore';
 const { firestore, utcNow } = await import('../src/store/firestore.mts');
 const { createEmployee } = await import('../src/store/admin-store.mts');
 const { audit } = await import('../src/security.mts');
-const { probationAfter } = await import('../src/policy.mts');
+const { indiaDate, probationAfter } = await import('../src/policy.mts');
 
 const stop = (...lines: string[]): never => {
   console.error(lines.join('\n'));
@@ -24,7 +26,11 @@ const stop = (...lines: string[]): never => {
 const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith('--'));
 const unknown = args.filter(
-  (a) => a.startsWith('--') && a !== '--to-production' && a !== '--write',
+  (a) =>
+    a.startsWith('--') &&
+    a !== '--to-production' &&
+    a !== '--write' &&
+    !a.startsWith('--attendance-from='),
 );
 if (!file || unknown.length)
   stop('Usage: start-fresh-firestore.mts <staff.csv> [--to-production]', ...unknown);
@@ -38,6 +44,10 @@ if (toProduction && emulator)
 if (args.includes('--write') && !emulator)
   stop('To write to the real project, use --to-production.');
 const write = toProduction || args.includes('--write');
+
+const startArg = args.find((a) => a.startsWith('--attendance-from='))?.split('=')[1];
+const attendanceFrom = startArg === undefined ? indiaDate() : parseDate(startArg);
+if (!attendanceFrom) stop(`"${startArg}" is not a date like 2026-12-23.`);
 
 /** CSV as Excel saves it: quoted fields may hold commas, line breaks and doubled quotes. */
 function parseCsv(text: string): string[][] {
@@ -182,11 +192,12 @@ const people = lines.map((cells, index) => {
   if (!Number.isFinite(leave) || leave < 0 || leave > ceiling || !Number.isInteger(leave * 2))
     bad(`earned_leave_balance must be 0 to ${ceiling}, in whole or half days.`);
   if (role === 'INTERN' && leave > 0) bad('interns have no Earned Leave. Leave the balance empty.');
-  const works = r.works_as ? r.works_as.toUpperCase() : null;
-  if (works && !['EMPLOYEE', 'INTERN'].includes(works))
-    bad('works_as must be EMPLOYEE, INTERN or empty.');
-  else if (works && !['SUPER_ADMIN', 'ADMIN'].includes(role))
-    bad('works_as is only for administrators. Leave it empty.');
+  // Administrators check in and take leave like everyone else, unless this says NONE.
+  const isAdministrator = ['SUPER_ADMIN', 'ADMIN'].includes(role);
+  const works = (r.works_as || '').toUpperCase() || (isAdministrator ? 'EMPLOYEE' : null);
+  if (works && !['EMPLOYEE', 'INTERN', 'NONE'].includes(works))
+    bad('works_as must be EMPLOYEE, INTERN, NONE or empty.');
+  else if (works && !isAdministrator) bad('works_as is only for administrators. Leave it empty.');
   if (works === 'INTERN' && leave > 0)
     bad('interns have no Earned Leave. Leave the balance empty.');
   const position = text('position', 2, 120, 'Employee');
@@ -204,7 +215,7 @@ const people = lines.map((cells, index) => {
     birth,
     wfh: wfh === 'yes' || wfh === 'true',
     leave,
-    worksAs: works,
+    worksAs: works === 'NONE' ? null : works,
   };
 });
 if (!people.length) problems.push('The file has no people in it.');
@@ -216,7 +227,8 @@ console.table(
     name: p.name,
     email: p.email,
     role: p.role,
-    'works as': p.worksAs || '-',
+    'attendance as':
+      p.worksAs || (['EMPLOYEE', 'INTERN'].includes(p.role) ? p.role : 'not tracked'),
     joined: p.joined ? spoken(p.joined) : 'asked at sign-in',
     'probation ends': spoken(p.probation),
     born: spoken(p.birth),
@@ -224,6 +236,7 @@ console.table(
     EL: p.leave,
   })),
 );
+console.log(`Attendance counts from ${spoken(attendanceFrom)}.`);
 if (!write) {
   if (!people.some((p) => p.role === 'SUPER_ADMIN'))
     console.log('Note: a new HRMS needs at least one SUPER_ADMIN in this list.');
@@ -278,6 +291,17 @@ const wanted: Array<[string, string, Record<string, unknown>]> = [
 // everyone too much. It is counted from 2027, on top of the balances in the file (31 December 2026).
 const from = wanted.find(([, key]) => key === 'leave_el_carry_from_year')!;
 from[2].setting_value = '2027';
+// Attendance before the HRMS went live is not in the database either, so those days are not absences.
+wanted.push([
+  'system_settings',
+  'attendance_starts_on',
+  {
+    setting_key: 'attendance_starts_on',
+    setting_value: attendanceFrom,
+    updated_by: null,
+    updated_at: now,
+  },
+]);
 const added = await db.runTransaction(async (tx) => {
   const refs = wanted.map(([table, key]) => db.collection(table).doc(key));
   const found = await tx.getAll(...refs);

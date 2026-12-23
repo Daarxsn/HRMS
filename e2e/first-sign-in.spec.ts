@@ -5,12 +5,17 @@ const signIn = async (page: Page, email: string) =>
   expect((await page.request.post(`${apiBase}/auth/demo`, { data: { email } })).ok()).toBeTruthy();
 
 /** Adds a person as the seeded super administrator, then signs in as them. */
-async function newPerson(page: Page, userType: string, changes?: Record<string, unknown>) {
+async function newPerson(
+  page: Page,
+  userType: string,
+  changes?: Record<string, unknown>,
+  worksAs?: null,
+) {
   const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
   const email = `first.${run}@example.test`;
   await signIn(page, 'om.admin@example.test');
   const made = await page.request.post(`${apiBase}/admin/users`, {
-    data: { employeeCode: `E2E-${run}`, fullName: 'Nia Newcomer', email, userType },
+    data: { employeeCode: `E2E-${run}`, fullName: 'Nia Newcomer', email, userType, worksAs },
   });
   expect(made.status()).toBe(201);
   const { id } = await made.json();
@@ -49,8 +54,8 @@ test('a new person completes their details once', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Welcome, Nia' })).toHaveCount(0);
 });
 
-test('an administrator who is not tracked can skip the form', async ({ page }) => {
-  await newPerson(page, 'ADMIN');
+test('a shared administrator account can skip the form', async ({ page }) => {
+  await newPerson(page, 'ADMIN', undefined, null);
   await page.goto('/admin');
   await page.getByRole('button', { name: 'Not now' }).click();
   await expect(page.locator('#primary-navigation')).toBeAttached();
