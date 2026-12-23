@@ -11,6 +11,12 @@ export type ObjectStorageReadiness = {
 };
 const usesVercelBlob = () => process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
 
+// A linked store gives the deployment either a read/write token or, for newer projects, only the store's
+// id: @vercel/blob then signs in with the deployment's own identity, which exists only on Vercel.
+const hasBlobCredentials = () =>
+  Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim()) ||
+  (process.env.VERCEL === '1' && Boolean(process.env.BLOB_STORE_ID?.trim()));
+
 export function getObjectStorageReadiness(): ObjectStorageReadiness {
   if (!usesVercelBlob())
     return {
@@ -18,7 +24,7 @@ export function getObjectStorageReadiness(): ObjectStorageReadiness {
       provider: 'local-private-filesystem',
       detail: 'Local private document storage is available for this non-production runtime.',
     };
-  if (!process.env.BLOB_READ_WRITE_TOKEN?.trim())
+  if (!hasBlobCredentials())
     return {
       status: 'FAIL',
       provider: 'vercel-blob-private',

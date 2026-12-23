@@ -76,7 +76,7 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 
 ### Side-effect services
 
-- **File storage** (`object-storage.mts`): local `server/private-uploads/` outside production; Vercel Blob (private) when `NODE_ENV=production` or on Vercel, which requires `BLOB_READ_WRITE_TOKEN`. Readiness is reported on `/api/health/ready`.
+- **File storage** (`object-storage.mts`): local `server/private-uploads/` outside production; Vercel Blob (private) when `NODE_ENV=production` or on Vercel, which requires `BLOB_STORE_ID` (on Vercel only) or `BLOB_READ_WRITE_TOKEN`. Readiness is reported on `/api/health/ready`.
 - **Email** is a durable outbox, not inline sends: request flows enqueue rows (`email-outbox.mts`, retry with backoff, row leases) that are drained either by `worker:email` or, on serverless, by a cron hitting `/api/internal/email-outbox` guarded by `EMAIL_OUTBOX_CRON_SECRET` (`.github/workflows/email-outbox-worker.yml`). Delivery is SMTP (`mailer.mts`); routing rules live in `email-routing.mts`.
 - Boot fails fast in production: `index.mts` calls `assertProductionConfiguration` (`JWT_SECRET` ≥32 bytes, `APP_ORIGIN`, `GOOGLE_CLIENT_ID`) and `db.mts` throws without `DB_NAME`/`DB_USER`/`DB_PASSWORD`.
 

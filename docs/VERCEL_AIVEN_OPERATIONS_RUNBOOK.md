@@ -24,7 +24,7 @@ Set server-side variables in the Vercel project environment. Do not prefix secre
 | `DB_SSL_CA` | CA material only if using `VERIFY_CA`; keep secret server-side |
 | `DB_CONNECTION_LIMIT`, `DB_MAX_IDLE`, `DB_TRANSACTION_RETRIES` | Explicitly reviewed runtime pool/retry values; do not change without measurements |
 | `OFFICE_NETWORK_IPS` | Semicolon-separated stable public office egress IPs; no private LAN IPs |
-| `BLOB_READ_WRITE_TOKEN` | Required when using Vercel Blob private object storage; never expose to browser |
+| `BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN` | One is required for Vercel Blob private object storage; Vercel adds it when the store is linked. Never expose the token to the browser |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Server-side SMTP delivery configuration |
 | `SMTP_REQUIRED` | Use `true` when production notification delivery is required |
 | `HR_NOTIFICATION_EMAIL` | Designated HR recipient, if required by current notification policy |
