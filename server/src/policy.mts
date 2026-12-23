@@ -163,6 +163,26 @@ export function hasPassedAbsenceCutoff(
   return hour * 60 + minute + second / 60 > cutoffMinutes;
 }
 
+/** What HR made of a very late check-in. PENDING until they decide. */
+export type LateReview = 'PENDING' | 'HALF_DAY' | 'FULL_DAY' | 'LATE_ONLY';
+
+/**
+ * Whether HR has to decide what a check-in counts as: it was late and came after the absence cutoff
+ * (10:30, or 90 minutes after an approved later start). Extra work on a Sunday never does.
+ */
+export function needsLateReview(c: {
+  date: string;
+  checkIn: Date | string;
+  status: string;
+  approvedStart?: string | null;
+}): boolean {
+  if (c.status !== 'LATE_ENTRY' || !isScheduledWorkday(c.date)) return false;
+  const at = indiaParts(c.checkIn);
+  // A night shift corrected to the following day is past any cutoff.
+  if (`${at.year}-${at.month}-${at.day}` > c.date) return true;
+  return hasPassedAbsenceCutoff(`${at.hour}:${at.minute}`, c.approvedStart);
+}
+
 export function earnedLeaveAccrualForEmployment(
   asOfDate: string,
   joinedOn: string | null | undefined,
@@ -492,6 +512,7 @@ export type AttendanceDay = {
   checkOutAt: string | Date | null;
   status: string | null;
   checkInMethod: string | null;
+  lateReview?: LateReview | null;
 };
 export type ApprovedLeaveSpan = {
   startDate: string;
@@ -503,7 +524,9 @@ export type ApprovedLeaveSpan = {
  * Attendance counts for [from, to] (to is clamped to today, from to the joining date and `to`
  * to the last working date). Only scheduled workdays count: Mon-Sat minus company and national holidays.
  * `absent` is a workday strictly before today with no check-in, less any approved leave covering it
- * (a half-day leave with no check-in is 0.5 absent).
+ * (a half-day leave with no check-in is 0.5 absent). A late arrival HR made a half or full day off
+ * moves that much from present to absent, and is then not also counted as a short half day.
+ * `awaitingHr` is how many late arrivals still have no decision; they count as present until then.
  */
 export function summarizeAttendance(input: {
   from: string;
@@ -530,6 +553,7 @@ export function summarizeAttendance(input: {
     halfDays: 0,
     leaveDays: 0,
     absent: 0,
+    awaitingHr: 0,
   };
   if (start > end) return counts;
 
@@ -553,10 +577,17 @@ export function summarizeAttendance(input: {
     const record = checkedIn.get(date);
     if (record) {
       // Net out any approved leave on this date so present + leave + absent never exceeds 1.
-      counts.present += 1 - leave;
+      const off = Math.min(
+        1 - leave,
+        record.lateReview === 'FULL_DAY' ? 1 : record.lateReview === 'HALF_DAY' ? 0.5 : 0,
+      );
+      counts.present += 1 - leave - off;
+      counts.absent += off;
+      if (record.lateReview === 'PENDING') counts.awaitingHr += 1;
       if (record.status === 'LATE_ENTRY') counts.late += 1;
       if (record.checkInMethod === 'WFH') counts.wfh += 1;
       if (
+        !off &&
         record.checkOutAt &&
         isHalfDayShift(netWorkedMinutes(record.checkInAt, record.checkOutAt, lunch))
       )

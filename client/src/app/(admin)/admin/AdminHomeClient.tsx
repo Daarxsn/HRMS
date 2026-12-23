@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { get, post, formatDate, formatTime, initials } from '@/lib/api';
+import { lateArrivalNotice } from '@/lib/attendance-day';
 import { useApp, today } from '@/lib/app-context';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { isSuperAdminUser } from '@/lib/auth-utils';
@@ -136,9 +137,11 @@ function AdminSelfAttendanceCard() {
                 ? 'Remote check-out recorded.'
                 : 'Your administrator check-out is recorded.';
       notify(
-        result?.shortShiftReviewRequired
-          ? message + ' This was a short shift and has been flagged for review.'
-          : message,
+        result?.lateReview
+          ? `${message} ${lateArrivalNotice}`
+          : result?.shortShiftReviewRequired
+            ? message + ' This was a short shift and has been flagged for review.'
+            : message,
       );
     } catch (e: any) {
       setError(e.message);
@@ -537,7 +540,9 @@ export default function AdminHomeClient() {
                           ? 'WFH'
                           : item.type === 'correction'
                             ? 'Attendance correction'
-                            : 'Flex start'}{' '}
+                            : item.type === 'late'
+                              ? 'Late arrival'
+                              : 'Flex start'}{' '}
                       · {formatDate(item.date, { day: 'numeric', month: 'short' })}
                     </small>
                   </span>

@@ -103,6 +103,9 @@ export async function getHistoryData(employee: string, from: string, to: string)
           status: r.status,
           approved_start_time: r.approved_start_time ?? null,
           correction_pending: r.correction_pending ?? 0,
+          late_review: r.late_review ?? null,
+          late_reason: r.late_reason ?? null,
+          late_review_note: r.late_review_note ?? null,
         })),
       // Half-days included: they label the day ON_LEAVE rather than ABSENT. See admin.mts.
       leaves: docs(leaves)
@@ -126,7 +129,7 @@ export async function getHistoryData(employee: string, from: string, to: string)
   }
   const [rows, leaves, remoteDays, holidays, person, scheduleExceptions] = await Promise.all([
     query(
-      `SELECT id, attendance_date, check_in_at, check_out_at, check_in_method, check_out_method, status, approved_start_time, correction_pending
+      `SELECT id, attendance_date, check_in_at, check_out_at, check_in_method, check_out_method, status, approved_start_time, correction_pending, late_review, late_reason, late_review_note
       FROM attendance_records WHERE employee_id=:employee AND attendance_date BETWEEN :from AND :to ORDER BY attendance_date DESC, id DESC`,
       { employee, from, to },
     ),
@@ -212,7 +215,8 @@ const leaveCoversDayMessage =
  * Records today's check-in and its audit entry atomically. Serialises on the employee's request lock
  * (shared with leave and WFH, as MySQL shares the employee row), refuses a full-day leave on the date
  * and a second record for the day (also enforced by the one-record-per-day guard), and reports
- * earlier shifts left open, without changing them.
+ * earlier shifts left open, without changing them. `lateReview` asks HR to decide what the day counts
+ * as, unless approved leave already covers the morning.
  */
 export async function checkIn(c: {
   id: string;
@@ -225,6 +229,7 @@ export async function checkIn(c: {
   distance: number | null;
   status: string;
   approvedStart: string | null;
+  lateReview: boolean;
   ip: any;
   auditDetails: (previousOpenShifts: Array<{ id: string; attendance_date: string }>) => any;
 }) {
@@ -254,6 +259,15 @@ export async function checkIn(c: {
         ).empty
       )
         throw alreadyStarted();
+      const lateReview =
+        c.lateReview &&
+        !leaves.some(
+          (l) =>
+            l.half_day === 'FIRST' &&
+            l.status === 'APPROVED' &&
+            String(l.start_date) <= c.date &&
+            String(l.end_date) >= c.date,
+        );
       // Historical missing check-outs are HR exceptions, not a reason to refuse today's record.
       // They are reported, never modified.
       const previousOpenShifts = docs(
@@ -288,6 +302,11 @@ export async function checkIn(c: {
         status: c.status,
         approved_start_time: c.approvedStart,
         correction_pending: 0,
+        late_review: lateReview ? 'PENDING' : null,
+        late_reason: null,
+        late_review_note: null,
+        late_reviewed_by: null,
+        late_reviewed_at: null,
         created_at: now,
         updated_at: now,
       };
@@ -301,10 +320,11 @@ export async function checkIn(c: {
       });
       tx.set(audit.ref, audit.data);
       tx.set(lock, { touched_at: now });
-      return { previousOpenShifts };
+      return { previousOpenShifts, lateReview };
     });
   }
   let previousOpenShifts: Array<{ id: string; attendance_date: string }> = [];
+  let lateReview = false;
   await transaction(async (connection) => {
     // Serialize check-in against leave/WFH request creation and approval.
     await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
@@ -320,6 +340,13 @@ export async function checkIn(c: {
       { employee: c.employee, date: c.date },
     );
     if (existing[0]) throw alreadyStarted();
+    if (c.lateReview) {
+      const [morning] = await connection.execute(
+        `SELECT id FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND half_day='FIRST' AND start_date<=:date AND end_date>=:date LIMIT 1`,
+        { employee: c.employee, date: c.date },
+      );
+      lateReview = !morning[0];
+    }
     const [previousOpen] = await connection.execute(
       "SELECT id, DATE_FORMAT(attendance_date,'%Y-%m-%d') AS attendance_date FROM attendance_records WHERE employee_id=:employee AND attendance_date<:date AND check_out_at IS NULL ORDER BY attendance_date DESC, id DESC FOR UPDATE",
       { employee: c.employee, date: c.date },
@@ -329,8 +356,8 @@ export async function checkIn(c: {
       attendance_date: String(row.attendance_date).slice(0, 10),
     }));
     await connection.execute(
-      `INSERT INTO attendance_records (id, employee_id, attendance_date, check_in_at, check_in_method, check_in_latitude, check_in_longitude, check_in_accuracy_m, check_in_distance_m, status, approved_start_time)
-      VALUES (:id, :employee, :date, UTC_TIMESTAMP(), :method, :lat, :lon, :accuracy, :distance, :status, :approvedStart)`,
+      `INSERT INTO attendance_records (id, employee_id, attendance_date, check_in_at, check_in_method, check_in_latitude, check_in_longitude, check_in_accuracy_m, check_in_distance_m, status, approved_start_time, late_review)
+      VALUES (:id, :employee, :date, UTC_TIMESTAMP(), :method, :lat, :lon, :accuracy, :distance, :status, :approvedStart, :lateReview)`,
       {
         id: c.id,
         employee: c.employee,
@@ -342,6 +369,7 @@ export async function checkIn(c: {
         distance: c.distance,
         status: c.status,
         approvedStart: c.approvedStart,
+        lateReview: lateReview ? 'PENDING' : null,
       },
     );
     // Keep the attendance row and audit event atomic so a post-commit audit error cannot make a
@@ -358,7 +386,34 @@ export async function checkIn(c: {
       },
     );
   });
-  return { previousOpenShifts };
+  return { previousOpenShifts, lateReview };
+}
+
+/** Saves why someone was late, while HR has not decided yet. False if there is nothing to explain. */
+export async function saveLateReason(employee: string, id: string, reason: string) {
+  if (fs()) {
+    const db = firestore();
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(db.collection('attendance_records').doc(id));
+      const record: any = snap.data();
+      if (record?.employee_id !== employee || record.late_review !== 'PENDING') return false;
+      updateAttendance(tx, { ...record, id }, { late_reason: reason });
+      return true;
+    });
+  }
+  // Matched, not changed: sending the same reason again is not an error.
+  return transaction(async (connection) => {
+    const [found] = await connection.execute(
+      `SELECT id FROM attendance_records WHERE id=:id AND employee_id=:employee AND late_review='PENDING' FOR UPDATE`,
+      { id, employee },
+    );
+    if (!found[0]) return false;
+    await connection.execute('UPDATE attendance_records SET late_reason=:reason WHERE id=:id', {
+      id,
+      reason,
+    });
+    return true;
+  });
 }
 
 /**

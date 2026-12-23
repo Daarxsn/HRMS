@@ -12,6 +12,7 @@ import {
   lockRef,
 } from './firestore.mts';
 import { byId, docs } from './admin-store.mts';
+import type { LateReview } from '../policy.mts';
 import { createAttendance, updateAttendance } from './attendance-months.mts';
 
 const fs = () => dataBackend === 'firestore';
@@ -38,26 +39,30 @@ function clock12(time: string) {
 
 // ---------------------------------------------------------------- the queue
 
-/** Every pending request, each kind oldest first, with who asked and what a correction would change. */
+/**
+ * Every pending request, each kind oldest first, with who asked and what a correction would change.
+ * Late arrivals waiting for a decision are in it too, as type `late` with their attendance record's id.
+ */
 export async function listPendingRequests(): Promise<any[]> {
   if (fs()) {
     const db = firestore();
-    const pending = async (table: string) =>
-      docs(await db.collection(table).where('status', '==', 'PENDING').get()).sort(
+    const pending = async (table: string, column = 'status') =>
+      docs(await db.collection(table).where(column, '==', 'PENDING').get()).sort(
         (a, b) =>
           String(a.created_at).localeCompare(String(b.created_at)) ||
           String(a.id).localeCompare(String(b.id)),
       );
-    const [leave, wfh, correction, flex] = await Promise.all([
+    const [leave, wfh, correction, flex, late] = await Promise.all([
       pending(TABLES.leave),
       pending(TABLES.wfh),
       pending(TABLES.correction),
       pending(TABLES.flex),
+      pending('attendance_records', 'late_review'),
     ]);
     const [people, attachments, current] = await Promise.all([
       byId(
         'employees',
-        [...leave, ...wfh, ...correction, ...flex].map((r) => r.employee_id),
+        [...leave, ...wfh, ...correction, ...flex, ...late].map((r) => r.employee_id),
       ),
       byId(
         'attachments',
@@ -82,7 +87,7 @@ export async function listPendingRequests(): Promise<any[]> {
       current_check_in_at: null,
       current_check_out_at: null,
     };
-    const base = (r: any, type: RequestKind) => ({
+    const base = (r: any, type: RequestKind | 'late') => ({
       id: r.id,
       type,
       employee_id: r.employee_id,
@@ -130,9 +135,19 @@ export async function listPendingRequests(): Promise<any[]> {
         end_date: null,
         days: null,
       })),
+      ...late.filter(known).map((r) => ({
+        ...base(r, 'late'),
+        reason: r.late_reason ?? null,
+        category: 'Late arrival',
+        date: r.attendance_date,
+        end_date: null,
+        days: null,
+        current_check_in_at: r.check_in_at,
+        current_check_out_at: r.check_out_at ?? null,
+      })),
     ];
   }
-  const [leave, wfh, correction, flex] = await Promise.all([
+  const [leave, wfh, correction, flex, late] = await Promise.all([
     query(`SELECT r.id,'leave' AS type,r.employee_id,e.full_name,e.employee_code,r.leave_type AS category,r.start_date AS date,r.end_date,r.days,r.half_day,r.reason,r.created_at,r.attachment_id,a.original_filename AS attachment_name,
       NULL AS requested_check_in_at, NULL AS requested_check_out_at, NULL AS current_check_in_at, NULL AS current_check_out_at
       FROM leave_requests r JOIN employees e ON e.id=r.employee_id LEFT JOIN attachments a ON a.id=r.attachment_id WHERE r.status='PENDING' ORDER BY r.created_at, r.id`),
@@ -149,8 +164,71 @@ export async function listPendingRequests(): Promise<any[]> {
     query(`SELECT r.id,'flex' AS type,r.employee_id,e.full_name,e.employee_code,CONCAT('Flex start · ',TIME_FORMAT(r.requested_start_time,'%h:%i %p')) AS category,r.request_date AS date,NULL AS end_date,NULL AS days,r.reason,r.created_at,NULL AS attachment_name,
       NULL AS requested_check_in_at, NULL AS requested_check_out_at, NULL AS current_check_in_at, NULL AS current_check_out_at
       FROM flex_start_requests r JOIN employees e ON e.id=r.employee_id WHERE r.status='PENDING' ORDER BY r.created_at, r.id`),
+    query(`SELECT r.id,'late' AS type,r.employee_id,e.full_name,e.employee_code,'Late arrival' AS category,r.attendance_date AS date,NULL AS end_date,NULL AS days,r.late_reason AS reason,r.created_at,NULL AS attachment_name,
+      NULL AS requested_check_in_at, NULL AS requested_check_out_at, r.check_in_at AS current_check_in_at, r.check_out_at AS current_check_out_at
+      FROM attendance_records r JOIN employees e ON e.id=r.employee_id WHERE r.late_review='PENDING' ORDER BY r.created_at, r.id`),
   ]);
-  return [...leave, ...wfh, ...correction, ...flex];
+  return [...leave, ...wfh, ...correction, ...flex, ...late];
+}
+
+// ---------------------------------------------------------------- deciding a late arrival
+
+/**
+ * Records what HR made of a late arrival, or changes it. `from` is the state the administrator was
+ * looking at, so two of them cannot decide the same day differently without noticing.
+ */
+export async function decideLateArrival(d: {
+  id: string;
+  from: LateReview;
+  to: LateReview;
+  note: string | null;
+  actorId: string;
+  /** Throws if this administrator may not decide for this person. */
+  allow: (employeeId: string) => void;
+}): Promise<{ employeeId: string; date: string }> {
+  const verify = (record: any) => {
+    if (!record?.late_review)
+      throw Object.assign(new Error('This late arrival was not found.'), { status: 404 });
+    d.allow(record.employee_id);
+    if (record.late_review !== d.from)
+      throw Object.assign(
+        new Error('Another administrator has already decided this. Refresh to see their decision.'),
+        { status: 409 },
+      );
+    return {
+      employeeId: String(record.employee_id),
+      date: String(record.attendance_date).slice(0, 10),
+    };
+  };
+  if (fs())
+    return firestore().runTransaction(async (tx) => {
+      const snap = await tx.get(firestore().collection('attendance_records').doc(d.id));
+      const record: any = snap.data();
+      const result = verify(record);
+      updateAttendance(
+        tx,
+        { ...record, id: d.id },
+        {
+          late_review: d.to,
+          late_review_note: d.note,
+          late_reviewed_by: d.actorId,
+          late_reviewed_at: utcNow(),
+        },
+      );
+      return result;
+    });
+  return transaction(async (connection) => {
+    const [found]: any = await connection.execute(
+      'SELECT employee_id,attendance_date,late_review FROM attendance_records WHERE id=:id FOR UPDATE',
+      { id: d.id },
+    );
+    const result = verify(found[0]);
+    await connection.execute(
+      'UPDATE attendance_records SET late_review=:to,late_review_note=:note,late_reviewed_by=:actor,late_reviewed_at=UTC_TIMESTAMP() WHERE id=:id',
+      { id: d.id, to: d.to, note: d.note, actor: d.actorId },
+    );
+    return result;
+  });
 }
 
 // ---------------------------------------------------------------- deciding one request
@@ -158,7 +236,7 @@ export async function listPendingRequests(): Promise<any[]> {
 /**
  * The reads and writes a decision may use, all inside its transaction. Firestore requires every
  * read to come before the first write, so do all checks first: `grantFlexStart`,
- * `saveCorrectedAttendance` and `decide` come last, in that order.
+ * `saveCorrectedAttendance`, `clearLateReview` and `decide` come last, in that order.
  */
 export type PendingRequest = {
   /** The request's own row. */
@@ -172,6 +250,8 @@ export type PendingRequest = {
     statuses?: string[],
   ): Promise<boolean>;
   hasFullDayLeave(date: string): Promise<boolean>;
+  /** Whether approved leave covers the morning of a day. */
+  hasMorningLeave(date: string): Promise<boolean>;
   hasAttendance(from: string, to: string): Promise<boolean>;
   attendanceOn(date: string): Promise<any | undefined>;
   approvedStartOn(date: string): Promise<string | null>;
@@ -184,12 +264,26 @@ export type PendingRequest = {
     checkOut: Date | null;
     status: string;
     approvedStart: string | null;
+    lateReview: LateReview | null;
   }): Promise<void>;
+  /** Drops the late arrival on a stored day, because leave now covers that morning. */
+  clearLateReview(record: any): Promise<void>;
   decide(d: {
     decision: 'APPROVED' | 'REJECTED';
     actorId: string;
     note: string | null;
   }): Promise<void>;
+};
+
+/** A day's late decision. Who decided, when and why only stay while the decision itself does. */
+const lateFields = (existing: any, lateReview: LateReview | null) => {
+  const kept = lateReview !== null && existing?.late_review === lateReview;
+  return {
+    late_review: lateReview,
+    late_review_note: kept ? (existing.late_review_note ?? null) : null,
+    late_reviewed_by: kept ? (existing.late_reviewed_by ?? null) : null,
+    late_reviewed_at: kept ? (existing.late_reviewed_at ?? null) : null,
+  };
 };
 
 const notFound = () => Object.assign(new Error('This request was not found.'), { status: 404 });
@@ -267,6 +361,16 @@ export async function withPendingRequest<T>(
             );
             return leaves.some((l) => (l.half_day ?? null) === null && String(l.end_date) >= date);
           },
+          async hasMorningLeave(date) {
+            const leaves = docs(
+              await tx.get(
+                mine('leave_requests')
+                  .where('status', '==', 'APPROVED')
+                  .where('start_date', '<=', date),
+              ),
+            );
+            return leaves.some((l) => l.half_day === 'FIRST' && String(l.end_date) >= date);
+          },
           async hasAttendance(from, to) {
             const found = await tx.get(
               mine('attendance_records')
@@ -322,6 +426,7 @@ export async function withPendingRequest<T>(
                 check_out_at: checkOut,
                 status: c.status,
                 correction_pending: 0,
+                ...lateFields(c.existing, c.lateReview),
                 check_in_method: c.existing.check_in_method ?? 'ADMIN',
                 check_out_method: checkOut ? 'ADMIN' : (c.existing.check_out_method ?? null),
               });
@@ -346,10 +451,15 @@ export async function withPendingRequest<T>(
               status: c.status,
               approved_start_time: c.approvedStart,
               correction_pending: 0,
+              late_reason: null,
+              ...lateFields(null, c.lateReview),
               created_at: now,
               updated_at: now,
             };
             createAttendance(tx, row);
+          },
+          async clearLateReview(record) {
+            updateAttendance(tx, record, lateFields(record, null));
           },
           async decide(d) {
             const update: Record<string, unknown> = {
@@ -416,6 +526,14 @@ export async function withPendingRequest<T>(
               ),
             );
           },
+          async hasMorningLeave(date) {
+            return Boolean(
+              await one(
+                `SELECT id FROM leave_requests WHERE employee_id=:employee AND status='APPROVED' AND half_day='FIRST' AND start_date<=:date AND end_date>=:date LIMIT 1`,
+                { employee, date },
+              ),
+            );
+          },
           async hasAttendance(from, to) {
             return Boolean(
               await one(
@@ -458,15 +576,22 @@ export async function withPendingRequest<T>(
             );
           },
           async saveCorrectedAttendance(c) {
+            const late = lateFields(c.existing, c.lateReview);
             if (c.existing)
               await connection.execute(
-                `UPDATE attendance_records SET check_in_at=:checkIn,check_out_at=:checkOut,status=:status,correction_pending=FALSE,check_in_method=COALESCE(check_in_method,'ADMIN'),check_out_method=IF(:checkOut IS NULL,check_out_method,'ADMIN') WHERE id=:id`,
-                { checkIn: c.checkIn, checkOut: c.checkOut, status: c.status, id: c.existing.id },
+                `UPDATE attendance_records SET check_in_at=:checkIn,check_out_at=:checkOut,status=:status,correction_pending=FALSE,late_review=:late_review,late_review_note=:late_review_note,late_reviewed_by=:late_reviewed_by,late_reviewed_at=:late_reviewed_at,check_in_method=COALESCE(check_in_method,'ADMIN'),check_out_method=IF(:checkOut IS NULL,check_out_method,'ADMIN') WHERE id=:id`,
+                {
+                  checkIn: c.checkIn,
+                  checkOut: c.checkOut,
+                  status: c.status,
+                  id: c.existing.id,
+                  ...late,
+                },
               );
             else
               await connection.execute(
-                `INSERT INTO attendance_records (id,employee_id,attendance_date,check_in_at,check_out_at,check_in_method,check_out_method,status,approved_start_time)
-          VALUES (:id,:employee,:date,:checkIn,:checkOut,'ADMIN',IF(:checkOut IS NULL,NULL,'ADMIN'),:status,:approvedStart)`,
+                `INSERT INTO attendance_records (id,employee_id,attendance_date,check_in_at,check_out_at,check_in_method,check_out_method,status,approved_start_time,late_review)
+          VALUES (:id,:employee,:date,:checkIn,:checkOut,'ADMIN',IF(:checkOut IS NULL,NULL,'ADMIN'),:status,:approvedStart,:late_review)`,
                 {
                   id: crypto.randomUUID(),
                   employee,
@@ -475,8 +600,15 @@ export async function withPendingRequest<T>(
                   checkOut: c.checkOut,
                   status: c.status,
                   approvedStart: c.approvedStart,
+                  late_review: late.late_review,
                 },
               );
+          },
+          async clearLateReview(record) {
+            await connection.execute(
+              'UPDATE attendance_records SET late_review=NULL,late_review_note=NULL,late_reviewed_by=NULL,late_reviewed_at=NULL WHERE id=:id',
+              { id: record.id },
+            );
           },
           async decide(d) {
             await connection.execute(

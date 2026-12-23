@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { get, post, formatDate, formatTime } from '@/lib/api';
+import { lateArrivalNotice } from '@/lib/attendance-day';
 import { useApp, today } from '@/lib/app-context';
 import { locationFailureMessage } from '@/lib/location';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -309,7 +310,7 @@ export default function EmployeeHomeClient() {
         ...(type === 'check-in' && workLocation === 'OFFICE' ? { workLocation: 'OFFICE' } : {}),
         ...geo,
       });
-      const successMessage =
+      const recorded =
         type === 'check-in'
           ? verifiedMethod === 'WFH'
             ? 'Remote check-in recorded.'
@@ -321,6 +322,9 @@ export default function EmployeeHomeClient() {
             : verifiedMethod === 'WIFI'
               ? 'Check-out recorded using approved office Wi-Fi.'
               : 'Check-out recorded.';
+      const successMessage = result?.lateReview
+        ? `${recorded} ${lateArrivalNotice} You can add a reason on the Attendance page.`
+        : recorded;
       notify(
         result?.warning?.code === 'PRIOR_OPEN_SHIFT_REQUIRES_REVIEW'
           ? successMessage +

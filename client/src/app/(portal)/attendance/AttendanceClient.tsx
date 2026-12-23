@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { get, post, formatTime } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
+import { dayShare, lateArrivalNotice, lateDecisionLabels } from '@/lib/attendance-day';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { locationFailureMessage } from '@/lib/location';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -41,6 +42,7 @@ export default function AttendanceClient() {
   const attendanceLoaded = useRef(false);
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const [flexOpen, setFlexOpen] = useState(false);
+  const [explaining, setExplaining] = useState<any>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionStage, setActionStage] = useState('');
@@ -322,6 +324,9 @@ export default function AttendanceClient() {
                     ? 'WFH is enabled, so you can check in remotely.'
                     : 'Report between 9:00 and 9:30 AM. Location is checked once, only when you tap.'}
           </p>
+          {current?.late_review === 'PENDING' && (
+            <LateReview row={current} intro={lateArrivalNotice} onExplain={setExplaining} />
+          )}
           {actionStage && (
             <small className="attendance-progress" role="status" aria-live="polite">
               {actionStage}
@@ -371,13 +376,24 @@ export default function AttendanceClient() {
           )}
         </div>
       </Card>
-      <AttendanceHistoryExplorer rows={rows} loading={loading} />
+      <AttendanceHistoryExplorer rows={rows} loading={loading} onExplain={setExplaining} />
       {correctionOpen && (
         <CorrectionModal
           close={() => setCorrectionOpen(false)}
           onDone={() => {
             setCorrectionOpen(false);
             notify('Your correction request was sent for review.');
+            load();
+          }}
+        />
+      )}
+      {explaining && (
+        <LateReasonModal
+          row={explaining}
+          close={() => setExplaining(null)}
+          onDone={() => {
+            setExplaining(null);
+            notify('Your reason was sent to HR.');
             load();
           }}
         />
@@ -396,7 +412,107 @@ export default function AttendanceClient() {
   );
 }
 
-function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: boolean }) {
+/** A late arrival HR has to decide about: where it stands, and a way to explain it until they do. */
+function LateReview({
+  row,
+  intro,
+  onExplain,
+}: {
+  row: any;
+  intro?: string;
+  onExplain?: (row: any) => void;
+}) {
+  return (
+    <div className={styles.lateReview}>
+      {intro ? (
+        <span>{intro}</span>
+      ) : (
+        <span>
+          <b>HR decision:</b> {lateDecisionLabels[row.late_review]}
+        </span>
+      )}
+      {row.late_reason && <span>Your reason: {row.late_reason}</span>}
+      {row.late_review_note && <span>Note from HR: {row.late_review_note}</span>}
+      {row.late_review === 'PENDING' && onExplain && (
+        <button
+          type="button"
+          className="button button-soft button-small"
+          onClick={() => onExplain(row)}
+        >
+          {row.late_reason ? 'Change your reason' : 'Add a reason'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LateReasonModal({
+  row,
+  close,
+  onDone,
+}: {
+  row: any;
+  close: () => void;
+  onDone: () => void;
+}) {
+  const [reason, setReason] = useState(row.late_reason || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await post(`/attendance/${row.id}/late-reason`, { reason });
+      onDone();
+    } catch (x: any) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="Why were you late?"
+      subtitle={`You checked in at ${formatTime(row.check_in_at)}. HR sees this when they decide.`}
+      close={close}
+    >
+      <ValidatedForm className="form-stack" onSubmit={submit}>
+        {error && <InlineError>{error}</InlineError>}
+        <label className="form-field">
+          <span>Reason</span>
+          <textarea
+            aria-label="Reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="For example: I was at a client visit in the morning."
+            minLength={3}
+            maxLength={1000}
+            required
+          />
+        </label>
+        <div className="form-modal-actions">
+          <Button variant="soft" type="button" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={busy} icon={Send}>
+            Send to HR
+          </Button>
+        </div>
+      </ValidatedForm>
+    </Modal>
+  );
+}
+
+function AttendanceHistoryExplorer({
+  rows,
+  loading,
+  onExplain,
+}: {
+  rows: any[];
+  loading: boolean;
+  onExplain: (row: any) => void;
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -429,9 +545,11 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
   });
   const counts = { present: 0, absent: 0, wfh: 0, leave: 0 };
   monthRows.forEach((r) => {
-    if (['ON_TIME', 'LATE_ENTRY'].includes(r.status)) counts.present++;
-    else if (r.status === 'ABSENT') counts.absent++;
-    else if (r.status === 'WFH' || r.check_in_method === 'WFH') counts.wfh++;
+    const share = dayShare(r);
+    counts.present += share.present;
+    counts.absent += share.absent;
+    if (share.present || share.absent) return;
+    if (r.status === 'WFH' || r.check_in_method === 'WFH') counts.wfh++;
     else if (r.status === 'ON_LEAVE') counts.leave++;
   });
   const selectedRow = byDate.get(selected);
@@ -528,6 +646,13 @@ function AttendanceHistoryExplorer({ rows, loading }: { rows: any[]; loading: bo
             {selectedRow ? (
               <>
                 <StatusPill value={selectedRow.status} />
+                {selectedRow.late_review && (
+                  // The card at the top of the page already asks about today.
+                  <LateReview
+                    row={selectedRow}
+                    onExplain={selected === today ? undefined : onExplain}
+                  />
+                )}
                 <div className="history-detail-list">
                   <div>
                     <small>Day type</small>

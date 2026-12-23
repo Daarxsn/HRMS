@@ -1,3 +1,5 @@
+import { dayShare } from './attendance-day';
+
 export interface EmployeeAttendanceSummary {
   full_name: string;
   employee_code: string;
@@ -23,6 +25,8 @@ export interface PdfReportData {
     late: number;
     open: number;
     absent?: number;
+    /** Late arrivals HR has not decided about yet; they still count as present. */
+    awaitingHr?: number;
     onLeave?: number;
     wfh?: number;
     total: number;
@@ -38,6 +42,7 @@ export interface PdfReportData {
     check_out_at?: string | null;
     worked?: string | null;
     status: string;
+    late_review?: string | null;
   }>;
 }
 
@@ -98,15 +103,12 @@ export function generatePdfBlob(data: PdfReportData): Blob {
         });
       }
       const item = map.get(key)!;
-      if (r.status === 'ON_TIME') {
-        item.onTimePresent++;
-        item.totalPresent++;
-      } else if (r.status === 'LATE_ENTRY') {
-        item.latePresent++;
-        item.totalPresent++;
-      } else if (r.status === 'ABSENT') {
-        item.absentDays = (item.absentDays || 0) + 1;
-      } else if (r.status === 'ON_LEAVE') {
+      const share = dayShare(r);
+      item.totalPresent += share.present;
+      item.absentDays = (item.absentDays || 0) + share.absent;
+      if (r.status === 'ON_TIME') item.onTimePresent++;
+      else if (r.status === 'LATE_ENTRY') item.latePresent++;
+      else if (r.status === 'ON_LEAVE') {
         item.totalLeaves++;
         item.leavesGranted++;
       }
@@ -405,6 +407,18 @@ export function generatePdfBlob(data: PdfReportData): Blob {
         text(colX + 18, curY - 13, `${overallRate}%`, '/F2', 8.5, 0.067, 0.067, 0.067);
 
         curY -= totalsHeight;
+        const waiting = data.summary.awaitingHr || 0;
+        if (waiting > 0)
+          text(
+            margin,
+            curY - 12,
+            `${waiting} late arrival${waiting === 1 ? ' is' : 's are'} still waiting for an HR decision and counted as present.`,
+            '/F2',
+            8.5,
+            0.75,
+            0.2,
+            0.1,
+          );
       }
     }
 

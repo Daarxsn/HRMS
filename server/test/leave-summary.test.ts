@@ -9,7 +9,9 @@ import {
   leaveBalanceSummary,
   lifetimeEarnedLeave,
   POLICY,
+  needsLateReview,
   summarizeAttendance,
+  type LateReview,
 } from '../src/policy.mts';
 
 // Joined 2025-03-15, no probation date: accrual starts the month after joining.
@@ -130,13 +132,14 @@ const record = (
   date: string,
   checkIn: string,
   checkOut: string | null,
-  extra: { status?: string; method?: string } = {},
+  extra: { status?: string; method?: string; lateReview?: LateReview } = {},
 ) => ({
   date,
   checkInAt: `${date} ${checkIn}`,
   checkOutAt: checkOut ? `${date} ${checkOut}` : null,
   status: extra.status ?? 'ON_TIME',
   checkInMethod: extra.method ?? 'GPS',
+  lateReview: extra.lateReview ?? null,
 });
 
 test('attendance summary counts late, wfh, half days, half-day leave and absences', () => {
@@ -163,7 +166,57 @@ test('attendance summary counts late, wfh, half days, half-day leave and absence
     halfDays: 2,
     leaveDays: 0.5,
     absent: 0.5, // 8 Oct: half-day leave with no check-in; today (9 Oct) is never absent
+    awaitingHr: 0,
   });
+});
+
+test('only a late check-in after 10:30, or 90 minutes after an approved start, goes to HR', () => {
+  // 2026-10-08 is a Thursday. Times are UTC: 05:00Z = 10:30 IST.
+  const at = (time: string, extra = {}) =>
+    needsLateReview({
+      date: '2026-10-08',
+      checkIn: `2026-10-08 ${time}`,
+      status: 'LATE_ENTRY',
+      ...extra,
+    });
+  assert.equal(at('04:15:00'), false); // 9:45
+  assert.equal(at('05:00:59'), false); // still 10:30 on the clock
+  assert.equal(at('05:01:00'), true); // 10:31
+  assert.equal(at('05:01:00', { status: 'ON_TIME' }), false);
+  assert.equal(at('07:00:00', { approvedStart: '11:00:00' }), false); // 12:30
+  assert.equal(at('07:01:00', { approvedStart: '11:00:00' }), true);
+  assert.equal(
+    needsLateReview({ date: '2026-10-04', checkIn: '2026-10-04 07:00:00', status: 'LATE_ENTRY' }),
+    false, // Sunday
+  );
+  assert.equal(at('05:01:00', { checkIn: '2026-10-08 19:00:00' }), true); // 00:30 the next day
+});
+
+test('an HR decision moves a late arrival from present to absent, once', () => {
+  const day = (lateReview: LateReview, checkOut: string | null, halfDay?: 'FIRST' | 'SECOND') =>
+    summarizeAttendance({
+      from: '2026-10-08',
+      to: '2026-10-08',
+      today: '2026-10-09',
+      records: [record('2026-10-08', '06:00:00', checkOut, { status: 'LATE_ENTRY', lateReview })],
+      leaves: halfDay ? [{ startDate: '2026-10-08', endDate: '2026-10-08', halfDay }] : [],
+    });
+  const pick = ({ present, absent, halfDays, awaitingHr }: ReturnType<typeof day>) => [
+    present,
+    absent,
+    halfDays,
+    awaitingHr,
+  ];
+  assert.deepEqual(pick(day('PENDING', '13:00:00')), [1, 0, 0, 1]);
+  assert.deepEqual(pick(day('LATE_ONLY', '13:00:00')), [1, 0, 0, 0]);
+  assert.deepEqual(pick(day('HALF_DAY', '13:00:00')), [0.5, 0.5, 0, 0]);
+  assert.deepEqual(pick(day('FULL_DAY', '13:00:00')), [0, 1, 0, 0]);
+  // Worked under 4.5 hours: counted as short only when HR has not already taken it off.
+  assert.deepEqual(pick(day('LATE_ONLY', '08:00:00')), [1, 0, 1, 0]);
+  assert.deepEqual(pick(day('HALF_DAY', '08:00:00')), [0.5, 0.5, 0, 0]);
+  // The other half is already on leave: the day never adds up to more than one.
+  assert.deepEqual(pick(day('HALF_DAY', '08:00:00', 'SECOND')), [0, 0.5, 0, 0]);
+  assert.deepEqual(pick(day('FULL_DAY', '08:00:00', 'SECOND')), [0, 0.5, 0, 0]);
 });
 
 test('an open shift is present but never a half day', () => {

@@ -26,6 +26,8 @@ import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { LateDecisionModal } from '@/components/hr/LateDecisionModal';
+import { lateDecisionLabels } from '@/lib/attendance-day';
 import styles from './approvals.module.css';
 
 export default function ApprovalsClient() {
@@ -159,6 +161,7 @@ export default function ApprovalsClient() {
     wfh: items.filter((x) => x.type === 'wfh').length,
     correction: items.filter((x) => x.type === 'correction').length,
     flex: items.filter((x) => x.type === 'flex').length,
+    late: items.filter((x) => x.type === 'late').length,
   };
 
   const review = async (item: any, decision: string, note: string, extra: any = {}) => {
@@ -198,7 +201,7 @@ export default function ApprovalsClient() {
       <PageTitle
         eyebrow="YOUR REVIEW MAKES A DIFFERENCE"
         title="Requests"
-        description="Review leave, WFH, attendance corrections and flexible-start requests with context."
+        description="Review leave, WFH, attendance corrections, flexible starts and late arrivals with context."
         action={
           <Button variant="soft" icon={RefreshCw} onClick={() => void load()} disabled={loading}>
             {loading ? 'Refreshing…' : 'Refresh'}
@@ -233,7 +236,7 @@ export default function ApprovalsClient() {
             </b>
             <small>
               {counts.all
-                ? 'Approve or decline after considering the employee’s context.'
+                ? 'Decide after considering the employee’s context.'
                 : 'Nothing is waiting for a decision right now.'}
             </small>
           </div>
@@ -261,6 +264,10 @@ export default function ApprovalsClient() {
           <button onClick={() => setFilter('FLEX')} className={filter === 'FLEX' ? 'active' : ''}>
             <b>{counts.flex}</b>
             <small>Flex</small>
+          </button>
+          <button onClick={() => setFilter('LATE')} className={filter === 'LATE' ? 'active' : ''}>
+            <b>{counts.late}</b>
+            <small>Late</small>
           </button>
         </div>
       </div>
@@ -315,7 +322,27 @@ export default function ApprovalsClient() {
           />
         )}
       </Card>
-      {reviewing && (
+      {reviewing?.item.type === 'late' && (
+        <LateDecisionModal
+          key={reviewing.item.id}
+          day={{
+            id: reviewing.item.id,
+            name: reviewing.item.full_name,
+            date: reviewing.item.date,
+            checkInAt: reviewing.item.current_check_in_at,
+            reason: reviewing.item.reason,
+            current: 'PENDING',
+          }}
+          close={closeReview}
+          onDone={(decision) => {
+            notify(`${reviewing.item.full_name}: ${lateDecisionLabels[decision]}.`);
+            closeReview();
+            void load();
+            refresh();
+          }}
+        />
+      )}
+      {reviewing && reviewing.item.type !== 'late' && (
         <ReviewModal
           item={reviewing.item}
           initialDecision={reviewing.decision}
@@ -400,6 +427,12 @@ function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: stri
               {item.days} day{Number(item.days) === 1 ? '' : 's'}
             </span>
           )}
+          {item.type === 'late' && (
+            <span>
+              <Clock3 size={14} />
+              Checked in at {formatTime(item.current_check_in_at)}
+            </span>
+          )}
           {item.type === 'correction' &&
             (item.requested_check_in_at || item.requested_check_out_at) && (
               <span>
@@ -410,7 +443,10 @@ function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: stri
               </span>
             )}
         </div>
-        <p className="approval-reason">{item.reason || 'No additional context provided.'}</p>
+        <p className="approval-reason">
+          {item.reason ||
+            (item.type === 'late' ? 'No reason given yet.' : 'No additional context provided.')}
+        </p>
         {item.attachment_name && (
           <button className="attachment-link" onClick={attachment} disabled={downloading}>
             <FileText size={14} />
@@ -420,12 +456,29 @@ function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: stri
         )}
       </div>
       <div className="approval-actions">
-        <button className="button button-soft button-small" onClick={() => onReview('REJECTED')}>
-          Decline
-        </button>
-        <button className="button button-primary button-small" onClick={() => onReview('APPROVED')}>
-          <Check size={15} /> Approve
-        </button>
+        {item.type === 'late' ? (
+          <button
+            className="button button-primary button-small"
+            onClick={() => onReview('APPROVED')}
+          >
+            Decide
+          </button>
+        ) : (
+          <>
+            <button
+              className="button button-soft button-small"
+              onClick={() => onReview('REJECTED')}
+            >
+              Decline
+            </button>
+            <button
+              className="button button-primary button-small"
+              onClick={() => onReview('APPROVED')}
+            >
+              <Check size={15} /> Approve
+            </button>
+          </>
+        )}
       </div>
     </Card>
   );

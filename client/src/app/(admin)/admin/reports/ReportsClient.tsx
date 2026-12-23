@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
+import { dayShare, lateDecisionLabels } from '@/lib/attendance-day';
 import { StatusPill } from '@/components/ui/StatusPill';
 import styles from './reports.module.css';
 
@@ -148,18 +149,20 @@ export default function ReportsClient() {
   const attended = rows.filter((r) => r.status === 'ON_TIME' || r.status === 'LATE_ENTRY');
   const onTime = rows.filter((r) => r.status === 'ON_TIME').length;
   const late = rows.filter((r) => r.status === 'LATE_ENTRY').length;
-  const absent = rows.filter((r) => r.status === 'ABSENT').length;
+  const presentDays = rows.reduce((sum, r) => sum + dayShare(r).present, 0);
+  const absent = rows.reduce((sum, r) => sum + dayShare(r).absent, 0);
+  const awaitingHr = rows.filter((r) => r.late_review === 'PENDING').length;
   const onLeave = rows.filter((r) => r.status === 'ON_LEAVE').length;
   const wfh = rows.filter((r) => r.status === 'WFH').length;
   const open = attended.filter((r) => !r.check_out_at).length;
   const leaveSummary = leaveReport.summary || {};
-  const reportAttendanceRate = rows.length ? Math.round((attended.length / rows.length) * 100) : 0;
+  const reportAttendanceRate = rows.length ? Math.round((presentDays / rows.length) * 100) : 0;
   const trendDates = [...new Set(rows.map((r) => String(r.attendance_date || '')).filter(Boolean))]
     .sort()
     .slice(-14);
   const attendanceTrend = trendDates.map((date) => {
     const dayRows = rows.filter((r) => r.attendance_date === date);
-    const presentDay = dayRows.filter((r) => ['ON_TIME', 'LATE_ENTRY'].includes(r.status)).length;
+    const presentDay = dayRows.reduce((sum, r) => sum + dayShare(r).present, 0);
     return {
       date,
       rate: dayRows.length ? Math.round((presentDay / dayRows.length) * 100) : 0,
@@ -193,17 +196,14 @@ export default function ReportsClient() {
         }
         const item = empMap.get(key)!;
         item.totalWorkdays += 1;
-        if (r.status === 'ON_TIME') {
-          item.onTimePresent += 1;
-          item.totalPresent += 1;
-        } else if (r.status === 'LATE_ENTRY') {
-          item.latePresent += 1;
-          item.totalPresent += 1;
-        } else if (r.status === 'WFH') {
+        const share = dayShare(r);
+        item.totalPresent += share.present;
+        item.absentDays += share.absent;
+        if (r.status === 'ON_TIME') item.onTimePresent += 1;
+        else if (r.status === 'LATE_ENTRY') item.latePresent += 1;
+        else if (r.status === 'WFH') {
           item.wfhDays += 1;
           item.totalPresent += 1;
-        } else if (r.status === 'ABSENT') {
-          item.absentDays += 1;
         }
       }
       if (Array.isArray(leaveReport.requests)) {
@@ -254,6 +254,7 @@ export default function ReportsClient() {
             ? 'In progress'
             : '—',
         status: r.status || '—',
+        late_review: r.late_review,
       }));
       downloadPdfReport(
         {
@@ -266,11 +267,12 @@ export default function ReportsClient() {
             timeStyle: 'short',
           }),
           summary: {
-            attended: attended.length,
+            attended: presentDays,
             onTime,
             late,
             open,
             absent,
+            awaitingHr,
             onLeave,
             wfh,
             total: rows.length,
@@ -322,6 +324,7 @@ export default function ReportsClient() {
         'Half days',
         'Absent',
         'Leave days',
+        'Late arrivals waiting for HR',
       ],
       ...visibleSummary.map((r) => [
         r.employeeCode,
@@ -346,6 +349,7 @@ export default function ReportsClient() {
         dec(r.attendance?.halfDays),
         dec(r.attendance?.absent),
         dec(r.attendance?.leaveDays),
+        dec(r.attendance?.awaitingHr),
       ]),
     ].map((cells) => cells.map(csvCell).join(','));
     // BOM so Excel reads names as UTF-8.
@@ -364,7 +368,7 @@ export default function ReportsClient() {
   const leaveCount = (n?: number) => (loading || !leaveReportLoaded ? '—' : n || 0);
   // Status colours sit on the dot; the number stays plain text.
   const stats: [string, number, string][] = [
-    ['PRESENT DAYS', attended.length, styles.neutral],
+    ['PRESENT DAYS', presentDays, styles.neutral],
     ['ON TIME', onTime, styles.ok],
     ['LATE ENTRIES', late, styles.warn],
     ['OPEN SHIFTS', open, styles.info],
@@ -400,6 +404,20 @@ export default function ReportsClient() {
           >
             Retry report
           </button>
+        </div>
+      )}
+      {awaitingHr > 0 && (
+        <div className={styles.awaiting} role="status">
+          <CircleAlert size={16} />
+          <span>
+            <b>
+              {awaitingHr} late arrival{awaitingHr === 1 ? ' is' : 's are'} waiting for HR.
+            </b>{' '}
+            Decide before you use this report for payroll.
+          </span>
+          <Link className="button button-soft button-small" href="/admin/approvals?filter=LATE">
+            Review
+          </Link>
         </div>
       )}
       <Card className={`${styles.filter} report-filter-card`}>
@@ -692,6 +710,9 @@ export default function ReportsClient() {
                     <td>{r.check_out_at ? formatMinutes(workedMinutes(r)) : 'In progress'}</td>
                     <td>
                       <StatusPill value={r.status} />
+                      {r.late_review && (
+                        <span className="correction-mark">{lateDecisionLabels[r.late_review]}</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -723,6 +744,9 @@ export default function ReportsClient() {
                 </div>
                 <StatusPill value={row.status} />
               </div>
+              {row.late_review && (
+                <span className="correction-mark">{lateDecisionLabels[row.late_review]}</span>
+              )}
               <div className="mobile-report-grid">
                 <span>
                   <small>DATE</small>

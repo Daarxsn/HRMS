@@ -13,12 +13,13 @@ import {
   getHistoryData,
   getLatestOpenShift,
   returnFromExit,
+  saveLateReason,
   startExit,
 } from '../store/attendance-store.mts';
 import { getSetting, hasApprovedWfh, isFixedHoliday } from '../store/workplace-store.mts';
-import { countedFrom } from '../people.mts';
+import { countedFrom, isStaffMember } from '../people.mts';
 import { requireAuth, audit, notifyAdmins, requirePeople, isAdmin } from '../security.mts';
-import { asyncRoute, dateSchema, validate } from '../validate.mts';
+import { asyncRoute, dateSchema, idSchema, validate } from '../validate.mts';
 import { htmlEscape } from '../mailer.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails } from '../email-routing.mts';
@@ -31,6 +32,7 @@ import {
   isAttendanceAllowed,
   isOfficeNetworkIpAllowed,
   isScheduledWorkday,
+  needsLateReview,
   netWorkedMinutes,
   normalizeClientIp,
   parseOfficeNetworkIps,
@@ -328,13 +330,14 @@ router.post(
       );
     }
     const approvedStart = await getApprovedStart(req.user.id, date);
+    const now = new Date();
     const status = attendanceStatus(
-      new Date(),
+      now,
       approvedStart,
       String(settings.late_threshold || POLICY.lateThreshold),
     );
     const id = crypto.randomUUID();
-    const { previousOpenShifts } = await checkIn({
+    const { previousOpenShifts, lateReview } = await checkIn({
       id,
       employee: req.user.id,
       date,
@@ -345,6 +348,10 @@ router.post(
       distance: (method === 'GPS' ? distance : null) ?? null,
       status,
       approvedStart: approvedStart ?? null,
+      lateReview:
+        isStaffMember(req.user) &&
+        date >= String(settings.attendance_starts_on || '') &&
+        needsLateReview({ date, checkIn: now, status, approvedStart }),
       ip: req.ip || null,
       // Kept atomic with the attendance row, so a post-commit audit error cannot make a saved
       // check-in look like a failed request.
@@ -357,6 +364,24 @@ router.post(
         prior_open_shifts: prior,
       }),
     });
+    if (lateReview)
+      try {
+        await notifyAdmins(
+          'Late arrival needs a decision',
+          `${req.user.full_name} (${req.user.employee_code}) checked in at ${indiaTime(now).slice(0, 5)}. Decide whether it is a half day off, a full day off or late only.`,
+          'REQUEST',
+          { type: 'late', id },
+        );
+      } catch (error) {
+        // The check-in is saved and the day is in the Requests queue, so only the alert is lost.
+        console.error(
+          JSON.stringify({
+            type: 'late_arrival_notification_failed',
+            attendanceId: id,
+            error: String(error?.message || error),
+          }),
+        );
+      }
     let hrNotified = false;
     if (previousOpenShifts.length) {
       try {
@@ -402,9 +427,38 @@ router.post(
             'Today’s attendance was recorded. One or more earlier attendance records remain open and require HR review; their timestamps were not changed.',
         }
       : undefined;
-    res
-      .status(201)
-      .json({ ok: true, status, method, attendanceId: id, ...(warning ? { warning } : {}) });
+    res.status(201).json({
+      ok: true,
+      status,
+      method,
+      attendanceId: id,
+      lateReview,
+      ...(warning ? { warning } : {}),
+    });
+  }),
+);
+
+router.post(
+  '/:id/late-reason',
+  attendanceMutationLimiter,
+  asyncRoute(async (req, res) => {
+    const id = validate(idSchema, req.params.id);
+    const { reason } = validate(
+      z.object({ reason: z.string().trim().min(3).max(1000) }),
+      req.body || {},
+    );
+    if (!(await saveLateReason(req.user.id, id, reason)))
+      throw Object.assign(new Error('HR has already decided this day, or it was not late.'), {
+        status: 409,
+      });
+    await audit({
+      actorId: req.user.id,
+      action: 'LATE_ARRIVAL_REASON_ADDED',
+      entityType: 'attendance',
+      entityId: id,
+      ipAddress: req.ip,
+    });
+    res.json({ ok: true });
   }),
 );
 

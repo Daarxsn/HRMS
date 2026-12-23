@@ -170,3 +170,14 @@
 .history :global(.history-wfh) i {
   background: var(--badge-info-text) !important;
 }
+
+/* A late arrival HR decides about. */
+.lateReview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 10px 0;
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}

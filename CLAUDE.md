@@ -84,6 +84,8 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 
 `server/src/policy.mts` holds the locked HR rules (leave pools, accrual, attendance timing, lunch deduction, holiday/Sunday exclusion, WFH notice). These are business-critical and have dedicated tests (`test/policy.test.ts`, root `tests/policy-math.test.ts`). Changing a number here is a policy change — update tests alongside.
 
+A check-in after 10:30 (or 90 minutes after an approved later start) is stored with `attendance_records.late_review = 'PENDING'` (`needsLateReview`) and joins the Requests queue as type `late`. An administrator makes it `HALF_DAY`, `FULL_DAY` or `LATE_ONLY`; the first two move 0.5 or 1 day from present to absent, in `summarizeAttendance` on the server and `client/src/lib/attendance-day.ts` for the row-based reports. Keep the two in step. Leave balances are not touched.
+
 ## Production topology & docs caveat
 
 Current production = **Vercel-hosted frontend + API with Aiven MySQL** (`vercel.json` defines the two services + security headers/CSP). The authoritative ops doc is `docs/VERCEL_AIVEN_OPERATIONS_RUNBOOK.md`.

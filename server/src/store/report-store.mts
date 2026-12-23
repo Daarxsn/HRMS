@@ -80,6 +80,9 @@ async function loadAttendance(from: string, to: string) {
           check_in_distance_m: r.check_in_distance_m ?? null,
           status: r.status,
           correction_pending: r.correction_pending ?? 0,
+          late_review: r.late_review ?? null,
+          late_reason: r.late_reason ?? null,
+          late_review_note: r.late_review_note ?? null,
           full_name: e.full_name,
           employee_code: e.employee_code,
           user_type: e.user_type,
@@ -125,7 +128,7 @@ export async function getAttendanceData(from: string, to: string) {
   if (fs()) return (await loadAttendance(from, to)).report;
   const [records, people, leaves, wfh, customHolidays, scheduleExceptions] = await Promise.all([
     query(
-      `SELECT a.id,a.employee_id,a.attendance_date,a.check_in_at,a.check_out_at,a.check_in_method,a.check_out_method,a.check_in_latitude,a.check_in_longitude,a.check_in_accuracy_m,a.check_in_distance_m,a.status,a.correction_pending,
+      `SELECT a.id,a.employee_id,a.attendance_date,a.check_in_at,a.check_out_at,a.check_in_method,a.check_out_method,a.check_in_latitude,a.check_in_longitude,a.check_in_accuracy_m,a.check_in_distance_m,a.status,a.correction_pending,a.late_review,a.late_reason,a.late_review_note,
       e.full_name,e.employee_code,e.user_type,COALESCE(e.position,e.title) AS position,(SELECT COUNT(*) FROM temporary_exits x WHERE x.attendance_id=a.id) AS exit_count
       FROM attendance_records a JOIN employees e ON e.id=a.employee_id WHERE a.attendance_date BETWEEN :from AND :to ORDER BY a.attendance_date DESC,a.check_in_at DESC,a.id DESC`,
       { from, to },
@@ -158,14 +161,15 @@ export async function getAttendanceData(from: string, to: string) {
 export async function getDashboardData(today: string) {
   if (fs()) {
     const db = firestore();
-    const pendingCount = async (table: string) =>
-      (await db.collection(table).where('status', '==', 'PENDING').count().get()).data().count;
+    const pendingCount = async (table: string, column = 'status') =>
+      (await db.collection(table).where(column, '==', 'PENDING').count().get()).data().count;
     const [loaded, ...pending] = await Promise.all([
       loadAttendance(today, today),
       pendingCount('leave_requests'),
       pendingCount('wfh_requests'),
       pendingCount('attendance_correction_requests'),
       pendingCount('flex_start_requests'),
+      pendingCount('attendance_records', 'late_review'),
     ]);
     const { employees, employeeById, recordById, exits, holidays, report } = loaded;
     const staff = employees.filter((e) => isStaffMember(e) && e.status === 'ACTIVE');
@@ -209,7 +213,8 @@ export async function getDashboardData(today: string) {
       { today },
     ),
     query(`SELECT (SELECT COUNT(*) FROM leave_requests WHERE status='PENDING') + (SELECT COUNT(*) FROM wfh_requests WHERE status='PENDING') +
-      (SELECT COUNT(*) FROM attendance_correction_requests WHERE status='PENDING') + (SELECT COUNT(*) FROM flex_start_requests WHERE status='PENDING') AS total`),
+      (SELECT COUNT(*) FROM attendance_correction_requests WHERE status='PENDING') + (SELECT COUNT(*) FROM flex_start_requests WHERE status='PENDING') +
+      (SELECT COUNT(*) FROM attendance_records WHERE late_review='PENDING') AS total`),
     query(
       `SELECT x.id,x.left_at,x.reason,e.full_name,e.employee_code FROM temporary_exits x
       JOIN attendance_records a ON a.id=x.attendance_id JOIN employees e ON e.id=x.employee_id
@@ -382,6 +387,7 @@ export async function getLeaveSummaryData(s: {
           check_out_at: r.check_out_at ?? null,
           status: r.status,
           check_in_method: r.check_in_method ?? null,
+          late_review: r.late_review ?? null,
         })),
       leaves: counted
         .filter(
@@ -436,7 +442,7 @@ export async function getLeaveSummaryData(s: {
         scoped({ carryFrom: s.carryFrom }),
       ),
       query(
-        `SELECT employee_id, DATE_FORMAT(attendance_date,'%Y-%m-%d') AS date, check_in_at, check_out_at, status, check_in_method
+        `SELECT employee_id, DATE_FORMAT(attendance_date,'%Y-%m-%d') AS date, check_in_at, check_out_at, status, check_in_method, late_review
         FROM attendance_records WHERE check_in_at IS NOT NULL AND attendance_date BETWEEN :from AND :to${byEmployee}`,
         scoped({ from: s.from, to: s.to }),
       ),

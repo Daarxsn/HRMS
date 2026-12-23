@@ -24,6 +24,8 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LateDecisionModal } from '@/components/hr/LateDecisionModal';
+import { dayShare, lateDecisionLabels } from '@/lib/attendance-day';
 import { StatusPill } from '@/components/ui/StatusPill';
 import styles from './admin-attendance.module.css';
 
@@ -42,6 +44,7 @@ export default function AdminAttendanceClient() {
   const [search, setSearchState] = useState(() => searchParams?.get('search') || '');
   const [statusFilter, setStatusFilterState] = useState(() => searchParams?.get('status') || 'ALL');
   const [selected, setSelected] = useState<any>(null);
+  const [deciding, setDeciding] = useState(false);
   const attendanceAdminRequest = useRef(0);
   const attendanceAdminLoaded = useRef(false);
   const recordParam = searchParams?.get('record');
@@ -143,9 +146,9 @@ export default function AdminAttendanceClient() {
         (statusFilter === 'LEAVE' && r.status === 'ON_LEAVE') ||
         (statusFilter === 'WFH' && r.status === 'WFH')),
   );
-  const present = rows.filter((r) => ['ON_TIME', 'LATE_ENTRY'].includes(r.status)).length;
+  const present = rows.reduce((sum, r) => sum + dayShare(r).present, 0);
   const late = rows.filter((r) => r.status === 'LATE_ENTRY').length;
-  const absent = rows.filter((r) => r.status === 'ABSENT').length;
+  const absent = rows.reduce((sum, r) => sum + dayShare(r).absent, 0);
   const remote = rows.filter((r) => r.status === 'WFH').length;
 
   return (
@@ -316,6 +319,11 @@ export default function AdminAttendanceClient() {
                         {Boolean(r.correction_pending) && (
                           <span className="correction-mark">Correction</span>
                         )}
+                        {r.late_review && (
+                          <span className="correction-mark">
+                            {lateDecisionLabels[r.late_review]}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td>{r.exit_count || 0}</td>
@@ -364,6 +372,9 @@ export default function AdminAttendanceClient() {
                 </div>
                 <StatusPill value={r.status} />
               </div>
+              {r.late_review && (
+                <span className="correction-mark">{lateDecisionLabels[r.late_review]}</span>
+              )}
               <div className="mobile-admin-attendance-grid">
                 <span>
                   <small>DATE</small>
@@ -424,12 +435,44 @@ export default function AdminAttendanceClient() {
           </p>
         </div>
       </div>
-      {selected && <AdminAttendanceDrawer row={selected} close={() => selectRecord(null)} />}
+      {selected && !deciding && (
+        <AdminAttendanceDrawer
+          row={selected}
+          close={() => selectRecord(null)}
+          onDecide={() => setDeciding(true)}
+        />
+      )}
+      {selected && deciding && (
+        <LateDecisionModal
+          day={{
+            id: selected.id,
+            name: selected.full_name,
+            date: selected.attendance_date,
+            checkInAt: selected.check_in_at,
+            reason: selected.late_reason,
+            current: selected.late_review,
+            note: selected.late_review_note,
+          }}
+          close={() => setDeciding(false)}
+          onDone={() => {
+            setDeciding(false);
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function AdminAttendanceDrawer({ row, close }: { row: any; close: () => void }) {
+function AdminAttendanceDrawer({
+  row,
+  close,
+  onDecide,
+}: {
+  row: any;
+  close: () => void;
+  onDecide: () => void;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -511,6 +554,19 @@ function AdminAttendanceDrawer({ row, close }: { row: any; close: () => void }) 
               </div>
             </div>
           </div>
+          {row.late_review && (
+            <div className="drawer-section">
+              <span className="eyebrow">LATE ARRIVAL</span>
+              <p>
+                <b>{lateDecisionLabels[row.late_review]}</b>
+              </p>
+              <p>Reason: {row.late_reason || 'None given yet.'}</p>
+              {row.late_review_note && <p>Note: {row.late_review_note}</p>}
+              <Button size="small" variant="soft" onClick={onDecide}>
+                {row.late_review === 'PENDING' ? 'Decide' : 'Change decision'}
+              </Button>
+            </div>
+          )}
           <div className="drawer-section">
             <span className="eyebrow">REVIEW STATE</span>
             <div className="attendance-review-state">

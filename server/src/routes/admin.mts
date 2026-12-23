@@ -13,7 +13,7 @@ import {
   requireAuth,
   requireSuperAdmin,
 } from '../security.mts';
-import { asyncRoute, dateSchema, validate } from '../validate.mts';
+import { asyncRoute, dateSchema, idSchema, validate } from '../validate.mts';
 import { assertNotOwnRequest, countedFrom, worksAs, worksAsIntern } from '../people.mts';
 import {
   attendanceStatus,
@@ -29,6 +29,7 @@ import {
   parseOfficeNetworkIps,
   POLICY,
   probationAfter,
+  needsLateReview,
   summarizeAttendance,
 } from '../policy.mts';
 import {
@@ -61,6 +62,7 @@ import {
   updateEmployee,
 } from '../store/admin-store.mts';
 import {
+  decideLateArrival,
   listPendingRequests,
   withPendingRequest,
   type RequestKind,
@@ -904,6 +906,11 @@ router.post(
               { status: 409 },
             );
         }
+        // Leave for a morning explains arriving late that day, so HR has nothing left to decide.
+        if (item.half_day === 'FIRST') {
+          const day = await request.attendanceOn(String(item.start_date).slice(0, 10));
+          if (day?.late_review) await request.clearLateReview(day);
+        }
       }
       if (input.decision === 'APPROVED' && kind === 'wfh') {
         if (await request.hasFullDayLeave(item.request_date))
@@ -980,6 +987,18 @@ router.post(
           approvedStart,
           String(lateThreshold || POLICY.lateThreshold),
         );
+        // A corrected arrival is judged on its new time. A decision already made about the same
+        // time stands, so fixing only the check-out does not reopen it.
+        const date = String(item.attendance_date).slice(0, 10);
+        const minute = (value: Date | null) => value && Math.floor(value.getTime() / 60000);
+        const lateReview =
+          !needsLateReview({ date, checkIn, status, approvedStart }) ||
+          date < String((await request.setting('attendance_starts_on')) || '') ||
+          (await request.hasMorningLeave(date))
+            ? null
+            : minute(fromDb(existing?.check_in_at)) === minute(checkIn)
+              ? (existing.late_review ?? null)
+              : 'PENDING';
         await request.saveCorrectedAttendance({
           existing,
           date: item.attendance_date,
@@ -987,6 +1006,7 @@ router.post(
           checkOut: checkOut || null,
           status,
           approvedStart,
+          lateReview,
         });
       }
       if (kind === 'flex' && input.decision === 'APPROVED') {
@@ -1116,6 +1136,52 @@ router.post(
       }
     }
 
+    res.json({ ok: true });
+  }),
+);
+
+/** What a late arrival counts as. Also changes an earlier decision. */
+router.post(
+  '/late-arrivals/:id',
+  adminMutationLimiter,
+  asyncRoute(async (req, res) => {
+    const id = validate(idSchema, req.params.id);
+    const input = validate(
+      z.object({
+        decision: z.enum(['HALF_DAY', 'FULL_DAY', 'LATE_ONLY']),
+        current: z.enum(['PENDING', 'HALF_DAY', 'FULL_DAY', 'LATE_ONLY']),
+        note: z.string().trim().max(1000).optional(),
+      }),
+      req.body,
+    );
+    const { employeeId, date } = await decideLateArrival({
+      id,
+      from: input.current,
+      to: input.decision,
+      note: input.note || null,
+      actorId: req.user.id,
+      allow: (employee) => assertNotOwnRequest(employee, req.user.id),
+    });
+    await audit({
+      actorId: req.user.id,
+      action: 'LATE_ARRIVAL_DECIDED',
+      entityType: 'attendance',
+      entityId: id,
+      details: { date, from: input.current, to: input.decision },
+      ipAddress: req.ip,
+    });
+    const outcome = {
+      HALF_DAY: 'counted as a half day off',
+      FULL_DAY: 'counted as a full day off',
+      LATE_ONLY: 'marked late only, so it is a full working day',
+    }[input.decision];
+    await notify(
+      employeeId,
+      input.current === 'PENDING' ? 'HR reviewed your late arrival' : 'HR changed a late arrival',
+      `Your late arrival on ${date} was ${outcome}.${input.note ? ` Note: ${input.note}` : ''}`,
+      'APPROVAL',
+      { type: 'late', id, decision: input.decision },
+    );
     res.json({ ok: true });
   }),
 );
@@ -1301,6 +1367,7 @@ async function leaveAttendanceSummary(
           checkOutAt: r.check_out_at,
           status: r.status,
           checkInMethod: r.check_in_method,
+          lateReview: r.late_review,
         })),
         leaves: (leavesBy.get(person.id) ?? []).map((r) => ({
           startDate: r.start_date,
