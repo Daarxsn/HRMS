@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { ipKeyGenerator } from 'express-rate-limit';
+import { worksAs, worksAsIntern } from './people.mts';
 import {
   getEmployeeById,
   getSessionBySid,
@@ -54,8 +55,9 @@ export function isAdmin(user: any): boolean {
   );
 }
 
+/** Works under the intern rules: an intern, or an administrator set to work as one. */
 export function isIntern(user: any): boolean {
-  return Boolean(user && (user.role === 'INTERN' || user.user_type === 'INTERN'));
+  return worksAsIntern(user);
 }
 
 export type UserPlatform = 'ADMIN' | 'PEOPLE';
@@ -72,6 +74,7 @@ export function accessFor(user: any) {
   const platform = platformFor(user);
   const superAdmin = isSuperAdmin(user);
   const intern = isIntern(user);
+  const staffKind = worksAs(user);
   return {
     platform,
     landingPath: landingPathFor(user),
@@ -79,6 +82,7 @@ export function accessFor(user: any) {
     userType: user?.user_type,
     isSuperAdmin: superAdmin,
     isIntern: intern,
+    worksAs: staffKind,
     capabilities:
       platform === 'ADMIN'
         ? [
@@ -98,6 +102,7 @@ export function accessFor(user: any) {
             'profile',
             'notifications',
             ...(superAdmin ? ['office_settings', 'audit_trail', 'role_management_super'] : []),
+            ...(staffKind ? ['attendance', 'leave', 'work_from_home', 'temporary_exit'] : []),
           ]
         : [
             'employee_dashboard',
@@ -264,7 +269,7 @@ export const requireAdmin = (req: any, res: any, next: any) => {
 };
 
 export const requirePeople = (req: any, res: any, next: any) => {
-  if (isAdmin(req.user))
+  if (!worksAs(req.user))
     return res.status(403).json({ error: 'Employee or intern access is required.' });
   next();
 };

@@ -112,7 +112,15 @@ export default function TeamClient() {
       await patch('/admin/users/' + person.id, changes);
       notify(person.full_name + '’s profile was updated.');
       await load();
-      if (selected?.id === person.id) setSelected({ ...person, ...changes });
+      if (selected?.id === person.id) {
+        // The drawer reads the server's column names.
+        const shown: any = { ...person, ...changes };
+        if (changes.joinedOn) shown.joined_on = changes.joinedOn;
+        if (changes.probationEndDate) shown.probation_end_date = changes.probationEndDate;
+        if ('worksAs' in changes) shown.works_as = changes.worksAs;
+        if ('wfhEnabled' in changes) shown.wfh_enabled = changes.wfhEnabled;
+        setSelected(shown);
+      }
     } catch (e: any) {
       setError(e.message);
       // The page-level banner sits behind the drawer backdrop, so toast it too.
@@ -939,6 +947,46 @@ function PersonDrawer({
           )}
         </section>
 
+        {canModifyRole && (
+          <JoiningDateField
+            key={person.id + joined}
+            joined={joined}
+            busy={busy}
+            onSave={(joinedOn: string) => {
+              // Move probation too, unless HR gave this person their own date.
+              const ends = String(person.probation_end_date || '').slice(0, 10);
+              const usual = !ends || (joined && ends === fourMonthsAfter(joined));
+              onUpdate(person, {
+                joinedOn,
+                ...(usual ? { probationEndDate: fourMonthsAfter(joinedOn) } : {}),
+              });
+            }}
+          />
+        )}
+
+        {isSuperAdmin && ['SUPER_ADMIN', 'ADMIN'].includes(person.role) && (
+          <label className="form-field">
+            <span>Also works as</span>
+            <div className="select-wrap">
+              <select
+                value={person.works_as || ''}
+                onChange={(e) => onUpdate(person, { worksAs: e.target.value || null })}
+                disabled={busy}
+                aria-label="Also works as"
+              >
+                <option value="">Administrator only</option>
+                <option value="EMPLOYEE">Employee</option>
+                <option value="INTERN">Intern</option>
+              </select>
+              <ChevronDown size={14} />
+            </div>
+            <small>
+              Keeps their administrator access, and adds their own attendance, leave and requests
+              under these rules.
+            </small>
+          </label>
+        )}
+
         {canModifyRole ? (
           <label className="form-field">
             <span>Role</span>
@@ -983,6 +1031,39 @@ function PersonDrawer({
         />
       )}
     </>
+  );
+}
+
+const fourMonthsAfter = (date: string) => {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 4);
+  return d.toISOString().slice(0, 10);
+};
+
+function JoiningDateField({ joined, busy, onSave }: any) {
+  const [value, setValue] = useState(joined);
+  return (
+    <div className={styles.joiningDate}>
+      <label className="form-field">
+        <span>Joining date</span>
+        <input
+          type="date"
+          aria-label="Correct joining date"
+          value={value}
+          max={today}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </label>
+      <Button
+        variant="soft"
+        size="small"
+        disabled={busy || !value || value === joined}
+        onClick={() => onSave(value)}
+      >
+        Save date
+      </Button>
+      <small>This changes their leave, so check the Earned Leave opening balance afterwards.</small>
+    </div>
   );
 }
 

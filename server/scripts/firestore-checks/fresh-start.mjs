@@ -107,6 +107,17 @@ check(
   (await rows('employment_history', { created_by: meera.id })).length === 3,
 );
 
+// ---- administrators who also work as staff, and joining dates left for later
+const WORKS = `${HEAD},works_as`;
+check(
+  'works_as is only for administrators, and only EMPLOYEE or INTERN',
+  [
+    ['B-1,Wrong Role,a@check.test,EMPLOYEE,,,,,,,,,,INTERN', /only for administrators/],
+    ['B-1,Wrong Value,a@check.test,ADMIN,,,,,,,,,,BOSS', /must be EMPLOYEE, INTERN or empty/],
+    ['B-1,Has Leave,a@check.test,ADMIN,,,,,,,,,4,INTERN', /interns have no Earned Leave/],
+  ].every(([line, message]) => message.test(run([WORKS, line]).text)),
+);
+
 // ---- running it again
 await patchRow('system_settings', 'geofence_meters', { setting_value: '120' });
 await patchRow('employees', asha.id, { title: 'Lead' });
@@ -184,6 +195,51 @@ check(
   'Earned Leave continues from the listed balance',
   earned('2026-12-31') === 7.5 && earned('2027-01-01') === 7.5 && earned('2027-01-31') === 8.5,
   [earned('2026-12-31'), earned('2027-01-31')],
+);
+
+// ---- a list without joining dates: each person gives their own at first sign-in
+const later = run(
+  [
+    WORKS,
+    'S-06,Pat Both,pat@check.test,SUPER_ADMIN,Founders Intern,,,,,,,,,INTERN',
+    'S-07,Lee Blank,lee@check.test,EMPLOYEE,,,,,,,,,,',
+  ],
+  ['--write'],
+);
+const lee = await row('employees', { email: 'lee@check.test' });
+const pat = await row('employees', { email: 'pat@check.test' });
+check(
+  'people without a joining date are added',
+  later.status === 0 &&
+    later.text.includes('asked at sign-in') &&
+    lee.joined_on === null &&
+    lee.probation_end_date === null &&
+    pat.works_as === 'INTERN',
+  later.text,
+);
+const leeCookie = await login('lee@check.test');
+const patCookie = await login('pat@check.test');
+for (const [cookie, joinedOn] of [
+  [leeCookie, '2025-06-02'],
+  [patCookie, '2026-06-01'],
+])
+  check(
+    'they can save their phone and joining date',
+    (await call(cookie, 'PATCH', '/account/profile', { phone: '+91 98765 43210', joinedOn }))
+      .status === 200,
+  );
+check(
+  'an employee gets the Earned Leave of 2026: a day a month',
+  Number((await row('employees', { email: 'lee@check.test' })).el_opening_balance) === 12,
+);
+const patMe = (await call(patCookie, 'GET', '/auth/me')).body.user;
+check(
+  'an intern gets none, and keeps super admin access',
+  Number((await row('employees', { email: 'pat@check.test' })).el_opening_balance) === 0 &&
+    patMe.isSuperAdmin &&
+    patMe.worksAs === 'INTERN' &&
+    (await call(patCookie, 'GET', '/leave/balances')).status === 200 &&
+    (await call(patCookie, 'GET', '/admin/settings')).status === 200,
 );
 
 fs.rmSync(dir, { recursive: true });

@@ -215,7 +215,8 @@ function EarnedLeaveEncashmentSection({
 }
 
 export default function LeaveClient() {
-  const { notify, refresh } = useApp();
+  const { user, notify, refresh } = useApp();
+  const isIntern = user?.worksAs === 'INTERN';
   const [balances, setBalances] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -473,8 +474,10 @@ export default function LeaveClient() {
                   </button>
                 </div>
                 <small className="field-help">
-                  Both use the same shared 8-day annual balance. Sick leave of 3+ consecutive
-                  calendar days requires a doctor’s note.
+                  {isIntern
+                    ? 'Both use the same shared balance: 1 day for each month worked, up to 12 a year.'
+                    : 'Both use the same shared 8-day annual balance.'}{' '}
+                  Sick leave of 3+ consecutive calendar days requires a doctor’s note.
                 </small>
               </div>
               <div className="form-field">
@@ -490,7 +493,7 @@ export default function LeaveClient() {
                     <option value="" disabled>
                       Choose other leave type…
                     </option>
-                    <option value="EARNED">Earned leave</option>
+                    {!isIntern && <option value="EARNED">Earned leave</option>}
                     <option value="FLOATING">Floating leave</option>
                     <option value="LEARNING">Learning time off (up to 2d/quarter)</option>
                   </select>
@@ -653,12 +656,15 @@ export default function LeaveClient() {
           <h3>Leave rules</h3>
           <ul>
             <li>
-              <b>Casual + sick</b> 8 days a year, shared. No note needed for up to 2 sick days in a
-              row.
+              <b>Casual + sick</b>{' '}
+              {isIntern ? '1 day for each month worked, up to 12 a year' : '8 days a year'}, shared.
+              No note needed for up to 2 sick days in a row.
             </li>
             <li>
-              <b>Earned</b> 15 days a year, 1 day a month after probation. Unused days carry
-              forward.
+              <b>Earned</b>{' '}
+              {isIntern
+                ? 'Not available to interns.'
+                : '15 days a year, 1 day a month after probation. Unused days carry forward.'}
             </li>
             <li>
               <b>Floating</b> 4 days a year for observances that matter to you.
@@ -666,7 +672,11 @@ export default function LeaveClient() {
             <li>
               <b>Learning</b> Up to 2 days a quarter for training.
             </li>
-            <li>Casual, sick and earned leave can be taken as a half day.</li>
+            <li>
+              {isIntern
+                ? 'Casual and sick leave can be taken as a half day.'
+                : 'Casual, sick and earned leave can be taken as a half day.'}
+            </li>
             <li>Pending requests can be withdrawn and sent again.</li>
           </ul>
         </Card>

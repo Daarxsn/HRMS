@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser } from '@/lib/auth-utils';
 import { useBootState } from '@/app/providers';
 import { IconLogo } from '@/components/ui/IconLogo';
 import { PortalShell } from './PortalShell';
+import { CompleteDetails, detailsMissing } from './CompleteDetails';
 import LoginClient from '@/app/(auth)/login/LoginClient';
 import styles from './PortalAuthGate.module.css';
 
@@ -15,9 +16,11 @@ export function PortalAuthGate({ children }: { children: React.ReactNode }) {
   const { loading, bootError, retryBoot } = useBootState();
   const pathname = usePathname();
   const router = useRouter();
+  const [skippedDetails, setSkippedDetails] = useState(false);
   // Admins land on /admin, not the employee home. Redirect here, before the shell renders, so they never see an
-  // empty employee shell that is then torn down and rebuilt by the admin layout.
-  const redirectAdminHome = Boolean(user) && pathname === '/' && isAdminUser(user);
+  // empty employee shell that is then torn down and rebuilt by the admin layout. An admin who also works as staff
+  // has an employee home of their own, so they may stay.
+  const redirectAdminHome = Boolean(user) && pathname === '/' && isAdminUser(user) && !user.worksAs;
 
   useEffect(() => {
     if (redirectAdminHome) router.replace('/admin');
@@ -62,6 +65,9 @@ export function PortalAuthGate({ children }: { children: React.ReactNode }) {
   if (!user) {
     return <LoginClient />;
   }
+
+  if (detailsMissing(user) && !skippedDetails)
+    return <CompleteDetails onSkip={user.worksAs ? undefined : () => setSkippedDetails(true)} />;
 
   return <PortalShell>{children}</PortalShell>;
 }

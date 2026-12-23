@@ -570,3 +570,10 @@ export function summarizeAttendance(input: {
   counts.absent = round2(counts.absent);
   return counts;
 }
+
+/** The default end of probation: four months after joining. */
+export function probationAfter(joinedOn: string): string {
+  const d = new Date(`${joinedOn}T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 4);
+  return d.toISOString().slice(0, 10);
+}

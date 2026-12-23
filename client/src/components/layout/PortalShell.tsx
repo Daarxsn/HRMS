@@ -26,7 +26,7 @@ import {
 import { assetUrl, initials, post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser, isSuperAdminUser } from '@/lib/auth-utils';
-import { adminNav, employeeNav, pageLabelFor } from '@/lib/nav';
+import { adminNav, employeeNav, pageLabelFor, type NavItem } from '@/lib/nav';
 import { roleInfo } from '@/lib/role-info';
 import { IconLogo } from '@/components/ui/IconLogo';
 import { PageSkeletonLoader } from '@/components/ui/PageSkeletonLoader';
@@ -40,6 +40,13 @@ function isNavItemActive(pathname: string, target: string, end = false) {
     pathname === target || (target !== '/' && target !== '/admin' && pathname.startsWith(target))
   );
 }
+
+// Told apart from the administrator pages with the same names.
+const MY_WORK_LABELS: Record<string, string> = {
+  '/': 'My overview',
+  '/attendance': 'My attendance',
+  '/leave': 'My leave',
+};
 
 export function PortalShell({ children }: { children?: React.ReactNode }) {
   const { user, setUser, notifications, refreshNotifications, theme, setTheme } = useApp();
@@ -60,6 +67,14 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
         return true;
       })
     : employeeNav.filter((item) => item.to !== '/wfh' || user.wfh_enabled);
+  // An administrator who also works as an employee or intern gets their own pages under "My work".
+  const workNav: NavItem[] =
+    isAdmin && user.worksAs
+      ? employeeNav
+          .filter((item) => item.to !== '/calendar' && (item.to !== '/wfh' || user.wfh_enabled))
+          .map((item) => ({ ...item, label: MY_WORK_LABELS[item.to] || item.label }))
+      : [];
+  const punches = !isAdmin || Boolean(user.worksAs);
 
   const logout = async () => {
     try {
@@ -183,6 +198,24 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
+  const navLink = (item: NavItem) => {
+    const Icon = item.icon;
+    const active = isNavItemActive(pathname, item.to, item.to === '/' || item.to === '/admin');
+    return (
+      <Link
+        key={item.to}
+        href={item.to}
+        className={`nav-link${active ? ' nav-active' : ''}`}
+        aria-current={active ? 'page' : undefined}
+        aria-label={item.label}
+        title={sidebarCollapsed ? item.label : undefined}
+      >
+        <Icon size={18} strokeWidth={1.8} />
+        {!sidebarCollapsed && <span>{item.label}</span>}
+      </Link>
+    );
+  };
+
   const pageName = pageLabelFor(pathname);
   const mobileItems: [string, string, React.ElementType][] = isAdmin
     ? [
@@ -274,27 +307,15 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
         </div>
         {!sidebarCollapsed && <div className="nav-caption">WORKSPACE</div>}
         <nav className="main-nav" aria-label="Workspace">
-          {nav.map((item) => {
-            const Icon = item.icon;
-            const active = isNavItemActive(
-              pathname,
-              item.to,
-              item.to === '/' || item.to === '/admin',
-            );
-            return (
-              <Link
-                key={item.to}
-                href={item.to}
-                className={`nav-link${active ? ' nav-active' : ''}`}
-                aria-current={active ? 'page' : undefined}
-                aria-label={item.label}
-                title={sidebarCollapsed ? item.label : undefined}
-              >
-                <Icon size={18} strokeWidth={1.8} />
-                {!sidebarCollapsed && <span>{item.label}</span>}
-              </Link>
-            );
-          })}
+          {nav.map(navLink)}
+          {workNav.length > 0 && (
+            <>
+              {!sidebarCollapsed && (
+                <div className={`nav-caption ${styles.workCaption}`}>MY WORK</div>
+              )}
+              {workNav.map(navLink)}
+            </>
+          )}
         </nav>
         <div className="nav-bottom">
           {!sidebarCollapsed && <div className="nav-caption">ACCOUNT</div>}
@@ -398,8 +419,8 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
               <span className="top-quick-clock">
                 <Clock3 size={13} /> {clockTime} IST
               </span>
-              <Link href={isAdmin ? '/admin/attendance' : '/attendance'} className="top-punch-btn">
-                <Fingerprint size={13} /> <span>{isAdmin ? 'Live Register' : 'Punch Desk'}</span>
+              <Link href={punches ? '/attendance' : '/admin/attendance'} className="top-punch-btn">
+                <Fingerprint size={13} /> <span>{punches ? 'Punch Desk' : 'Live Register'}</span>
               </Link>
             </div>
             <button
@@ -482,7 +503,11 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
             theme={theme}
             setTheme={setTheme}
             isAdmin={isAdmin}
-            nav={[...nav, { to: '/profile', label: 'My profile', icon: CircleUserRound }]}
+            nav={[
+              ...nav,
+              ...workNav,
+              { to: '/profile', label: 'My profile', icon: CircleUserRound },
+            ]}
             canWfh={Boolean(user.wfh_enabled)}
           />
         )}

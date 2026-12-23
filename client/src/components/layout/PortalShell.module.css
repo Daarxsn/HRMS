@@ -1,3 +1,7 @@
 .shell {
   min-height: 100vh;
 }
+
+.workCaption {
+  margin-top: 20px;
+}

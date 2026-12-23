@@ -29,6 +29,7 @@ import {
   POLICY,
   workingDaysInclusive,
 } from '../policy.mts';
+import { assertNotOwnRequest, worksAsIntern } from '../people.mts';
 import { htmlEscape } from '../mailer.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails, dispatchWorkflowStatusEmail } from '../email-routing.mts';
@@ -122,7 +123,7 @@ async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear = null)
     yearUsage[`${row.leave_type}:${row.status}`] = Number(row.days);
   const sumByStatus = (rows: any[], status: string) =>
     Number(rows.find((row) => row.status === status)?.days || 0);
-  const isIntern = userRows[0]?.user_type === 'INTERN' || userRows[0]?.role === 'INTERN';
+  const isIntern = worksAsIntern(userRows[0]);
   // A NULL probation end date means no probation end date was configured, not
   // that the employee is permanently ineligible for earned leave. In that case
   // accrue from the employee's join date using the same completed-month rule.
@@ -301,10 +302,7 @@ router.post(
         attachment: input.attachmentId || null,
       },
       async (ctx) => {
-        if (
-          input.type === 'EARNED' &&
-          (req.user.user_type === 'INTERN' || req.user.role === 'INTERN')
-        ) {
+        if (input.type === 'EARNED' && worksAsIntern(req.user)) {
           throw Object.assign(new Error('Interns are not eligible for Earned Leave.'), {
             status: 400,
           });
@@ -544,6 +542,7 @@ router.post(
     const encashment = await getEncashment(req.params.id);
     if (!encashment)
       throw Object.assign(new Error('Encashment request not found.'), { status: 404 });
+    assertNotOwnRequest(encashment.employee_id, req.user.id);
     if (encashment.status !== 'PENDING')
       throw Object.assign(new Error('Only pending encashments can be reviewed.'), { status: 409 });
 

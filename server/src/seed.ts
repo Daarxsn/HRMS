@@ -117,9 +117,9 @@ try {
     for (const [code, name, email, type, role, title, wfh] of people) {
       const id = crypto.randomUUID();
       await connection.execute(
-        `INSERT INTO employees (id, employee_code, full_name, email, role, user_type, status, title, joined_on, probation_end_date, wfh_enabled)
-        VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, '2025-01-06', '2025-04-06', ?)
-        ON DUPLICATE KEY UPDATE email=VALUES(email), full_name=VALUES(full_name), role=VALUES(role), user_type=VALUES(user_type), title=VALUES(title), wfh_enabled=VALUES(wfh_enabled)`,
+        `INSERT INTO employees (id, employee_code, full_name, email, role, user_type, status, title, joined_on, probation_end_date, wfh_enabled, phone)
+        VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, '2025-01-06', '2025-04-06', ?, '+91 90000 00000')
+        ON DUPLICATE KEY UPDATE email=VALUES(email), full_name=VALUES(full_name), role=VALUES(role), user_type=VALUES(user_type), title=VALUES(title), wfh_enabled=VALUES(wfh_enabled), phone=VALUES(phone)`,
         [id, code, name, email, role, type, title, wfh],
       );
       const [found] = await connection.execute('SELECT id FROM employees WHERE email=?', [email]);

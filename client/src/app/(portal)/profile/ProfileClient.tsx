@@ -114,11 +114,13 @@ export default function ProfileClient() {
     ? assetUrl('/account/profile/photo') + '?v=' + photoVersion
     : null;
   const displayRole =
-    profile.role === 'ADMIN'
-      ? 'Administrator'
-      : profile.user_type === 'INTERN'
-        ? 'Intern'
-        : 'Employee';
+    profile.role === 'SUPER_ADMIN'
+      ? 'Super Admin'
+      : profile.role === 'ADMIN'
+        ? 'Administrator'
+        : profile.user_type === 'INTERN'
+          ? 'Intern'
+          : 'Employee';
   return (
     <>
       <PageTitle eyebrow="YOUR PROFILE" title="My profile" />
@@ -223,11 +225,11 @@ export default function ProfileClient() {
             <div>
               <span>Employment type</span>
               <b>
-                {profile.user_type === 'ADMIN'
-                  ? 'Administrator'
-                  : profile.user_type === 'INTERN'
+                {profile.worksAs
+                  ? profile.worksAs === 'INTERN'
                     ? 'Intern'
-                    : 'Employee'}
+                    : 'Employee'
+                  : 'Administrator'}
               </b>
             </div>
             <div>

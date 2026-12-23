@@ -2,6 +2,7 @@
 // routes/enterprise.mts. The rules (budget, dates, who may review) stay in the route.
 import crypto from 'node:crypto';
 import { query, transaction } from '../db.mts';
+import { assertNotOwnRequest } from '../people.mts';
 import { dataBackend, firestore, lockRef, stamped, uniqueGuard, utcNow } from './firestore.mts';
 import { byId, docs, newestFirst } from './admin-store.mts';
 
@@ -183,6 +184,7 @@ export async function reviewClaim(
       const ref = db.collection('learning_allowances').doc(String(id));
       const claim: any = (await tx.get(ref)).data();
       if (!claim) return null;
+      assertNotOwnRequest(claim.employee_id, review.actorId);
       if (claim.status !== 'PENDING') return { claim, decided: false };
       tx.update(
         ref,
@@ -201,6 +203,7 @@ export async function reviewClaim(
     { id },
   );
   if (!claim) return null;
+  assertNotOwnRequest(claim.employee_id, review.actorId);
   // Guard the write itself so two concurrent reviewers cannot both record a decision
   // (which previously emitted both an approval and a rejection email for one claim).
   const update = await query(

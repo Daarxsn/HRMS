@@ -14,6 +14,7 @@ import {
   requireSuperAdmin,
 } from '../security.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
+import { assertNotOwnRequest, worksAsIntern } from '../people.mts';
 import {
   attendanceStatus,
   hasPassedAbsenceCutoff,
@@ -27,6 +28,7 @@ import {
   normalizeClientIp,
   parseOfficeNetworkIps,
   POLICY,
+  probationAfter,
   summarizeAttendance,
 } from '../policy.mts';
 import {
@@ -435,13 +437,7 @@ router.post(
     const id = crypto.randomUUID();
     const role = input.userType;
     const joined = input.joinedOn || indiaDate();
-    const probation =
-      input.probationEndDate ??
-      (() => {
-        const d = new Date(`${joined}T12:00:00Z`);
-        d.setUTCMonth(d.getUTCMonth() + 4);
-        return d.toISOString().slice(0, 10);
-      })();
+    const probation = input.probationEndDate ?? probationAfter(joined);
     await createEmployee({
       id,
       code: input.employeeCode,
@@ -495,6 +491,7 @@ router.patch(
           userType: z.enum(['SUPER_ADMIN', 'ADMIN', 'EMPLOYEE', 'INTERN']).optional(),
           status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
           wfhEnabled: z.boolean().optional(),
+          worksAs: z.enum(['EMPLOYEE', 'INTERN']).nullable().optional(),
           joinedOn: dateSchema.optional(),
           probationEndDate: dateSchema.nullable().optional(),
         })
@@ -512,6 +509,7 @@ router.patch(
       userType: ['user_type', input.userType],
       status: ['status', input.status],
       wfhEnabled: ['wfh_enabled', input.wfhEnabled],
+      worksAs: ['works_as', input.worksAs],
       joinedOn: ['joined_on', input.joinedOn],
       probationEndDate: ['probation_end_date', input.probationEndDate],
     };
@@ -527,6 +525,11 @@ router.patch(
         const targetIsSuperAdmin =
           target.role === 'SUPER_ADMIN' || target.user_type === 'SUPER_ADMIN';
         const actorIsSuperAdmin = isSuperAdmin(req.user);
+        if (input.worksAs !== undefined && !actorIsSuperAdmin)
+          throw Object.assign(
+            new Error('Only a Super Administrator can change who also works as staff.'),
+            { status: 403 },
+          );
 
         if (req.params.id === req.user.id) {
           if (input.status === 'INACTIVE')
@@ -826,6 +829,7 @@ router.post(
     let itemRecord: any = null;
     await withPendingRequest(kind as RequestKind, req.params.id, async (request) => {
       const { item } = request;
+      assertNotOwnRequest(item.employee_id, req.user.id);
       itemRecord = item;
       employeeId = item.employee_id;
       recordDate = item.start_date || item.request_date || item.attendance_date;
@@ -1225,7 +1229,7 @@ async function leaveAttendanceSummary(
   const days = (rows: any[] | undefined, status: string) =>
     Number(rows?.find((r) => r.status === status)?.days || 0);
   const rows = people.map((person) => {
-    const isIntern = person.user_type === 'INTERN' || person.role === 'INTERN';
+    const isIntern = worksAsIntern(person);
     const usage: Record<string, number> = {};
     for (const r of yearUsageBy.get(person.id) ?? [])
       usage[`${r.leave_type}:${r.status}`] = Number(r.days);
@@ -1265,7 +1269,7 @@ async function leaveAttendanceSummary(
         from,
         to,
         today,
-        joinedOn: person.joined_on,
+        joinedOn: person.attendance_from,
         lastWorkingDate: person.status === 'INACTIVE' ? person.last_working_date : null,
         holidays,
         records: (recordsBy.get(person.id) ?? []).map((r) => ({

@@ -31,6 +31,7 @@ const EMPLOYEE_FIELDS = [
   'joined_on',
   'probation_end_date',
   'session_version',
+  'works_as',
 ] as const;
 const userSelect = EMPLOYEE_FIELDS.join(', ');
 

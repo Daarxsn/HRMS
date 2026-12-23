@@ -7,6 +7,7 @@
 // run more than once if the transaction is retried, so it must have no side effects.
 import crypto from 'node:crypto';
 import { query, transaction } from '../db.mts';
+import { isStaffMember, staffFilter, staffSql } from '../people.mts';
 import {
   dataBackend,
   firestore,
@@ -27,7 +28,6 @@ import {
 import { attendanceBetween } from './attendance-months.mts';
 
 const fs = () => dataBackend === 'firestore';
-const PEOPLE_ROLES = ['EMPLOYEE', 'INTERN'];
 const OPEN_CASES = ['OPEN', 'IN_PROGRESS'];
 
 const compare = (a: unknown, b: unknown) =>
@@ -38,12 +38,9 @@ const countOf = async (q: FirebaseFirestore.Query) => (await q.count().get()).da
 /** Rows of a collection belonging to one employee. */
 const ownedBy = async (collection: string, employeeId: string, field = 'employee_id') =>
   docs(await firestore().collection(collection).where(field, '==', String(employeeId)).get());
-const isStaff = (e: any) => e.status === 'ACTIVE' && PEOPLE_ROLES.includes(e.role);
+const isStaff = (e: any) => e.status === 'ACTIVE' && isStaffMember(e);
 const activeStaffQuery = () =>
-  firestore()
-    .collection('employees')
-    .where('status', '==', 'ACTIVE')
-    .where('role', 'in', PEOPLE_ROLES);
+  firestore().collection('employees').where('status', '==', 'ACTIVE').where(staffFilter());
 
 /** An audit entry written in the same transaction as the change it records. */
 export type AuditEntry = {
@@ -263,7 +260,7 @@ export async function getHrOverview() {
     query(`SELECT status,COUNT(*) total FROM onboarding_tasks GROUP BY status`),
     query(`SELECT status,COUNT(*) total FROM company_assets GROUP BY status`),
     query(
-      `SELECT p.id,p.title,p.category,p.version,p.status,p.published_at,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')) active_people,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements FROM company_policies p ORDER BY p.updated_at DESC,p.id DESC LIMIT 12`,
+      `SELECT p.id,p.title,p.category,p.version,p.status,p.published_at,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND ${staffSql('e.')}) active_people,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements FROM company_policies p ORDER BY p.updated_at DESC,p.id DESC LIMIT 12`,
     ),
     query(
       `SELECT s.id,s.employee_id,s.separation_type,s.last_working_date,s.status,e.full_name,e.employee_code FROM separation_cases s JOIN employees e ON e.id=s.employee_id WHERE s.status IN ('OPEN','IN_PROGRESS') ORDER BY s.last_working_date ASC,s.id LIMIT 10`,
@@ -309,6 +306,7 @@ const LIFECYCLE_FIELDS = [
   'probation_end_date',
   'wfh_enabled',
   'session_version',
+  'works_as',
 ];
 const DOCUMENT_FIELDS = [
   'id',
@@ -410,7 +408,7 @@ export async function getLifecycle(id: string) {
     };
   }
   const employees = await query(
-    'SELECT id,employee_code,full_name,email,role,user_type,status,title,position,branch,department,phone,joined_on,probation_end_date,wfh_enabled,session_version FROM employees WHERE id=:id LIMIT 1',
+    'SELECT id,employee_code,full_name,email,role,user_type,status,title,position,branch,department,phone,joined_on,probation_end_date,wfh_enabled,session_version,works_as FROM employees WHERE id=:id LIMIT 1',
     { id },
   );
   if (!employees[0]) return null;
@@ -850,7 +848,7 @@ export async function updateAsset(
     const before = rows[0].assigned_employee_id;
     const next = await decide(before, async (employeeId) => {
       const [people] = await connection.execute(
-        "SELECT id FROM employees WHERE id=:id AND status='ACTIVE' AND role IN ('EMPLOYEE','INTERN') LIMIT 1",
+        `SELECT id FROM employees WHERE id=:id AND status='ACTIVE' AND ${staffSql()} LIMIT 1`,
         { id: employeeId },
       );
       return Boolean(people[0]);
@@ -1028,7 +1026,7 @@ export async function listPolicies() {
     );
   }
   return query(
-    "SELECT p.id,p.title,p.category,p.version,p.body,p.status,p.published_at,p.created_at,p.updated_at,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')) active_people FROM company_policies p ORDER BY p.updated_at DESC,p.id DESC",
+    `SELECT p.id,p.title,p.category,p.version,p.body,p.status,p.published_at,p.created_at,p.updated_at,(SELECT COUNT(*) FROM policy_acknowledgements a WHERE a.policy_id=p.id) acknowledgements,(SELECT COUNT(*) FROM employees e WHERE e.status='ACTIVE' AND ${staffSql('e.')}) active_people FROM company_policies p ORDER BY p.updated_at DESC,p.id DESC`,
   );
 }
 

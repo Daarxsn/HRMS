@@ -21,11 +21,18 @@ holds personal details. Open it in Excel, replace the two example rows, and save
 | `position`             |        | Job title. Empty means `Employee`                                                                           |
 | `department`, `branch` |        | Empty means `General` and `Pune`                                                                            |
 | `phone`                |        | Format the column as Text in Excel, or it shortens the number                                               |
-| `joined_on`            | yes    | `2025-06-01`. If Excel changes it to `01-06-2025`, that is read day first                                   |
+| `joined_on` | | `2025-06-01`. If Excel changes it to `01-06-2025`, that is read day first. Empty means the person is asked for it, once, when they first sign in |
 | `probation_end_date`   |        | Empty means four months after joining                                                                       |
 | `date_of_birth`        |        | Used for the birthday pass                                                                                  |
 | `wfh_enabled`          |        | `yes` allows working from home at any time. Empty means no                                                  |
 | `earned_leave_balance` |        | Earned Leave days left on **31 December 2026**, in whole or half days, up to 30. Leave it empty for interns |
+| `works_as` | | Only for administrators: `INTERN` or `EMPLOYEE` also gives them their own attendance, leave and reports under those rules. They keep their access |
+
+People whose phone or joining date is empty fill it in when they first sign in. Saving the joining date also sets
+their probation and the Earned Leave balance for 31 December 2026, counted from the date. Only an administrator can
+change the date afterwards, on the People screen. Untracked administrators can skip the form.
+
+Nobody can approve their own request, whatever their access.
 
 How leave behaves after a fresh start:
 

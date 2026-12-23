@@ -125,6 +125,7 @@ export async function getBalanceData(
             status: user.status,
             role: user.role,
             user_type: user.user_type,
+            works_as: user.works_as ?? null,
             el_opening_balance: user.el_opening_balance ?? 0,
             last_working_date: lastWorking ?? null,
           }
@@ -149,7 +150,7 @@ export async function getBalanceData(
     ),
     rows(
       ctx,
-      `SELECT joined_on, probation_end_date, status, role, user_type, el_opening_balance,
+      `SELECT joined_on, probation_end_date, status, role, user_type, works_as, el_opening_balance,
       (SELECT DATE_FORMAT(MAX(s.last_working_date),'%Y-%m-%d') FROM separation_cases s WHERE s.employee_id=employees.id AND s.status IN ('OPEN','IN_PROGRESS','COMPLETED')) AS last_working_date
       FROM employees WHERE id=:employee`,
       { employee },

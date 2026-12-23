@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import { Filter } from 'firebase-admin/firestore';
 import { query, transaction } from '../db.mts';
+import { isStaffMember, staffSql } from '../people.mts';
 import {
   dataBackend,
   firestore,
@@ -14,7 +15,6 @@ import {
 } from './firestore.mts';
 
 const fs = () => dataBackend === 'firestore';
-const PEOPLE_ROLES = ['EMPLOYEE', 'INTERN'];
 
 export function docs(snap: FirebaseFirestore.QuerySnapshot) {
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
@@ -41,12 +41,10 @@ export async function listActiveStaffIds(): Promise<string[]> {
   if (fs()) {
     const snap = await firestore().collection('employees').where('status', '==', 'ACTIVE').get();
     return docs(snap)
-      .filter((e) => PEOPLE_ROLES.includes(e.role))
+      .filter(isStaffMember)
       .map((e) => e.id);
   }
-  const rows = await query(
-    "SELECT id FROM employees WHERE status='ACTIVE' AND role IN ('EMPLOYEE','INTERN')",
-  );
+  const rows = await query(`SELECT id FROM employees WHERE status='ACTIVE' AND ${staffSql()}`);
   return rows.map((r: any) => r.id);
 }
 
@@ -67,6 +65,7 @@ const USER_FIELDS = [
   'wfh_enabled',
   'joined_on',
   'probation_end_date',
+  'works_as',
 ];
 const ROLE_ORDER = ['SUPER_ADMIN', 'ADMIN', 'EMPLOYEE', 'INTERN'];
 
@@ -102,7 +101,7 @@ export async function listUsers() {
       );
   }
   return query(`SELECT e.id, e.employee_code, e.full_name, e.email, e.role, e.user_type, e.status, e.title, e.position, e.branch, e.department, e.phone, e.profile_photo_key, e.wfh_enabled, e.joined_on,
-    e.probation_end_date, (SELECT COUNT(*) FROM attendance_records a WHERE a.employee_id=e.id AND a.attendance_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) AND a.status='LATE_ENTRY') AS late_count
+    e.probation_end_date, e.works_as, (SELECT COUNT(*) FROM attendance_records a WHERE a.employee_id=e.id AND a.attendance_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) AND a.status='LATE_ENTRY') AS late_count
     FROM employees e ORDER BY FIELD(e.role, 'SUPER_ADMIN', 'ADMIN', 'EMPLOYEE', 'INTERN'), e.full_name, e.id`);
 }
 
@@ -121,7 +120,8 @@ export async function createEmployee(e: {
   branch: string;
   department: string;
   phone: string | null;
-  joined: string;
+  /** Null when the person enters it themselves at first sign-in. */
+  joined: string | null;
   probation: string | null;
   wfh: boolean;
   history: { title: string; notes: string };
@@ -130,10 +130,11 @@ export async function createEmployee(e: {
   /** Set only when bringing in existing staff (scripts/start-fresh-firestore.mts). */
   dateOfBirth?: string | null;
   openingLeave?: number;
+  worksAs?: string | null;
 }) {
   if (fs()) {
     const db = firestore();
-    const due = new Date(`${e.joined}T12:00:00Z`);
+    const due = new Date(`${e.joined || utcNow().slice(0, 10)}T12:00:00Z`);
     due.setUTCDate(due.getUTCDate() + 7);
     await db.runTransaction(async (tx) => {
       const now = utcNow();
@@ -164,23 +165,27 @@ export async function createEmployee(e: {
         profile_photo_filename: null,
         date_of_birth: e.dateOfBirth ?? null,
         el_opening_balance: (e.openingLeave ?? 0).toFixed(2),
+        works_as: e.worksAs ?? null,
       };
       for (const constraint of ['employees_email', 'employees_employee_code'])
         tx.create(uniqueGuard(constraint, row)!, { table: 'employees', id: e.id });
       tx.create(db.collection('employees').doc(e.id), row);
-      const historyId = crypto.randomUUID();
-      tx.set(db.collection('employment_history').doc(historyId), {
-        id: historyId,
-        employee_id: e.id,
-        event_type: 'JOINED',
-        effective_date: e.joined,
-        title: e.history.title,
-        department: e.department,
-        branch: e.branch,
-        notes: e.history.notes,
-        created_by: e.actorId,
-        created_at: now,
-      });
+      // Without a joining date this record is written when the person enters it (saveOwnDetails).
+      if (e.joined) {
+        const historyId = crypto.randomUUID();
+        tx.set(db.collection('employment_history').doc(historyId), {
+          id: historyId,
+          employee_id: e.id,
+          event_type: 'JOINED',
+          effective_date: e.joined,
+          title: e.history.title,
+          department: e.department,
+          branch: e.branch,
+          notes: e.history.notes,
+          created_by: e.actorId,
+          created_at: now,
+        });
+      }
       for (const [title, category] of e.tasks) {
         const taskId = crypto.randomUUID();
         tx.set(db.collection('onboarding_tasks').doc(taskId), {
@@ -203,8 +208,8 @@ export async function createEmployee(e: {
   }
   await transaction(async (connection) => {
     await connection.execute(
-      `INSERT INTO employees (id, employee_code, full_name, email, role, user_type, title, position, branch, department, phone, joined_on, probation_end_date, wfh_enabled, date_of_birth, el_opening_balance)
-    VALUES (:id,:code,:name,:email,:role,:role,:title,:position,:branch,:department,:phone,:joined,:probation,:wfh,:birth,:opening)`,
+      `INSERT INTO employees (id, employee_code, full_name, email, role, user_type, title, position, branch, department, phone, joined_on, probation_end_date, wfh_enabled, date_of_birth, el_opening_balance, works_as)
+    VALUES (:id,:code,:name,:email,:role,:role,:title,:position,:branch,:department,:phone,:joined,:probation,:wfh,:birth,:opening,:worksAs)`,
       {
         id: e.id,
         code: e.code,
@@ -221,27 +226,29 @@ export async function createEmployee(e: {
         wfh: e.wfh,
         birth: e.dateOfBirth ?? null,
         opening: e.openingLeave ?? 0,
+        worksAs: e.worksAs ?? null,
       },
     );
-    await connection.execute(
-      `INSERT INTO employment_history (id,employee_id,event_type,effective_date,title,department,branch,notes,created_by)
+    if (e.joined)
+      await connection.execute(
+        `INSERT INTO employment_history (id,employee_id,event_type,effective_date,title,department,branch,notes,created_by)
       VALUES (?,?,'JOINED',?,?,?,?,?,?)`,
-      [
-        crypto.randomUUID(),
-        e.id,
-        e.joined,
-        e.history.title,
-        e.department,
-        e.branch,
-        e.history.notes,
-        e.actorId,
-      ],
-    );
+        [
+          crypto.randomUUID(),
+          e.id,
+          e.joined,
+          e.history.title,
+          e.department,
+          e.branch,
+          e.history.notes,
+          e.actorId,
+        ],
+      );
     for (const [title, category] of e.tasks)
       await connection.execute(
         `INSERT INTO onboarding_tasks (id,employee_id,title,category,due_date,status,created_by)
         VALUES (?,?,?,?,DATE_ADD(?,INTERVAL 7 DAY),'PENDING',?)`,
-        [crypto.randomUUID(), e.id, title, category, e.joined, e.actorId],
+        [crypto.randomUUID(), e.id, title, category, e.joined || utcNow().slice(0, 10), e.actorId],
       );
   });
 }

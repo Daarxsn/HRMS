@@ -6,12 +6,18 @@
 // and is bounded by date rather than reading a whole collection. A range that would need two range
 // conditions uses the more selective one and finishes in code.
 import { query } from '../db.mts';
+import {
+  attendanceFrom,
+  attendanceFromSql,
+  isStaffMember,
+  staffFilter,
+  staffSql,
+} from '../people.mts';
 import { dataBackend, firestore } from './firestore.mts';
 import { byId, docs, exitsForRecords, newestFirst } from './admin-store.mts';
 import { attendanceBetween } from './attendance-months.mts';
 
 const fs = () => dataBackend === 'firestore';
-const PEOPLE_ROLES = ['EMPLOYEE', 'INTERN'];
 const day = (value: unknown) => (value ? String(value).slice(0, 10) : null);
 const byName = (a: any, b: any) =>
   String(a.full_name).localeCompare(String(b.full_name)) ||
@@ -83,10 +89,7 @@ async function loadAttendance(from: string, to: string) {
       })
       .sort(newestFirst('check_in_at')),
     people: employees
-      .filter(
-        (e) =>
-          PEOPLE_ROLES.includes(e.role) && e.status === 'ACTIVE' && String(day(e.joined_on)) <= to,
-      )
+      .filter((e) => isStaffMember(e) && e.status === 'ACTIVE' && String(attendanceFrom(e)) <= to)
       .sort(byName)
       .map((e) => ({
         id: e.id,
@@ -94,7 +97,7 @@ async function loadAttendance(from: string, to: string) {
         employee_code: e.employee_code,
         user_type: e.user_type,
         position: e.position ?? e.title,
-        joined_on: day(e.joined_on),
+        joined_on: attendanceFrom(e),
       })),
     leaves: docs(leaveSnap)
       .filter((l) => l.status === 'APPROVED' && String(l.start_date) <= to)
@@ -128,7 +131,7 @@ export async function getAttendanceData(from: string, to: string) {
       { from, to },
     ),
     query(
-      `SELECT id,full_name,employee_code,user_type,COALESCE(position,title) AS position,DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on FROM employees WHERE role IN ('EMPLOYEE','INTERN') AND status='ACTIVE' AND joined_on<=:to ORDER BY full_name,id`,
+      `SELECT id,full_name,employee_code,user_type,COALESCE(position,title) AS position,${attendanceFromSql()} AS joined_on FROM employees WHERE ${staffSql()} AND status='ACTIVE' AND ${attendanceFromSql()}<=:to ORDER BY full_name,id`,
       { to },
     ),
     query(
@@ -165,7 +168,7 @@ export async function getDashboardData(today: string) {
       pendingCount('flex_start_requests'),
     ]);
     const { employees, employeeById, recordById, exits, holidays, report } = loaded;
-    const staff = employees.filter((e) => PEOPLE_ROLES.includes(e.role) && e.status === 'ACTIVE');
+    const staff = employees.filter((e) => isStaffMember(e) && e.status === 'ACTIVE');
     const active = new Set(staff.map((e) => e.id));
     const present = [...recordById.values()].filter((r) => active.has(r.employee_id));
     return {
@@ -197,14 +200,12 @@ export async function getDashboardData(today: string) {
     };
   }
   const [people, attendance, pending, out, staff, holidayRows, attendanceData] = await Promise.all([
-    query(
-      `SELECT SUM(status='ACTIVE') AS active FROM employees WHERE role IN ('EMPLOYEE','INTERN')`,
-    ),
+    query(`SELECT SUM(status='ACTIVE') AS active FROM employees WHERE ${staffSql()}`),
     query(
       // Same population as `employees` above: active employees and interns, so present can never exceed the team.
       `SELECT COUNT(*) AS total, SUM(a.status='ON_TIME') AS on_time, SUM(a.status='LATE_ENTRY') AS late, SUM(a.check_out_at IS NULL) AS still_in
       FROM attendance_records a JOIN employees e ON e.id=a.employee_id
-      WHERE a.attendance_date=:today AND e.status='ACTIVE' AND e.role IN ('EMPLOYEE','INTERN')`,
+      WHERE a.attendance_date=:today AND e.status='ACTIVE' AND ${staffSql('e.')}`,
       { today },
     ),
     query(`SELECT (SELECT COUNT(*) FROM leave_requests WHERE status='PENDING') + (SELECT COUNT(*) FROM wfh_requests WHERE status='PENDING') +
@@ -216,7 +217,7 @@ export async function getDashboardData(today: string) {
       { today },
     ),
     query(
-      `SELECT id,full_name,employee_code,user_type,title FROM employees WHERE role IN ('EMPLOYEE','INTERN') AND status='ACTIVE' ORDER BY full_name,id`,
+      `SELECT id,full_name,employee_code,user_type,title FROM employees WHERE ${staffSql()} AND status='ACTIVE' ORDER BY full_name,id`,
     ),
     query(
       `SELECT name FROM company_holidays WHERE holiday_date=:today AND holiday_kind='FIXED' LIMIT 1`,
@@ -307,7 +308,7 @@ export async function getLeaveSummaryData(s: {
       await Promise.all([
         s.employeeId
           ? byId('employees', [s.employeeId]).then((m) => [...m.values()])
-          : db.collection('employees').where('role', 'in', PEOPLE_ROLES).get().then(docs),
+          : db.collection('employees').where(staffFilter()).get().then(docs),
         s.employeeId
           ? scope('leave_requests').get()
           : scope('leave_requests').where('end_date', '>=', earliest).get(),
@@ -352,7 +353,9 @@ export async function getLeaveSummaryData(s: {
           role: e.role,
           status: e.status,
           el_opening_balance: e.el_opening_balance,
+          works_as: e.works_as ?? null,
           joined_on: day(e.joined_on),
+          attendance_from: attendanceFrom(e),
           probation_end_date: day(e.probation_end_date),
           last_working_date: lastWorking.get(e.id) ?? null,
         })),
@@ -400,7 +403,7 @@ export async function getLeaveSummaryData(s: {
   const [people, yearUsage, earnedUsage, encashments, records, leaves, holidayRows] =
     await Promise.all([
       query(
-        `SELECT e.id, e.employee_code, e.full_name, e.department, e.user_type, e.role, e.status, e.el_opening_balance,
+        `SELECT e.id, e.employee_code, e.full_name, e.department, e.user_type, e.role, e.works_as, e.status, e.el_opening_balance, ${attendanceFromSql('e.')} AS attendance_from,
         DATE_FORMAT(e.joined_on,'%Y-%m-%d') AS joined_on, DATE_FORMAT(e.probation_end_date,'%Y-%m-%d') AS probation_end_date,
         sep.last_working_date
         FROM employees e
@@ -410,7 +413,7 @@ export async function getLeaveSummaryData(s: {
           WHERE status IN ('OPEN','IN_PROGRESS','COMPLETED')
           GROUP BY employee_id
         ) sep ON sep.employee_id = e.id
-        WHERE ${s.employeeId ? 'e.id=:employeeId' : `e.role IN ('EMPLOYEE','INTERN')${s.includeInactive ? '' : " AND e.status='ACTIVE'"}`}
+        WHERE ${s.employeeId ? 'e.id=:employeeId' : `${staffSql('e.')}${s.includeInactive ? '' : " AND e.status='ACTIVE'"}`}
         ORDER BY e.full_name, e.id`,
         scoped({}),
       ),

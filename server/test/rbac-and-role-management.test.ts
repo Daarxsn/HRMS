@@ -15,7 +15,8 @@ import {
   requirePeople,
   signToken,
 } from '../src/security.mts';
-import { internLeaveEntitlement, calculateTenureMonths } from '../src/policy.mts';
+import { internLeaveEntitlement, calculateTenureMonths, probationAfter } from '../src/policy.mts';
+import { assertNotOwnRequest, attendanceFrom, worksAs } from '../src/people.mts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migration016 = fs.readFileSync(
@@ -315,7 +316,7 @@ test('Intern Leave Policy: Accrual formula and Earned Leave restrictions', () =>
   );
   assert.match(
     leaveRoutes,
-    /if \(input\.type === 'EARNED' && \(req\.user\.user_type === 'INTERN' \|\| req\.user\.role === 'INTERN'\)\)\s*\{\s*throw Object\.assign\(new Error\('Interns are not eligible for Earned Leave\.'\)/,
+    /if \(input\.type === 'EARNED' && worksAsIntern\(req\.user\)\)\s*\{\s*throw Object\.assign\(new Error\('Interns are not eligible for Earned Leave\.'\)/,
     'Intern earned leave applications must be blocked',
   );
 });
@@ -366,4 +367,36 @@ test('Frontend UI Contracts: 4-Tier RBAC display, role chips, and confirmation d
   assert.match(clientStyles, /\.avatar-super-admin/);
   assert.match(clientStyles, /\.avatar-intern/);
   assert.match(clientStyles, /\.role-locked-badge/);
+});
+
+test('An administrator is staff only when works_as says so, and keeps their access', () => {
+  const superAdmin = { role: 'SUPER_ADMIN', user_type: 'SUPER_ADMIN' };
+  assert.equal(worksAs(superAdmin), null);
+  assert.equal(worksAs({ ...superAdmin, works_as: 'INTERN' }), 'INTERN');
+  assert.equal(worksAs({ role: 'EMPLOYEE', works_as: 'INTERN' }), 'EMPLOYEE');
+  assert.equal(worksAs({ role: 'INTERN' }), 'INTERN');
+
+  const access = accessFor({ ...superAdmin, works_as: 'INTERN' });
+  assert.equal(access.isSuperAdmin, true);
+  assert.equal(access.platform, 'ADMIN');
+  assert.ok(access.capabilities.includes('leave'));
+  assert.ok(!accessFor(superAdmin).capabilities.includes('leave'));
+});
+
+test('Nobody decides their own request', () => {
+  assert.throws(() => assertNotOwnRequest('a', 'a'), /your own request/);
+  assert.doesNotThrow(() => assertNotOwnRequest('a', 'b'));
+});
+
+test('Attendance counts from joining, or from the account when no date is recorded', () => {
+  assert.equal(
+    attendanceFrom({ joined_on: '2025-02-10', created_at: '2026-12-23 08:00:00' }),
+    '2025-02-10',
+  );
+  // 20:00 UTC is already the next day in India.
+  assert.equal(
+    attendanceFrom({ joined_on: null, created_at: '2026-12-23 20:00:00' }),
+    '2026-12-24',
+  );
+  assert.equal(probationAfter('2025-02-10'), '2025-06-10');
 });

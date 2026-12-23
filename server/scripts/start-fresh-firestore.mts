@@ -15,6 +15,7 @@ process.env.DATA_BACKEND = 'firestore';
 const { firestore, utcNow } = await import('../src/store/firestore.mts');
 const { createEmployee } = await import('../src/store/admin-store.mts');
 const { audit } = await import('../src/security.mts');
+const { probationAfter } = await import('../src/policy.mts');
 
 const stop = (...lines: string[]): never => {
   console.error(lines.join('\n'));
@@ -102,8 +103,9 @@ const COLUMNS = [
   'date_of_birth',
   'wfh_enabled',
   'earned_leave_balance',
+  'works_as',
 ];
-const REQUIRED = ['employee_code', 'full_name', 'email', 'role', 'joined_on'];
+const REQUIRED = ['employee_code', 'full_name', 'email', 'role'];
 const ROLES = ['SUPER_ADMIN', 'ADMIN', 'EMPLOYEE', 'INTERN'];
 const defaults = JSON.parse(
   fs.readFileSync(new URL('./firestore-defaults.json', import.meta.url), 'utf8'),
@@ -161,18 +163,16 @@ const people = lines.map((cells, index) => {
   }
   const role = r.role.toUpperCase().replace(/[\s-]+/g, '_');
   if (role && !ROLES.includes(role)) bad(`role must be one of ${ROLES.join(', ')}.`);
-  const joined = date('joined_on') || '';
+  // Empty means the person enters it themselves the first time they sign in.
+  const joined = date('joined_on');
   const givenProbation = date('probation_end_date');
   const birth = date('date_of_birth');
-  if (givenProbation && givenProbation < joined) bad('probation_end_date is before joined_on.');
+  if (givenProbation && joined && givenProbation < joined)
+    bad('probation_end_date is before joined_on.');
   if (birth && birth >= (joined || today)) bad('date_of_birth is not before joined_on.');
   // The same default as adding someone on the Team screen: four months after joining.
   let probation = givenProbation;
-  if (!probation && joined) {
-    const d = new Date(`${joined}T12:00:00Z`);
-    d.setUTCMonth(d.getUTCMonth() + 4);
-    probation = d.toISOString().slice(0, 10);
-  }
+  if (!probation && joined) probation = probationAfter(joined);
   const wfh = (r.wfh_enabled || 'no').toLowerCase();
   if (!['yes', 'no', 'true', 'false'].includes(wfh)) bad('wfh_enabled must be yes or no.');
   const phone = text('phone', 1, 32);
@@ -182,6 +182,13 @@ const people = lines.map((cells, index) => {
   if (!Number.isFinite(leave) || leave < 0 || leave > ceiling || !Number.isInteger(leave * 2))
     bad(`earned_leave_balance must be 0 to ${ceiling}, in whole or half days.`);
   if (role === 'INTERN' && leave > 0) bad('interns have no Earned Leave. Leave the balance empty.');
+  const works = r.works_as ? r.works_as.toUpperCase() : null;
+  if (works && !['EMPLOYEE', 'INTERN'].includes(works))
+    bad('works_as must be EMPLOYEE, INTERN or empty.');
+  else if (works && !['SUPER_ADMIN', 'ADMIN'].includes(role))
+    bad('works_as is only for administrators. Leave it empty.');
+  if (works === 'INTERN' && leave > 0)
+    bad('interns have no Earned Leave. Leave the balance empty.');
   const position = text('position', 2, 120, 'Employee');
   return {
     code: text('employee_code', 2, 24),
@@ -197,6 +204,7 @@ const people = lines.map((cells, index) => {
     birth,
     wfh: wfh === 'yes' || wfh === 'true',
     leave,
+    worksAs: works,
   };
 });
 if (!people.length) problems.push('The file has no people in it.');
@@ -208,7 +216,8 @@ console.table(
     name: p.name,
     email: p.email,
     role: p.role,
-    joined: spoken(p.joined),
+    'works as': p.worksAs || '-',
+    joined: p.joined ? spoken(p.joined) : 'asked at sign-in',
     'probation ends': spoken(p.probation),
     born: spoken(p.birth),
     WFH: p.wfh ? 'yes' : 'no',
@@ -289,6 +298,7 @@ for (const p of waiting) {
     actorId: admin!.id,
     dateOfBirth: p.birth,
     openingLeave: p.leave,
+    worksAs: p.worksAs,
   });
   await audit({
     actorId: admin!.id,

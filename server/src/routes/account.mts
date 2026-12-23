@@ -8,11 +8,16 @@ import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  saveOwnDetails,
   swapProfilePhoto,
   updatePhone,
 } from '../store/account-store.mts';
+import { getEmployeeById } from '../store/auth-store.mts';
 import { audit, requireAuth, publicUser } from '../security.mts';
-import { asyncRoute, validate } from '../validate.mts';
+import { asyncRoute, dateSchema, validate } from '../validate.mts';
+import { getSetting } from '../store/workplace-store.mts';
+import { worksAsIntern } from '../people.mts';
+import { earnedLeaveAccrual, indiaDate, POLICY, probationAfter } from '../policy.mts';
 import {
   profilePhotoUpload,
   saveProfilePhoto,
@@ -114,12 +119,49 @@ router.patch(
   '/profile',
   asyncRoute(async (req, res) => {
     const input = validate(
-      z.object({ phone: z.string().trim().max(32).nullable().optional() }),
+      z.object({
+        phone: z.string().trim().max(32).nullable().optional(),
+        joinedOn: dateSchema.optional(),
+      }),
       req.body,
     );
-    if (input.phone === undefined)
+    if (input.phone === undefined && input.joinedOn === undefined)
       throw Object.assign(new Error('Update at least one profile detail.'), { status: 400 });
-    await updatePhone(req.user.id, input.phone || null);
+    if (input.joinedOn === undefined) await updatePhone(req.user.id, input.phone || null);
+    else {
+      // People enter their joining date once; it decides their leave, so only an administrator can
+      // change it afterwards.
+      if (input.joinedOn > indiaDate())
+        throw Object.assign(new Error('Your joining date cannot be in the future.'), {
+          status: 400,
+        });
+      if (input.joinedOn < '1970-01-01')
+        throw Object.assign(new Error('Check the year of your joining date.'), { status: 400 });
+      const [carryFrom, entitlement] = await Promise.all([
+        getSetting('leave_el_carry_from_year'),
+        getSetting('leave_earned_entitlement'),
+      ]);
+      const saved = await saveOwnDetails(req.user.id, {
+        phone: input.phone === undefined ? undefined : input.phone || null,
+        joined: input.joinedOn,
+        probation: probationAfter(input.joinedOn),
+        // Earned Leave is counted from `carryFrom`; this is the balance brought into that year.
+        openingLeave: (probation) =>
+          worksAsIntern(req.user)
+            ? 0
+            : earnedLeaveAccrual(
+                `${(Number(carryFrom) || POLICY.elCarryFromYear) - 1}-12-31`,
+                input.joinedOn,
+                probation,
+                Number(entitlement ?? POLICY.leaveEntitlements.EARNED),
+              ),
+      });
+      if (!saved)
+        throw Object.assign(
+          new Error('Your joining date is already recorded. Ask an administrator to change it.'),
+          { status: 409 },
+        );
+    }
     await audit({
       actorId: req.user.id,
       action: 'PROFILE_UPDATED',
@@ -128,7 +170,8 @@ router.patch(
       details: { fields: Object.keys(input) },
       ipAddress: req.ip,
     });
-    res.json({ ok: true });
+    const updated = { ...(await getEmployeeById(req.user.id)), avatar_url: req.user.avatar_url };
+    res.json({ ok: true, profile: publicUser(updated) });
   }),
 );
 router.get(

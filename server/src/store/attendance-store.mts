@@ -7,6 +7,7 @@
 // 'HH:MM:SS', DATETIME as 'YYYY-MM-DD HH:MM:SS' UTC, and TINYINT flags as 0/1.
 import crypto from 'node:crypto';
 import { query, transaction } from '../db.mts';
+import { attendanceFrom, attendanceFromSql } from '../people.mts';
 import { dataBackend, firestore, utcNow, parseUtc, toUtcDateTime, lockRef } from './firestore.mts';
 import {
   attendanceBetween,
@@ -114,9 +115,7 @@ export async function getHistoryData(employee: string, from: string, to: string)
       holidays: docs(holidays)
         .filter((h) => h.holiday_kind === 'FIXED')
         .map((h) => ({ date: String(h.holiday_date).slice(0, 10) })),
-      joinedOn: (person.data() as any)?.joined_on
-        ? String((person.data() as any).joined_on).slice(0, 10)
-        : null,
+      joinedOn: attendanceFrom(person.data()),
       scheduleExceptions: docs(exceptions).map((x) => ({
         exception_date: String(x.exception_date).slice(0, 10),
         approved_start_time: x.approved_start_time
@@ -144,12 +143,9 @@ export async function getHistoryData(employee: string, from: string, to: string)
       `SELECT DATE_FORMAT(holiday_date,'%Y-%m-%d') AS date FROM company_holidays WHERE holiday_kind='FIXED' AND holiday_date BETWEEN :from AND :to`,
       { from, to },
     ),
-    query(
-      `SELECT DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on FROM employees WHERE id=:employee`,
-      {
-        employee,
-      },
-    ),
+    query(`SELECT ${attendanceFromSql()} AS joined_on FROM employees WHERE id=:employee`, {
+      employee,
+    }),
     query(
       `SELECT DATE_FORMAT(exception_date,'%Y-%m-%d') AS exception_date,TIME_FORMAT(approved_start_time,'%H:%i') AS approved_start_time FROM employee_schedule_exceptions WHERE employee_id=:employee AND exception_date BETWEEN :from AND :to`,
       { employee, from, to },

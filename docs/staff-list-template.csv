@@ -1,3 +1,3 @@
-employee_code,full_name,email,role,position,department,branch,phone,joined_on,probation_end_date,date_of_birth,wfh_enabled,earned_leave_balance
-FX-0001,Example Admin,admin@example.com,SUPER_ADMIN,Director,Management,Pune,,2024-04-01,,1990-08-15,no,12.5
-FX-0002,Example Employee,employee@example.com,EMPLOYEE,Designer,Design,Pune,,2025-06-02,2025-10-02,,yes,8
+employee_code,full_name,email,role,position,department,branch,phone,joined_on,probation_end_date,date_of_birth,wfh_enabled,earned_leave_balance,works_as
+FX-0001,Example Admin,admin@example.com,SUPER_ADMIN,Director,Management,Pune,,2024-04-01,,1990-08-15,no,12.5,
+FX-0002,Example Employee,employee@example.com,EMPLOYEE,Designer,Design,Pune,,2025-06-02,2025-10-02,,yes,8,

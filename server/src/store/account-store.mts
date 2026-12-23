@@ -1,5 +1,6 @@
 // Database operations behind routes/account.mts: the signed-in employee's own profile, profile
 // photo and notifications. Each has a MySQL and a Firestore implementation; see auth-store.mts.
+import crypto from 'node:crypto';
 import { query, transaction } from '../db.mts';
 import { dataBackend, firestore, utcNow, stamped } from './firestore.mts';
 
@@ -79,6 +80,81 @@ export async function getManagerName(employeeId: string): Promise<string | null>
     { id: employeeId },
   );
   return rows[0]?.full_name || null;
+}
+
+/**
+ * Records the details a person enters at first sign-in, with their joining record, all or nothing.
+ * Returns false, changing nothing, if their joining date is already there. A probation end date or
+ * Earned Leave balance that HR has already set is kept.
+ */
+export async function saveOwnDetails(
+  employeeId: string,
+  d: {
+    phone: string | null | undefined;
+    joined: string;
+    probation: string;
+    openingLeave: (probation: string) => number;
+  },
+): Promise<boolean> {
+  const decide = (e: any) => {
+    const probation = e.probation_end_date
+      ? String(e.probation_end_date).slice(0, 10)
+      : d.probation;
+    return {
+      joined_on: d.joined,
+      probation_end_date: probation,
+      el_opening_balance: (Number(e.el_opening_balance || 0) || d.openingLeave(probation)).toFixed(
+        2,
+      ),
+      ...(d.phone === undefined ? {} : { phone: d.phone }),
+    };
+  };
+  const history = (e: any) => ({
+    id: crypto.randomUUID(),
+    employee_id: employeeId,
+    event_type: 'JOINED',
+    effective_date: d.joined,
+    title: e.title ?? null,
+    department: e.department ?? null,
+    branch: e.branch ?? null,
+    notes: 'Joining date entered by the employee.',
+    created_by: employeeId,
+  });
+  if (fs()) {
+    const db = firestore();
+    return db.runTransaction(async (tx) => {
+      const ref = db.collection('employees').doc(employeeId);
+      const e: any = (await tx.get(ref)).data();
+      if (!e || e.joined_on) return false;
+      const record = history(e);
+      tx.update(ref, stamped('employees', decide(e)));
+      tx.create(db.collection('employment_history').doc(record.id), {
+        ...record,
+        created_at: utcNow(),
+      });
+      return true;
+    });
+  }
+  return transaction(async (connection) => {
+    const [rows]: any = await connection.execute(
+      'SELECT joined_on,probation_end_date,el_opening_balance,title,department,branch FROM employees WHERE id=? FOR UPDATE',
+      [employeeId],
+    );
+    if (!rows[0] || rows[0].joined_on) return false;
+    const update = decide(rows[0]);
+    await connection.execute(
+      `UPDATE employees SET ${Object.keys(update)
+        .map((column) => `${column}=?`)
+        .join(',')} WHERE id=?`,
+      [...Object.values(update), employeeId],
+    );
+    const record = history(rows[0]);
+    await connection.execute(
+      `INSERT INTO employment_history (${Object.keys(record).join(',')}) VALUES (?,?,?,?,?,?,?,?,?)`,
+      Object.values(record),
+    );
+    return true;
+  });
 }
 
 export async function updatePhone(employeeId: string, phone: string | null) {
