@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { get, post, formatTime } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
-import { dayShare, lateArrivalNotice, lateDecisionLabels } from '@/lib/attendance-day';
+import { dayShare, isRemoteDay, lateArrivalNotice, lateDecisionLabels } from '@/lib/attendance-day';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { locationFailureMessage } from '@/lib/location';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -548,9 +548,9 @@ function AttendanceHistoryExplorer({
     const share = dayShare(r);
     counts.present += share.present;
     counts.absent += share.absent;
-    if (share.present || share.absent) return;
-    if (r.status === 'WFH' || r.check_in_method === 'WFH') counts.wfh++;
-    else if (r.status === 'ON_LEAVE') counts.leave++;
+    // A remote day is also a present one, once checked in.
+    if (isRemoteDay(r)) counts.wfh++;
+    if (r.status === 'ON_LEAVE') counts.leave++;
   });
   const selectedRow = byDate.get(selected);
   const selectedDate = new Date(selected + 'T12:00:00');

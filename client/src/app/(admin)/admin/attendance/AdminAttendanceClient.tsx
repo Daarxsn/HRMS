@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LateDecisionModal } from '@/components/hr/LateDecisionModal';
-import { dayShare, lateDecisionLabels } from '@/lib/attendance-day';
+import { dayShare, isRemoteDay, lateDecisionLabels } from '@/lib/attendance-day';
 import { StatusPill } from '@/components/ui/StatusPill';
 import styles from './admin-attendance.module.css';
 
@@ -144,12 +144,12 @@ export default function AdminAttendanceClient() {
         (statusFilter === 'LATE' && r.status === 'LATE_ENTRY') ||
         (statusFilter === 'ABSENT' && r.status === 'ABSENT') ||
         (statusFilter === 'LEAVE' && r.status === 'ON_LEAVE') ||
-        (statusFilter === 'WFH' && r.status === 'WFH')),
+        (statusFilter === 'WFH' && isRemoteDay(r))),
   );
   const present = rows.reduce((sum, r) => sum + dayShare(r).present, 0);
   const late = rows.filter((r) => r.status === 'LATE_ENTRY').length;
   const absent = rows.reduce((sum, r) => sum + dayShare(r).absent, 0);
-  const remote = rows.filter((r) => r.status === 'WFH').length;
+  const remote = rows.filter(isRemoteDay).length;
 
   return (
     <div className={styles.attendancePage}>

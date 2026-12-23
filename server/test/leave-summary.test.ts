@@ -10,6 +10,7 @@ import {
   lifetimeEarnedLeave,
   POLICY,
   needsLateReview,
+  statusWithoutCheckIn,
   summarizeAttendance,
   type LateReview,
 } from '../src/policy.mts';
@@ -190,6 +191,14 @@ test('only a late check-in after 10:30, or 90 minutes after an approved start, g
     false, // Sunday
   );
   assert.equal(at('05:01:00', { checkIn: '2026-10-08 19:00:00' }), true); // 00:30 the next day
+});
+
+test('approved work from home without a check-in is absent, once the morning has passed', () => {
+  const day = { onLeave: false, remote: true, pastCutoff: true };
+  assert.equal(statusWithoutCheckIn(day), 'ABSENT');
+  assert.equal(statusWithoutCheckIn({ ...day, pastCutoff: false }), 'WFH');
+  assert.equal(statusWithoutCheckIn({ ...day, onLeave: true }), 'ON_LEAVE');
+  assert.equal(statusWithoutCheckIn({ ...day, remote: false, pastCutoff: false }), null);
 });
 
 test('an HR decision moves a late arrival from present to absent, once', () => {

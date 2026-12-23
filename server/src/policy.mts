@@ -163,6 +163,20 @@ export function hasPassedAbsenceCutoff(
   return hour * 60 + minute + second / 60 > cutoffMinutes;
 }
 
+/**
+ * What a workday with no check-in shows as; null while it is still too early to say. Approved work from
+ * home does not excuse it: people working from home check in too, so the day is absent without one.
+ */
+export function statusWithoutCheckIn(day: {
+  onLeave: boolean;
+  remote: boolean;
+  pastCutoff: boolean;
+}): 'ON_LEAVE' | 'ABSENT' | 'WFH' | null {
+  if (day.onLeave) return 'ON_LEAVE';
+  if (day.pastCutoff) return 'ABSENT';
+  return day.remote ? 'WFH' : null;
+}
+
 /** What HR made of a very late check-in. PENDING until they decide. */
 export type LateReview = 'PENDING' | 'HALF_DAY' | 'FULL_DAY' | 'LATE_ONLY';
 

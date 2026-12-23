@@ -37,6 +37,7 @@ import {
   normalizeClientIp,
   parseOfficeNetworkIps,
   POLICY,
+  statusWithoutCheckIn,
 } from '../policy.mts';
 
 const router = Router();
@@ -189,7 +190,7 @@ router.get(
       const scheduledStart = approvedStartByDate.get(day) || POLICY.standardStart;
       const absent =
         day < today || hasPassedAbsenceCutoff(String(currentTime), String(scheduledStart));
-      const status = onLeave ? 'ON_LEAVE' : wfh ? 'WFH' : absent ? 'ABSENT' : null;
+      const status = statusWithoutCheckIn({ onLeave, remote: wfh, pastCutoff: absent });
       if (status)
         display.push({
           id: `${req.user.id}-${day}`,

@@ -30,6 +30,7 @@ import {
   POLICY,
   probationAfter,
   needsLateReview,
+  statusWithoutCheckIn,
   summarizeAttendance,
 } from '../policy.mts';
 import {
@@ -162,7 +163,7 @@ async function effectiveAttendance(from, to, preloaded?: any) {
       const remote = wfh.some(
         (item) => item.employee_id === person.id && item.request_date === date,
       );
-      const status = onLeave ? 'ON_LEAVE' : remote ? 'WFH' : absenceCutoff ? 'ABSENT' : null;
+      const status = statusWithoutCheckIn({ onLeave, remote, pastCutoff: absenceCutoff });
       if (!status) continue;
       result.push({
         id: `${person.id}-${date}`,
@@ -236,7 +237,7 @@ router.get(
     const holidayName = data.holidayName || nationalNames.get(today) || '';
     const absenceCount = effectiveToday.filter((row) => row.status === 'ABSENT').length;
     const leaveCount = effectiveToday.filter((row) => row.status === 'ON_LEAVE').length;
-    const approvedWfhCount = effectiveToday.filter((row) => row.status === 'WFH').length;
+    const approvedWfhCount = effectiveToday.filter((row) => row.check_in_method === 'WFH').length;
     const attendanceMap = new Map(effectiveToday.map((row) => [row.employee_id, row]));
     const recent = data.staff.map((person: any) => {
       const row = attendanceMap.get(person.id);

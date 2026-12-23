@@ -1,6 +1,6 @@
 // A check-in after 10:30 goes to HR, who decide whether it is a half day off, a full day off or late
 // only. Runs against either backend; how to run it is in harness.mjs.
-import { db, row, rows, patchRow, check, login, call, finish } from './harness.mjs';
+import { db, sql, row, rows, patchRow, check, login, call, finish } from './harness.mjs';
 
 const run = Date.now().toString(36);
 const om = await login('om.admin@example.test');
@@ -224,6 +224,39 @@ check(
   'a 10:05 arrival is only late',
   fixed.status === 'LATE_ENTRY' && (fixed.late_review ?? null) === null,
   fixed,
+);
+
+// ---- approved work from home without a check-in
+const gia = await create('gia');
+const wfhRow = {
+  id: crypto.randomUUID(),
+  employee_id: gia.id,
+  request_date: past,
+  request_kind: 'PLANNED',
+  reason: 'Checking an unused WFH day',
+  status: 'APPROVED',
+};
+if (db) await db.collection('wfh_requests').doc(wfhRow.id).set(wfhRow);
+else await sql.query('INSERT INTO wfh_requests SET ?', [wfhRow]);
+const seen = async (cookie, path) =>
+  (await call(cookie, 'GET', `${path}?from=${past}&to=${past}`)).body.records.filter(
+    (r) => !r.employee_id || r.employee_id === gia.id,
+  );
+const theirs = await seen(gia.cookie, '/attendance');
+const reported = await seen(om, '/admin/attendance');
+check('is absent on their own page', theirs[0]?.status === 'ABSENT', theirs);
+check('and in the attendance report', reported[0]?.status === 'ABSENT', reported);
+check(
+  'and in the summary',
+  is(await totals(gia, past, past), 0, 1, 0),
+  await totals(gia, past, past),
+);
+await correct(gia, past, '09:10', '18:00');
+check(
+  'checking in makes it a present day everywhere',
+  (await seen(gia.cookie, '/attendance'))[0].status === 'ON_TIME' &&
+    (await seen(om, '/admin/attendance'))[0].status === 'ON_TIME' &&
+    is(await totals(gia, past, past), 1, 0, 0),
 );
 
 // ---- who and when it does not apply to

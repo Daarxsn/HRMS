@@ -9,6 +9,9 @@ export function dayShare(row: any): { present: number; absent: number } {
   return { present: 1 - absent, absent };
 }
 
+/** Working from home that day: checked in remotely or, this morning, approved and still to check in. */
+export const isRemoteDay = (row: any) => row?.check_in_method === 'WFH';
+
 export const lateDecisionLabels: Record<string, string> = {
   PENDING: 'Waiting for HR',
   HALF_DAY: 'Half day off',

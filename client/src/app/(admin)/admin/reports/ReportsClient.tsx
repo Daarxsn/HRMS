@@ -12,7 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
-import { dayShare, lateDecisionLabels } from '@/lib/attendance-day';
+import { dayShare, isRemoteDay, lateDecisionLabels } from '@/lib/attendance-day';
 import { StatusPill } from '@/components/ui/StatusPill';
 import styles from './reports.module.css';
 
@@ -153,7 +153,7 @@ export default function ReportsClient() {
   const absent = rows.reduce((sum, r) => sum + dayShare(r).absent, 0);
   const awaitingHr = rows.filter((r) => r.late_review === 'PENDING').length;
   const onLeave = rows.filter((r) => r.status === 'ON_LEAVE').length;
-  const wfh = rows.filter((r) => r.status === 'WFH').length;
+  const wfh = rows.filter((r) => r.check_in_at && isRemoteDay(r)).length;
   const open = attended.filter((r) => !r.check_out_at).length;
   const leaveSummary = leaveReport.summary || {};
   const reportAttendanceRate = rows.length ? Math.round((presentDays / rows.length) * 100) : 0;
@@ -201,10 +201,7 @@ export default function ReportsClient() {
         item.absentDays += share.absent;
         if (r.status === 'ON_TIME') item.onTimePresent += 1;
         else if (r.status === 'LATE_ENTRY') item.latePresent += 1;
-        else if (r.status === 'WFH') {
-          item.wfhDays += 1;
-          item.totalPresent += 1;
-        }
+        if (r.check_in_at && isRemoteDay(r)) item.wfhDays += 1;
       }
       if (Array.isArray(leaveReport.requests)) {
         for (const lr of leaveReport.requests as any[]) {

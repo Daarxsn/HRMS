@@ -298,6 +298,9 @@ export default function WfhClient() {
               <b>Unexpected</b> Same-day requests, for today only.
             </li>
             <li>
+              <b>Check in</b> A remote day without a check-in counts as absent.
+            </li>
+            <li>
               <b>Same hours</b> 9 AM–6 PM, reachable on Slack, email and calls.
             </li>
             <li>
