@@ -6,6 +6,6 @@
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
   "background_color": "#F4F4F5",
-  "theme_color": "#17342f",
+  "theme_color": "#931314",
   "icons": [{ "src": "/falchion-xeniaa-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

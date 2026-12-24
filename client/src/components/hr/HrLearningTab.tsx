@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { assetUrl, formatDate, get, post } from '@/lib/api';
 import { DeclineModal, LoadError, SectionHead, Status } from './EnterpriseShared';
 import styles from './hr.module.css';
@@ -23,18 +23,20 @@ export function AdminLearningClaimsTab({
   const [filter, setFilter] = useState('ALL');
   const [rejectionModal, setRejectionModal] = useState<any>(null);
 
+  const request = useRef(0);
   const load = async () => {
+    const requestId = ++request.current;
     setLoading(true);
     setError('');
     try {
       const res = await get(
         '/enterprise/admin/learning/claims' + (filter !== 'ALL' ? `?status=${filter}` : ''),
       );
-      setClaims(res.claims || []);
+      if (requestId === request.current) setClaims(res.claims || []);
     } catch (e: any) {
-      setError(e.message || 'The claims could not be loaded.');
+      if (requestId === request.current) setError(e.message || 'The claims could not be loaded.');
     } finally {
-      setLoading(false);
+      if (requestId === request.current) setLoading(false);
     }
   };
 

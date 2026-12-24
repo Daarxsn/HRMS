@@ -88,26 +88,23 @@ export function CommandPalette({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
       }
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSelectedIndex((prev) => (flatItems.length ? (prev + 1) % flatItems.length : 0));
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSelectedIndex((prev) =>
-          flatItems.length ? (prev - 1 + flatItems.length) % flatItems.length : 0,
-        );
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        if (flatItems[selectedIndex]) {
-          flatItems[selectedIndex]();
-        }
-      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [close, flatItems, selectedIndex]);
+  }, [close]);
+
+  // Only from the search box: Enter on Close or on a result does what that button says.
+  const onSearchKey = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (step && flatItems.length) {
+      e.preventDefault();
+      setSelectedIndex((prev) => (prev + step + flatItems.length) % flatItems.length);
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      flatItems[selectedIndex]?.();
+    }
+  };
 
   let cursor = 0;
   const row = (
@@ -123,7 +120,9 @@ export function CommandPalette({
       <button
         className={isSelected ? styles.selected : ''}
         key={key}
+        id={`command-${idx}`}
         onClick={run}
+        onFocus={() => setSelectedIndex(idx)}
         onMouseEnter={() => setSelectedIndex(idx)}
         aria-current={current ? 'page' : undefined}
       >
@@ -146,12 +145,14 @@ export function CommandPalette({
         aria-modal="true"
         aria-label="HRMS command menu"
       >
-        <div className={styles.head}>
+        <div className={styles.head} data-field-box="">
           <Search size={20} aria-hidden="true" />
           <input
             autoFocus
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
+            onKeyDown={onSearchKey}
+            aria-activedescendant={flatItems.length ? `command-${selectedIndex}` : undefined}
             placeholder="Search pages and actions"
             aria-label="Search pages and actions"
           />

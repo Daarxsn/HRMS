@@ -346,8 +346,8 @@ test('Database Migration 016: Extends role enum, seeds founding Super Admin, and
 test('Frontend UI Contracts: 4-Tier RBAC display, role chips, and confirmation dialog', () => {
   // Verify roleInfo helper
   assert.match(clientApp, /function roleInfo\(personOrRole(?::\s*any)?\)/);
-  assert.match(clientApp, /role-super-admin/);
-  assert.match(clientApp, /role-intern/);
+  assert.match(clientApp, /fullLabel: 'Super Administrator'/);
+  assert.match(clientApp, /fullLabel: 'Intern'/);
 
   // Verify RoleChangeConfirmModal exists
   assert.match(clientApp, /function RoleChangeConfirmModal/);
@@ -359,10 +359,6 @@ test('Frontend UI Contracts: 4-Tier RBAC display, role chips, and confirmation d
   assert.match(clientApp, /Only a Super Admin can change this account\./);
 
   // Verify styling in stylesheet
-  assert.match(clientStyles, /\.role-super-admin/);
-  assert.match(clientStyles, /\.role-intern/);
-  assert.match(clientStyles, /\.avatar-super-admin/);
-  assert.match(clientStyles, /\.avatar-intern/);
   assert.match(clientStyles, /\.role-locked-badge/);
 });
 
@@ -403,4 +399,5 @@ test('Attendance counts from joining, or from the account when no date is record
     '2026-12-24',
   );
   assert.equal(probationAfter('2025-02-10'), '2025-06-10');
+  assert.equal(probationAfter('2025-10-31'), '2026-02-28', 'never spills into the next month');
 });

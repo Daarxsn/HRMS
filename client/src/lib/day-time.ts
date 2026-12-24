@@ -18,6 +18,27 @@ export const hourLabel = (minute: number) => {
 export const spanLabel = (minutes: number) =>
   `${Math.floor(minutes / 60)} h ${String(Math.max(0, minutes) % 60).padStart(2, '0')} min`;
 
+/** The calendar day before a YYYY-MM-DD one. */
+export const dayBefore = (date: string) => {
+  const day = new Date(`${date}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
+};
+
+/**
+ * A shift from yesterday that is still open in the small hours, so it can be closed after midnight.
+ * Later in the day an open shift is a forgotten check-out, which needs a correction instead.
+ */
+export function openNightShift(rows: any[], today: string, now: number) {
+  if ((indiaMinute(now) ?? 1440) >= 6 * 60) return null;
+  if (rows.some((row) => row.attendance_date === today && row.check_in_at)) return null;
+  const yesterday = dayBefore(today);
+  return (
+    rows.find((row) => row.attendance_date === yesterday && row.check_in_at && !row.check_out_at) ||
+    null
+  );
+}
+
 /** The current time, refreshed every half minute while the page is open. */
 export function useNow() {
   const [now, setNow] = useState(() => Date.now());

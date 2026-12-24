@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   attendanceStatus,
+  correctionTimesProblem,
   distanceMeters,
   earnedLeaveAccrual,
   earnedLeaveAccrualForEmployment,
@@ -152,4 +153,23 @@ test('office network allow-list normalizes proxy IPv4-mapped addresses and separ
     '::1',
   ]);
   assert.equal(isOfficeNetworkIpAllowed('::ffff:203.0.113.42', '203.0.113.42;203.0.113.43'), true);
+});
+
+test('a correction only accepts times that belong to its day', () => {
+  const at = (text: string) => new Date(`${text}:00+05:30`);
+  const problem = (checkIn: string | null, checkOut: string | null) =>
+    correctionTimesProblem({
+      date: '2026-12-15',
+      checkIn: checkIn ? at(checkIn) : null,
+      checkOut: checkOut ? at(checkOut) : null,
+      now: at('2026-12-16T09:00'),
+    });
+  assert.equal(problem('2026-12-15T09:30', '2026-12-15T18:30'), null);
+  assert.equal(problem('2026-12-15T14:00', '2026-12-16T01:30'), null, 'a shift past midnight');
+  assert.equal(problem(null, '2026-12-15T18:30'), null);
+  assert.match(String(problem('2026-12-14T09:30', null)), /check-in time must be on the day/);
+  assert.match(String(problem('2026-12-16T00:10', null)), /check-in time must be on the day/);
+  assert.match(String(problem(null, '2026-12-17T01:00')), /check-out time must be on the day/);
+  assert.match(String(problem(null, '2026-12-16T09:01')), /in the future/);
+  assert.match(String(problem('2026-12-15T09:30', '2026-12-15T09:00')), /after check-in/);
 });

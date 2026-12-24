@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CircleAlert, RefreshCw, Check, ArrowUpRight } from 'lucide-react';
 import { get, post, patch, formatTime } from '@/lib/api';
-import { useApp, today } from '@/lib/app-context';
+import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card, CardHeading } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -12,7 +12,7 @@ import { InlineError } from '@/components/ui/InlineError';
 import styles from './out.module.css';
 
 export default function OutClient() {
-  const { notify } = useApp();
+  const { notify, today } = useApp();
   const [exit, setExit] = useState<any>(null);
   const [attendance, setAttendance] = useState<any>(null);
   const [reason, setReason] = useState('');
@@ -47,7 +47,8 @@ export default function OutClient() {
     return () => {
       outRequest.current += 1;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today]);
 
   const start = async () => {
     if (

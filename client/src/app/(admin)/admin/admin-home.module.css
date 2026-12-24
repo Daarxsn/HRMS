@@ -75,15 +75,15 @@
 }
 
 .pending {
-  background: var(--color-warning);
+  background: var(--status-yellow);
 }
 
 .active {
-  background: var(--color-success);
+  background: var(--status-green);
 }
 
 .neutral {
-  background: var(--fx-neutral-400);
+  background: var(--ui-text-faint);
 }
 
 .selfText {
@@ -112,7 +112,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--color-danger);
+  color: var(--sem-danger-fg);
 }
 
 .selfActions {
@@ -128,7 +128,7 @@
   gap: var(--space-2);
   font-size: var(--text-compact);
   font-weight: 600;
-  color: var(--color-success);
+  color: var(--sem-success-fg);
 }
 
 /* Phones only. The sidebar lists these pages everywhere else. */
@@ -146,8 +146,8 @@
   border: 1px solid transparent;
   /* Preserve the verified 18px radius; --radius-card now resolves to 12px. */
   border-radius: 18px;
-  background: var(--badge-pending-bg);
-  color: var(--badge-pending-text);
+  background: var(--sem-warning-bg);
+  color: var(--sem-warning-fg);
   font-size: var(--text-compact);
 }
 .healthWarning > svg {
@@ -524,7 +524,7 @@
 
 .soon {
   --sev: var(--status-yellow);
-  --due: var(--color-warning);
+  --due: var(--sem-warning-fg);
 }
 
 .normal {

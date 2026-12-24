@@ -3,11 +3,11 @@
   position: fixed;
   z-index: 300;
   padding: 12px;
-  border: 1px solid var(--color-border, #e4e4e7);
+  border: 1px solid var(--ui-border);
   border-radius: 14px;
-  background: var(--fx-card, #ffffff);
-  box-shadow: 0 12px 32px rgba(17, 17, 17, 0.16);
-  color: var(--color-text, #111111);
+  background: var(--ui-surface);
+  box-shadow: var(--elev-3);
+  color: var(--ui-text);
   font-family: inherit;
   animation: pop 0.14s ease-out;
 }
@@ -47,12 +47,12 @@
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  color: var(--color-text-muted, #52525b);
+  color: var(--ui-text-muted);
 }
 
 .head button:hover {
-  background: var(--accent-subtle, rgba(147, 19, 20, 0.07));
-  color: var(--accent, #931314);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
 }
 
 .grid {
@@ -66,7 +66,7 @@
   font-size: 12px;
   font-weight: 600;
   text-align: center;
-  color: var(--color-text-muted, #52525b);
+  color: var(--ui-text-muted);
 }
 
 .day {
@@ -78,8 +78,8 @@
 }
 
 .day:hover:not(:disabled) {
-  background: var(--accent-subtle, rgba(147, 19, 20, 0.07));
-  color: var(--accent, #931314);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
 }
 
 .day:disabled {
@@ -89,7 +89,7 @@
 
 /* Sundays are off days: muted. */
 .sunday {
-  color: var(--color-text-muted, #52525b);
+  color: var(--ui-text-muted);
 }
 
 /* Today: a small gold dot under the number. */
@@ -102,19 +102,19 @@
   height: 4px;
   margin-left: -2px;
   border-radius: 50%;
-  background: var(--fx-gold, #daaf51);
+  background: var(--fx-gold);
 }
 
 .selected.selected {
-  background: var(--accent, #931314);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--fx-white);
   font-weight: 600;
 }
 
 .day:focus-visible,
 .head button:focus-visible,
 .link:focus-visible {
-  outline: 2px solid var(--accent, #931314);
+  outline: 2px solid var(--ui-focus);
   outline-offset: 1px;
 }
 
@@ -123,7 +123,7 @@
   justify-content: space-between;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--color-border, #e4e4e7);
+  border-top: 1px solid var(--ui-border);
 }
 
 .link {
@@ -131,21 +131,14 @@
   border-radius: 6px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--accent, #931314);
+  color: var(--accent-text);
 }
 
 .link:hover:not(:disabled) {
-  background: var(--accent-subtle, rgba(147, 19, 20, 0.07));
+  background: var(--accent-subtle);
 }
 
 .link:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-:global(html[data-theme='dark']) .popover {
-  border-color: #27272a;
-  background: #18181b;
-  color: #f4f4f5;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }

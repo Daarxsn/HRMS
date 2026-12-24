@@ -308,6 +308,7 @@ export async function lockSuperAdminsMysql(connection: any): Promise<number> {
 /**
  * Updates an employee's columns and returns the row as it was before. With `endSessions`, also
  * bumps session_version and revokes every open session, so the change applies at once everywhere.
+ * A new email address also ends every session, and unlinks the old Google account.
  * On Firestore an email change moves its unique guard and `email_lower` with it.
  */
 export async function updateEmployee(
@@ -342,7 +343,8 @@ export async function updateEmployee(
           newGuard = uniqueGuard('employees_email', { email: update.email });
         }
       }
-      const sessions = endSessions
+      const signOut = endSessions || Boolean(oldGuard);
+      const sessions = signOut
         ? await tx.get(
             db
               .collection('employee_sessions')
@@ -350,8 +352,15 @@ export async function updateEmployee(
               .where('revoked_at', '==', null),
           )
         : null;
-      if (endSessions) update.session_version = Number(target.session_version || 0) + 1;
+      if (signOut) update.session_version = Number(target.session_version || 0) + 1;
       if (oldGuard) tx.delete(oldGuard);
+      // The new address belongs to a different Google account, which links itself at next sign-in.
+      if (oldGuard && target.google_subject) {
+        update.google_subject = null;
+        tx.delete(
+          uniqueGuard('employees_google_subject', { google_subject: target.google_subject })!,
+        );
+      }
       if (newGuard) tx.create(newGuard, { table: 'employees', id: target.id });
       tx.update(ref, stamped('employees', update));
       const now = utcNow();
@@ -366,10 +375,11 @@ export async function updateEmployee(
     );
     const target = rows[0];
     await authorize(target, () => lockSuperAdminsMysql(connection));
-    if (
+    const emailChanged =
       changes.email !== undefined &&
-      String(changes.email).toLowerCase() !== String(target.email).toLowerCase()
-    ) {
+      String(changes.email).toLowerCase() !== String(target.email).toLowerCase();
+    const signOut = endSessions || emailChanged;
+    if (emailChanged) {
       const [existing]: any = await connection.execute(
         'SELECT id FROM employees WHERE email=:email AND id!=:id LIMIT 1',
         { email: changes.email, id },
@@ -378,12 +388,14 @@ export async function updateEmployee(
     }
     // Column names come from the route's fixed list, never from the request.
     const sets = Object.keys(changes).map((column) => `${column}=?`);
-    if (endSessions) sets.push('session_version = session_version + 1');
+    // The new address belongs to a different Google account, which links itself at next sign-in.
+    if (emailChanged) sets.push('google_subject = NULL');
+    if (signOut) sets.push('session_version = session_version + 1');
     await connection.execute(`UPDATE employees SET ${sets.join(',')} WHERE id=?`, [
       ...Object.values(changes),
       id,
     ]);
-    if (endSessions) {
+    if (signOut) {
       try {
         await connection.execute(
           'UPDATE employee_sessions SET revoked_at = UTC_TIMESTAMP() WHERE employee_id = :id AND revoked_at IS NULL',

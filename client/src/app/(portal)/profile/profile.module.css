@@ -13,7 +13,7 @@
   height: 92px;
   overflow: hidden;
   border-radius: 50%;
-  background: #16161a;
+  background: var(--fx-charcoal);
   box-shadow: 0 0 0 2px var(--fx-gold);
   color: var(--fx-gold);
   font-size: 30px;

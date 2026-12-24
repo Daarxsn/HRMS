@@ -19,11 +19,11 @@ import {
 } from 'lucide-react';
 import { get, post, formatDate, formatTime, toInstant } from '@/lib/api';
 import { lateArrivalNotice } from '@/lib/attendance-day';
-import { useApp, today } from '@/lib/app-context';
+import { useApp, getToday } from '@/lib/app-context';
 import { locationFailureMessage } from '@/lib/location';
 import { Drawer } from '@/components/ui/Drawer';
 import { methodLabel } from '@/lib/words';
-import { spanLabel } from '@/lib/day-time';
+import { dayBefore, openNightShift, spanLabel } from '@/lib/day-time';
 import { DayLine } from '@/components/ui/DayLine';
 import { Gauge } from '@/components/ui/Gauge';
 import { RecordedMark } from '@/components/ui/RecordedMark';
@@ -67,12 +67,14 @@ function dayState({ date, row, fixedHoliday, isCurrent }: WeekDay): [string, str
   if (row?.status === 'ON_LEAVE') return ['Leave', styles.dotAway];
   if (isCurrent) return ['Today', styles.dotNone];
   if (row?.status === 'ABSENT') return ['Absent', styles.dotAbsent];
-  return [date < today ? 'None' : '–', styles.dotNone];
+  return [date < getToday() ? 'None' : '–', styles.dotNone];
 }
 
 export default function EmployeeHomeClient() {
-  const { user, notifications, loadNotifications, notify } = useApp();
-  const [todayRow, setTodayRow] = useState<any>(null);
+  const { user, notifications, loadNotifications, notify, today } = useApp();
+  // Yesterday comes too, for a shift that runs past midnight.
+  const [recentRows, setRecentRows] = useState<any[]>([]);
+  const todayRow = recentRows.find((row) => row.attendance_date === today) || null;
   const [balance, setBalance] = useState<any[]>([]);
   const [weekRecords, setWeekRecords] = useState<any[]>([]);
   const [holiday, setHoliday] = useState<any>(null);
@@ -114,7 +116,7 @@ export default function EmployeeHomeClient() {
     const requestId = ++homeRequest.current;
     setLoading(true);
     const results = await Promise.allSettled([
-      get(`/attendance?from=${today}&to=${today}`),
+      get(`/attendance?from=${dayBefore(today)}&to=${today}`),
       get('/leave/balances'),
       get(`/attendance?from=${weekDaysFor(today)[0].date}&to=${today}`),
       get(`/calendar?year=${today.slice(0, 4)}`),
@@ -125,7 +127,7 @@ export default function EmployeeHomeClient() {
     if (requestId !== homeRequest.current) return;
     const [attendance, balanceRows, historyRows, calendar, leave, wfh, bpass] = results;
     const unavailable: string[] = [];
-    if (attendance.status === 'fulfilled') setTodayRow(attendance.value.records?.[0] || null);
+    if (attendance.status === 'fulfilled') setRecentRows(attendance.value.records || []);
     else unavailable.push('today attendance');
     if (balanceRows.status === 'fulfilled') setBalance(balanceRows.value.balances || []);
     else unavailable.push('leave balances');
@@ -138,7 +140,16 @@ export default function EmployeeHomeClient() {
           (item: any) => item.date === today && item.kind === 'FIXED',
         ) || null,
       );
-      setCalendarHolidays(calendar.value.holidays || []);
+      const listed = calendar.value.holidays || [];
+      setCalendarHolidays(listed);
+      // The last days of December: the next holiday is in the new year.
+      if (!listed.some((item: any) => item.date > today))
+        void get(`/calendar?year=${Number(today.slice(0, 4)) + 1}`)
+          .then((next) => {
+            if (requestId === homeRequest.current)
+              setCalendarHolidays([...listed, ...(next.holidays || [])]);
+          })
+          .catch(() => {});
     } else unavailable.push('holiday calendar');
     if (leave.status === 'fulfilled') setLeaveRequests(leave.value.requests || []);
     else unavailable.push('leave requests');
@@ -177,7 +188,8 @@ export default function EmployeeHomeClient() {
     return () => {
       homeRequest.current += 1;
     };
-  }, [dashboardRetry]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dashboardRetry, today]);
 
   const welcome = Number(
     new Intl.DateTimeFormat('en-GB', {
@@ -234,6 +246,8 @@ export default function EmployeeHomeClient() {
           String(wfhData.today || today).slice(0, 10) &&
         String(item.status || '').toUpperCase() === 'APPROVED',
     );
+
+  const nightShift = openNightShift(recentRows, today, time.getTime());
 
   const quickLocation = () =>
     new Promise<Record<string, number>>((resolve, reject) => {
@@ -303,12 +317,12 @@ export default function EmployeeHomeClient() {
     });
 
   const quickPunch = async (type: 'check-in' | 'check-out', workLocation?: string) => {
-    if (punchBusy || holiday) return;
+    if (punchBusy || (holiday && !nightShift)) return;
     setPunchBusy(true);
     setRecorded(false);
     setPunchError('');
     const method =
-      type === 'check-out' && todayRow?.check_in_method === 'WFH'
+      type === 'check-out' && (nightShift || todayRow)?.check_in_method === 'WFH'
         ? 'WFH'
         : type === 'check-in' && remoteCheckInAvailable && workLocation !== 'OFFICE'
           ? 'WFH'
@@ -364,12 +378,14 @@ export default function EmployeeHomeClient() {
           : successMessage,
       );
       try {
-        const a = await get(`/attendance?from=${today}&to=${today}`);
-        setTodayRow(a.records?.[0] || null);
+        const { records = [] } = await get(`/attendance?from=${dayBefore(today)}&to=${today}`);
+        setRecentRows(records);
         setRecorded(true);
         setWeekRecords((prev) => [
-          ...prev.filter((row) => row.attendance_date !== today),
-          ...(a.records || []),
+          ...prev.filter(
+            (row) => !records.some((r: any) => r.attendance_date === row.attendance_date),
+          ),
+          ...records,
         ]);
       } catch {
         setError(
@@ -386,13 +402,15 @@ export default function EmployeeHomeClient() {
 
   const checkedIn = Boolean(todayRow?.check_in_at);
   const checkedOut = Boolean(todayRow?.check_out_at);
-  const status = holiday
-    ? { label: 'Holiday', tone: '' }
-    : checkedOut
-      ? { label: 'Day complete', tone: '' }
-      : checkedIn
-        ? { label: 'Checked in', tone: 'status-success' }
-        : { label: 'Not checked in', tone: 'status-warning' };
+  const status = nightShift
+    ? { label: 'Yesterday’s shift is open', tone: 'status-warning' }
+    : holiday
+      ? { label: 'Holiday', tone: '' }
+      : checkedOut
+        ? { label: 'Day complete', tone: '' }
+        : checkedIn
+          ? { label: 'Checked in', tone: 'status-success' }
+          : { label: 'Not checked in', tone: 'status-warning' };
   const checkedInAt = toInstant(todayRow?.check_in_at);
   const minutesSoFar = checkedInAt
     ? Math.max(0, Math.floor((time.getTime() - checkedInAt.getTime()) / 60000))
@@ -458,24 +476,28 @@ export default function EmployeeHomeClient() {
             </span>
             <h2 className={styles.dutyTitle}>
               {recorded && <RecordedMark />}
-              {holiday
-                ? `Enjoy ${holiday.name}.`
-                : checkedIn
-                  ? checkedOut
-                    ? 'You’re done for today.'
-                    : 'You’re in for the day.'
-                  : 'Ready when you are.'}
+              {nightShift
+                ? 'You’re still checked in.'
+                : holiday
+                  ? `Enjoy ${holiday.name}.`
+                  : checkedIn
+                    ? checkedOut
+                      ? 'You’re done for today.'
+                      : 'You’re in for the day.'
+                    : 'Ready when you are.'}
             </h2>
             <p>
-              {holiday
-                ? 'No attendance is expected today.'
-                : checkedOut
-                  ? `In at ${formatTime(todayRow.check_in_at)}, out at ${formatTime(todayRow.check_out_at)}.`
-                  : checkedIn
-                    ? `Checked in at ${formatTime(todayRow.check_in_at)}. Check out when you finish.`
-                    : remoteCheckInAvailable
-                      ? 'You can check in from home today.'
-                      : 'Check in when you reach the office. Your location is checked once.'}
+              {nightShift
+                ? `You checked in at ${formatTime(nightShift.check_in_at)} yesterday. Check out when you finish.`
+                : holiday
+                  ? 'No attendance is expected today.'
+                  : checkedOut
+                    ? `In at ${formatTime(todayRow.check_in_at)}, out at ${formatTime(todayRow.check_out_at)}.`
+                    : checkedIn
+                      ? `Checked in at ${formatTime(todayRow.check_in_at)}. Check out when you finish.`
+                      : remoteCheckInAvailable
+                        ? 'You can check in from home today.'
+                        : 'Check in when you reach the office. Your location is checked once.'}
             </p>
             {punchStage && (
               <small className={styles.stage} role="status" aria-live="polite">
@@ -493,7 +515,16 @@ export default function EmployeeHomeClient() {
             )}
           </div>
           <div className={styles.dutyAction}>
-            {holiday ? (
+            {nightShift ? (
+              <Button
+                className={styles.punch}
+                loading={punchBusy}
+                icon={LogOut}
+                onClick={() => quickPunch('check-out')}
+              >
+                Check out of yesterday’s shift
+              </Button>
+            ) : holiday ? (
               <Link className="button button-soft" href="/calendar">
                 <CalendarDays size={17} /> View calendar
               </Link>
@@ -515,7 +546,17 @@ export default function EmployeeHomeClient() {
                     : 'Check in'}
               </Button>
             )}
-            {!holiday && !checkedIn && remoteCheckInAvailable && (
+            {nightShift && !holiday && (
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => quickPunch('check-in')}
+                disabled={punchBusy}
+              >
+                Check in for today instead
+              </button>
+            )}
+            {!nightShift && !holiday && !checkedIn && remoteCheckInAvailable && (
               <button
                 type="button"
                 className="text-link"
@@ -526,14 +567,14 @@ export default function EmployeeHomeClient() {
               </button>
             )}
             <div className={styles.dutyMeta}>
-              {!holiday && !checkedIn && <span>Report time · 9:00–9:30 AM</span>}
+              {!nightShift && !holiday && !checkedIn && <span>Report time · 9:00–9:30 AM</span>}
               <button type="button" className="text-link" onClick={() => setTodayOpen(true)}>
                 Today’s details
               </button>
             </div>
           </div>
         </div>
-        {!holiday && (
+        {!holiday && !nightShift && (
           <div className={styles.instrument}>
             <p className={styles.worked}>
               <b>
@@ -698,7 +739,7 @@ export default function EmployeeHomeClient() {
                     <b>{latestAnnouncement.title}</b>
                     <small>
                       Announcement,{' '}
-                      {formatDate(String(latestAnnouncement.created_at).slice(0, 10), {
+                      {formatDate(latestAnnouncement.created_at, {
                         day: 'numeric',
                         month: 'long',
                       })}
@@ -728,7 +769,7 @@ function TodayDrawer({ row, holiday, close }: { row: any; holiday: any; close: (
     <Drawer
       isOpen
       onClose={close}
-      title={formatDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}
+      title={formatDate(getToday(), { weekday: 'long', day: 'numeric', month: 'long' })}
       badge={
         <span
           className={`status ${status === 'Not started' ? '' : status === 'Holiday' ? 'status-warning' : 'status-success'}`}

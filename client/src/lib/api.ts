@@ -38,7 +38,9 @@ export async function request(path: string, options: RequestOptions = {}): Promi
   if (!headers.has('Accept')) headers.set('Accept', 'application/json, text/csv, application/pdf');
 
   const controller = options.signal ? null : new AbortController();
-  const timeout = controller ? globalThis.setTimeout(() => controller.abort(), 15000) : null;
+  // A file on a slow connection needs longer than an ordinary request.
+  const limit = options.body instanceof FormData ? 90_000 : 15_000;
+  const timeout = controller ? globalThis.setTimeout(() => controller.abort(), limit) : null;
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const authEndpoint = /^\/auth\/(me|google|demo|logout)(?:\/|$)/.test(normalizedPath);
 
@@ -105,7 +107,10 @@ export function formatDate(
   options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' },
 ) {
   if (!value) return '—';
-  const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
+  // A stored time is in UTC; the day it belongs to is the day in India.
+  const text = String(value);
+  const day = text.length > 10 ? indiaDay(text) : text;
+  const date = new Date(`${day}T12:00:00`);
   return new Intl.DateTimeFormat('en-IN', options).format(date);
 }
 

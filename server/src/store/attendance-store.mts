@@ -460,6 +460,11 @@ export async function checkOut(c: {
           mine('birthday_passes', c.employee).where('pass_date', '==', c.today).limit(1),
         ),
       )[0];
+      const stillOut = await tx.get(
+        mine('temporary_exits', c.employee)
+          .where('attendance_id', '==', shift.id)
+          .where('returned_at', '==', null),
+      );
       const elapsedMinutes = Math.max(
         0,
         Math.floor((Date.now() - parseUtc(shift.check_in_at)) / 60000),
@@ -476,6 +481,8 @@ export async function checkOut(c: {
           status: 'CLAIMED',
           claimed_at: now,
         });
+      // Going home ends any temporary exit that was never closed.
+      for (const exit of stillOut.docs) tx.update(exit.ref, { returned_at: now });
       const gps = out.method === 'GPS';
       updateAttendance(tx, shift, {
         check_out_at: now,
@@ -551,6 +558,11 @@ export async function checkOut(c: {
         await write(rows[0].check_in_method === 'WFH' ? 'WFH' : 'GPS');
       else throw methodErr;
     }
+    // Going home ends any temporary exit that was never closed.
+    await connection.execute(
+      'UPDATE temporary_exits SET returned_at=UTC_TIMESTAMP() WHERE employee_id=:employee AND attendance_id=:attendance AND returned_at IS NULL',
+      { employee: c.employee, attendance: rows[0].id },
+    );
     await connection.execute(
       `INSERT INTO audit_logs (id,actor_id,action,entity_type,entity_id,details_json,ip_address,created_at)
       VALUES (:logId,:actorId,'ATTENDANCE_CHECK_OUT','attendance',:attendanceId,:details,:ipAddress,UTC_TIMESTAMP())`,
@@ -583,6 +595,11 @@ export async function createCorrection(c: {
 }) {
   const pendingExists = () =>
     conflict('A pending attendance correction already exists for this date.');
+  const noCheckIn = () =>
+    Object.assign(
+      new Error('There is no check-in recorded for this day. Add your check-in time as well.'),
+      { status: 400 },
+    );
   const leaveCovers = () =>
     conflict(
       'A pending or approved leave request covers this date. Resolve it before submitting an attendance correction.',
@@ -620,6 +637,7 @@ export async function createCorrection(c: {
           mine('attendance_records', c.employee).where('attendance_date', '==', c.date).limit(1),
         ),
       )[0];
+      if (!c.checkIn && !record?.check_in_at) throw noCheckIn();
       const now = utcNow();
       tx.set(db.collection('attendance_correction_requests').doc(c.id), {
         id: c.id,
@@ -657,9 +675,10 @@ export async function createCorrection(c: {
     );
     if (leaveConflict[0]) throw leaveCovers();
     const [locked] = await connection.execute(
-      'SELECT id FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date FOR UPDATE',
+      'SELECT id, check_in_at FROM attendance_records WHERE employee_id=:employee AND attendance_date=:date FOR UPDATE',
       { employee: c.employee, date: c.date },
     );
+    if (!c.checkIn && !locked[0]?.check_in_at) throw noCheckIn();
     const attendanceId = locked[0]?.id || null;
     await connection.execute(
       `INSERT INTO attendance_correction_requests (id, employee_id, attendance_id, attendance_date, requested_check_in_at, requested_check_out_at, reason)

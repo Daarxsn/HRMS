@@ -17,6 +17,7 @@ import { asyncRoute, dateSchema, idSchema, validate } from '../validate.mts';
 import { assertNotOwnRequest, countedFrom, worksAs, worksAsIntern } from '../people.mts';
 import {
   attendanceStatus,
+  correctionTimesProblem,
   hasPassedAbsenceCutoff,
   indiaDate,
   indiaTime,
@@ -51,7 +52,6 @@ import { getEmailOutboxSummary, retryFailedEmail } from '../email-outbox.mts';
 import { dispatchWorkflowStatusEmail } from '../email-routing.mts';
 import {
   createEmployee,
-  employeeExists,
   getDatabaseVersion,
   latestChange,
   listActiveStaffIds,
@@ -74,6 +74,7 @@ import {
   getLeaveSummaryData,
   listLeaveBetween,
 } from '../store/report-store.mts';
+import { getEmployeeById } from '../store/auth-store.mts';
 import { getProfilePhoto, swapProfilePhoto } from '../store/account-store.mts';
 import { countPendingOutbox, listFailedOutbox } from '../store/email-store.mts';
 import { getSetting } from '../store/workplace-store.mts';
@@ -103,6 +104,17 @@ function keepTracking(changes: Record<string, any>, target: any) {
     changes.works_as === undefined
   )
     changes.works_as = worksAs(target);
+}
+
+/** A plain administrator cannot change a Super Administrator's account. */
+async function assertMayChange(actor: any, id: string) {
+  const target: any = await getEmployeeById(id);
+  if (!target) throw Object.assign(new Error('Employee not found.'), { status: 404 });
+  if (isSuperAdmin(target) && !isSuperAdmin(actor))
+    throw Object.assign(
+      new Error('Only a Super Administrator can modify another Super Administrator account.'),
+      { status: 403 },
+    );
 }
 
 async function effectiveAttendance(from, to, preloaded?: any) {
@@ -222,7 +234,11 @@ router.get(
   '/dashboard',
   asyncRoute(async (req, res) => {
     const today = indiaDate();
-    const data = await getDashboardData(today);
+    const [data, configuredLunch] = await Promise.all([
+      getDashboardData(today),
+      getSetting('fixed_lunch_minutes'),
+    ]);
+    const lunch = Number(configuredLunch || POLICY.fixedLunchMinutes);
     const effectiveToday = await effectiveAttendance(today, today, data.attendance);
     const year = today.slice(0, 4);
     const nationalNames = new Map([
@@ -255,7 +271,7 @@ router.get(
         title: person.title,
         worked_minutes:
           row?.check_in_at && row?.check_out_at
-            ? netWorkedMinutes(row.check_in_at, row.check_out_at, POLICY.fixedLunchMinutes)
+            ? netWorkedMinutes(row.check_in_at, row.check_out_at, lunch)
             : null,
       };
     });
@@ -573,17 +589,18 @@ router.patch(
                 new Error('You cannot change the role of your own administrator account.'),
                 { status: 400 },
               );
-            if (input.userType !== 'SUPER_ADMIN') {
-              if ((await countActiveSuperAdmins()) <= 1) {
-                throw Object.assign(
-                  new Error(
-                    'Cannot demote the last active Super Administrator in the organization.',
-                  ),
-                  { status: 400 },
-                );
-              }
-            }
           }
+          // These dates decide how much leave someone has earned.
+          if (
+            !actorIsSuperAdmin &&
+            (input.joinedOn !== undefined || input.probationEndDate !== undefined)
+          )
+            throw Object.assign(
+              new Error(
+                'You cannot change your own joining or probation date. Ask a Super Administrator.',
+              ),
+              { status: 403 },
+            );
         } else {
           if (targetIsSuperAdmin && !actorIsSuperAdmin) {
             throw Object.assign(
@@ -600,6 +617,19 @@ router.patch(
             );
           }
         }
+        // Counted for every demotion, not only one's own: two super administrators demoting each
+        // other at the same moment would otherwise leave none.
+        if (
+          targetIsSuperAdmin &&
+          target.status === 'ACTIVE' &&
+          ((input.userType !== undefined && input.userType !== 'SUPER_ADMIN') ||
+            input.status === 'INACTIVE') &&
+          (await countActiveSuperAdmins()) <= 1
+        )
+          throw Object.assign(
+            new Error('Cannot demote the last active Super Administrator in the organization.'),
+            { status: 400 },
+          );
       },
       // A role change takes effect at once: every open session is ended.
       { endSessions: input.userType !== undefined },
@@ -663,8 +693,8 @@ router.put(
           );
         }
 
-        // Guard 4: Self-demotion lockout prevention (Last active Super Admin in the organization cannot demote themselves)
-        if (req.user.id === target.id && actorIsSuperAdmin && newRole !== 'SUPER_ADMIN') {
+        // Guard 4: Lockout prevention (the last active Super Admin cannot be demoted, by anyone)
+        if (targetIsSuperAdmin && newRole !== 'SUPER_ADMIN') {
           const activeSuperCount = await countActiveSuperAdmins();
           if (activeSuperCount <= 1) {
             throw Object.assign(
@@ -740,8 +770,7 @@ router.post(
         status: 400,
       });
     verifyImageSignature(req.file.buffer, req.file.mimetype);
-    if (!(await employeeExists(req.params.id)))
-      throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    await assertMayChange(req.user, req.params.id);
     const saved = await saveProfilePhoto(req.params.id, req.file);
     let previousKey: string | null;
     try {
@@ -767,8 +796,7 @@ router.delete(
   '/users/:id/photo',
   adminMutationLimiter,
   asyncRoute(async (req, res) => {
-    if (!(await employeeExists(req.params.id)))
-      throw Object.assign(new Error('Employee not found.'), { status: 404 });
+    await assertMayChange(req.user, req.params.id);
     await deleteProfilePhoto(await swapProfilePhoto(req.params.id, null));
     await audit({
       actorId: req.user.id,
@@ -967,7 +995,7 @@ router.post(
         const fromDb = (value: any) =>
           value ? new Date(`${String(value).replace(' ', 'T')}Z`) : null;
 
-        let checkIn = input.checkIn
+        const checkIn = input.checkIn
           ? new Date(input.checkIn)
           : fromDb(item.requested_check_in_at) || fromDb(existing?.check_in_at);
         // A missing or explicit-null checkOut means "leave it as it is". Honouring null as a
@@ -976,13 +1004,20 @@ router.post(
           ? new Date(input.checkOut)
           : fromDb(item.requested_check_out_at) || fromDb(existing?.check_out_at);
 
-        if (!checkIn) {
-          const shiftTime = approvedStart || '09:30:00';
-          const dateStr = String(item.attendance_date).slice(0, 10);
-          checkIn = new Date(
-            `${dateStr}T${shiftTime.length === 5 ? shiftTime + ':00' : shiftTime}+05:30`,
+        if (!checkIn)
+          throw Object.assign(
+            new Error(
+              'This day has no check-in. Enter the check-in time to approve the correction.',
+            ),
+            { status: 400 },
           );
-        }
+        // Only the times being entered now: an untouched record is not judged again.
+        const problem = correctionTimesProblem({
+          date: String(item.attendance_date).slice(0, 10),
+          checkIn: input.checkIn || item.requested_check_in_at ? checkIn : null,
+          checkOut: input.checkOut || item.requested_check_out_at ? checkOut : null,
+        });
+        if (problem) throw Object.assign(new Error(problem), { status: 400 });
         if (checkOut && checkOut < checkIn)
           throw Object.assign(
             new Error('Check-out must be after check-in. Please verify the timestamps.'),
@@ -1424,6 +1459,11 @@ router.put(
         )
           throw Object.assign(
             new Error('Only a Super Administrator can modify another Super Administrator account.'),
+            { status: 403 },
+          );
+        if (target.id === req.user.id && !isSuperAdmin(req.user))
+          throw Object.assign(
+            new Error('You cannot change your own leave balance. Ask a Super Administrator.'),
             { status: 403 },
           );
       },

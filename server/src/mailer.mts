@@ -367,10 +367,10 @@ export type BrandedEmailOptions = {
 export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
   const badgeStyle = options.statusBadge
     ? {
-        success: 'background:#DCFCE7;color:#166534;border:1px solid #BBF7D0;',
-        danger: 'background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;',
-        pending: 'background:#FEF9C3;color:#854D0E;border:1px solid #FEF08A;',
-        neutral: 'background:#F4F4F5;color:#3F3F46;border:1px solid #E4E4E7;',
+        success: 'background:#E1EFE4;color:#40684B;border:1px solid #C2DFCA;',
+        danger: 'background:#F4E7E8;color:#931314;border:1px solid #D4A1A1;',
+        pending: 'background:#FCF0D6;color:#6C582F;border:1px solid #FBE1AE;',
+        neutral: 'background:#F4F4F5;color:#585858;border:1px solid #E2E2E2;',
       }[options.statusBadge.variant]
     : '';
 
@@ -378,8 +378,8 @@ export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
     .map((d, index) => {
       const bg = index % 2 === 0 ? '#FFFFFF' : '#FAFAFA';
       return `<tr>
-      <td style="padding:10px 14px;font-size:13px;color:#71717A;width:38%;border-bottom:1px solid #F4F4F5;background:${bg};font-weight:600">${escapeHtml(d.label)}</td>
-      <td style="padding:10px 14px;font-size:13px;color:#18181B;border-bottom:1px solid #F4F4F5;background:${bg};font-weight:600">${escapeHtml(d.value)}</td>
+      <td style="padding:10px 14px;font-size:13px;color:#585858;width:38%;border-bottom:1px solid #F4F4F5;background:${bg};font-weight:600">${escapeHtml(d.label)}</td>
+      <td style="padding:10px 14px;font-size:13px;color:#111111;border-bottom:1px solid #F4F4F5;background:${bg};font-weight:600">${escapeHtml(d.value)}</td>
     </tr>`;
     })
     .join('');
@@ -409,11 +409,11 @@ export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>${escapeHtml(options.heading)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#F4F4F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181B;line-height:1.5">
+<body style="margin:0;padding:0;background-color:#F4F4F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111111;line-height:1.5">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F4F4F5;padding:32px 16px">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#FFFFFF;border-radius:10px;overflow:hidden;border:1px solid #E4E4E7;box-shadow:0 4px 12px rgba(0,0,0,0.05)">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#FFFFFF;border-radius:10px;overflow:hidden;border:1px solid #E2E2E2;box-shadow:0 4px 12px rgba(0,0,0,0.05)">
           <!-- Brand Header -->
           <tr>
             <td style="background-color:#111111;padding:22px 28px;border-bottom:3px solid #DAAF51">
@@ -429,24 +429,24 @@ export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
           <!-- Main Content -->
           <tr>
             <td style="padding:28px">
-              ${options.subheading ? `<p style="margin:0 0 16px;font-size:14px;color:#52525B;line-height:1.6">${escapeHtml(options.subheading)}</p>` : ''}
+              ${options.subheading ? `<p style="margin:0 0 16px;font-size:14px;color:#585858;line-height:1.6">${escapeHtml(options.subheading)}</p>` : ''}
               ${statusBadgeHtml}
 
               <!-- Details Table -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px;border:1px solid #E4E4E7;border-radius:8px;overflow:hidden;border-collapse:collapse">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px;border:1px solid #E2E2E2;border-radius:8px;overflow:hidden;border-collapse:collapse">
                 ${detailsRows}
               </table>
 
               ${actionBlock}
 
-              ${options.footerNote ? `<p style="margin:18px 0 0;font-size:12px;color:#71717A;line-height:1.5">${escapeHtml(options.footerNote)}</p>` : ''}
+              ${options.footerNote ? `<p style="margin:18px 0 0;font-size:12px;color:#585858;line-height:1.5">${escapeHtml(options.footerNote)}</p>` : ''}
             </td>
           </tr>
 
           <!-- Footer -->
           <tr>
-            <td style="background-color:#FAFAFA;padding:18px 28px;border-top:1px solid #E4E4E7;text-align:left">
-              <p style="margin:0;font-size:11px;color:#A1A1AA;line-height:1.5">
+            <td style="background-color:#FAFAFA;padding:18px 28px;border-top:1px solid #E2E2E2;text-align:left">
+              <p style="margin:0;font-size:11px;color:#585858;line-height:1.5">
                 Falchion Xeniaa HRMS &middot; People Operations<br>
                 This is an automated operational notification. You can reply directly to this email to contact the sender.
               </p>

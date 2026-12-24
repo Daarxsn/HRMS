@@ -2,15 +2,107 @@
    Loaded after globals.css. No !important and single-class selectors, so a screen's own
    CSS module can always adjust a part without a fight. */
 
+/* ---------- Colour ----------
+   FX Brand Guidelines: "Only the colours listed may be used." The eight below are the list. Every other
+   value in this block is one of them mixed with white (a tint) or with Charcoal (a shade), and the mix is
+   noted. Light mode sits on Platinum and dark mode on Charcoal, as the guide asks.
+   Text on its own background is at least 4.5:1 in both. Do not add a colour that is not mixed from these. */
 :root {
+  --fx-gold: #daaf51;
+  --fx-saffron: #931314;
+  --fx-charcoal: #111111;
+  --fx-platinum: #f4f4f5;
+  --fx-white: #ffffff;
+  --status-green: #67af7a;
+  --status-yellow: #f5c25c;
+  --status-red: #f25138;
+}
+
+:root,
+html[data-theme='light'] {
+  --ui-bg: var(--fx-platinum);
+  --ui-surface: var(--fx-white);
+  --ui-surface-muted: var(--fx-platinum);
+  --ui-field: var(--fx-white);
+  --ui-text: var(--fx-charcoal);
+  --ui-text-muted: #585858; /* charcoal 70% */
+  --ui-text-faint: #a0a0a0; /* charcoal 40%, never for words */
+  --ui-border: #e2e2e2; /* charcoal 12% */
+  --ui-control-border: #cfcfcf; /* charcoal 20% */
+  --ui-row-hover: #fafafa;
+  --ui-selected: rgba(147, 19, 20, 0.1);
+  --ui-focus: #806834; /* gold 55% in charcoal */
+  --segment-on: var(--fx-white);
+  --scrim: rgba(17, 17, 17, 0.52);
+
+  --accent: var(--fx-saffron);
+  --accent-hover: #7a1314; /* saffron 80% in charcoal */
+  --accent-text: var(--fx-saffron);
+  --accent-subtle: rgba(147, 19, 20, 0.07);
+  --fx-gold-text: #766031; /* gold 50% in charcoal */
+  --avatar-bg: #f6ebd4; /* gold 25% */
+  --avatar-fg: #61502b; /* gold 40% in charcoal */
+
+  --sem-success-bg: #e1efe4; /* green 20% */
+  --sem-success-fg: #40684b; /* green 55% in charcoal */
+  --sem-success-border: #c2dfca; /* green 40% */
+  --sem-warning-bg: #fcf0d6; /* yellow 25% */
+  --sem-warning-fg: #6c582f; /* yellow 40% in charcoal */
+  --sem-warning-border: #fbe1ae; /* yellow 50% */
+  --sem-danger-bg: #f4e7e8; /* saffron 10% */
+  --sem-danger-fg: var(--fx-saffron);
+  --sem-danger-border: #d4a1a1; /* saffron 40% */
+  --sem-info-bg: #dbdbdb; /* charcoal 15% */
+  --sem-info-fg: var(--fx-charcoal);
+  --sem-neutral-bg: var(--fx-platinum);
+  --sem-neutral-fg: #585858;
+  --sem-neutral-border: #e2e2e2;
+}
+
+html[data-theme='dark'] {
+  --ui-bg: var(--fx-charcoal);
+  --ui-surface: #1d1d1d; /* white 5% on charcoal */
+  --ui-surface-muted: #292929; /* white 10% */
+  --ui-field: var(--fx-charcoal);
+  --ui-text: var(--fx-platinum);
+  --ui-text-muted: #b8b8b8; /* white 70% */
+  --ui-text-faint: #707070;
+  --ui-border: #353535; /* white 15% */
+  --ui-control-border: #4c4c4c; /* white 25% */
+  --ui-row-hover: #242424;
+  --ui-selected: rgba(242, 81, 56, 0.14);
+  --ui-focus: var(--fx-gold);
+  --segment-on: #414141;
+
+  --accent: var(--fx-saffron);
+  --accent-hover: #a94243; /* saffron 80% */
+  --accent-text: #f57460; /* orange red 80% */
+  --accent-subtle: rgba(242, 81, 56, 0.1);
+  --fx-gold-text: #e1bf74; /* gold 80% */
+  --avatar-bg: #3b3425; /* gold 16% on the surface */
+  --avatar-fg: #e1bf74;
+
+  --sem-success-bg: rgba(103, 175, 122, 0.18);
+  --sem-success-fg: #85bf95; /* green 80% */
+  --sem-success-border: rgba(103, 175, 122, 0.36);
+  --sem-warning-bg: rgba(245, 194, 92, 0.18);
+  --sem-warning-fg: var(--status-yellow);
+  --sem-warning-border: rgba(245, 194, 92, 0.36);
+  --sem-danger-bg: rgba(242, 81, 56, 0.18);
+  --sem-danger-fg: #f79788; /* orange red 60% */
+  --sem-danger-border: rgba(242, 81, 56, 0.4);
+  --sem-info-bg: rgba(255, 255, 255, 0.2);
+  --sem-info-fg: var(--fx-white);
+  --sem-neutral-bg: rgba(255, 255, 255, 0.07);
+  --sem-neutral-fg: #b8b8b8;
+  --sem-neutral-border: rgba(255, 255, 255, 0.15);
+}
+
+:root {
+  --focus-ring: var(--ui-focus);
   --font-body: var(--font-sans), 'Segoe UI', system-ui, sans-serif;
   --font-display: var(--font-body);
   --font-mono: var(--font-figures), ui-monospace, Consolas, monospace;
-  --ui-control-border: #cdcdd3;
-  --ui-border: #e3e3e7;
-  --ui-row-hover: #fafafb;
-  --ui-text-muted: #55555c;
-  --focus-ring: var(--ui-focus);
   /* Two layers each: a contact edge and a soft fall, so a surface sits on the page. */
   --elev-1: 0 1px 1px rgba(17, 17, 17, 0.03), 0 2px 6px -2px rgba(17, 17, 17, 0.06);
   --elev-2: 0 1px 2px rgba(17, 17, 17, 0.04), 0 14px 32px -16px rgba(17, 17, 17, 0.18);
@@ -18,33 +110,7 @@
   --elev-4: 0 4px 12px rgba(17, 17, 17, 0.08), 0 36px 80px -20px rgba(17, 17, 17, 0.36);
 }
 
-html[data-theme='light'] {
-  --ui-border: #e3e3e7;
-  --ui-text-muted: #55555c;
-}
-
-/* Obsidian: one neutral family, no blue tint, hairlines instead of bright outlines. */
 html[data-theme='dark'] {
-  --ui-bg: #0b0b0c;
-  --ui-surface: #161618;
-  --ui-surface-muted: #202023;
-  --ui-field: #111113;
-  --ui-text: #f4f4f5;
-  --ui-text-muted: #b4b4bb;
-  --ui-border: #2b2b2f;
-  --ui-control-border: #45454c;
-  --ui-row-hover: #1b1b1e;
-  --color-bg: var(--ui-bg);
-  --color-surface: var(--ui-surface);
-  --color-surface-raised: var(--ui-surface-muted);
-  --color-text: var(--ui-text);
-  --color-text-muted: var(--ui-text-muted);
-  --color-border: var(--ui-border);
-  --fx-canvas: var(--ui-bg);
-  --fx-card: var(--ui-surface);
-  --fx-card-border: var(--ui-border);
-  --accent-text: #ff7a63;
-  --fx-gold-text: #e2bb61;
   --elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 1px 2px rgba(0, 0, 0, 0.4);
   --elev-2: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 16px 36px -18px rgba(0, 0, 0, 0.8);
   --elev-3: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 22px 48px -16px rgba(0, 0, 0, 0.85);
@@ -160,7 +226,7 @@ td,
 
 .button-primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--fx-white);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     var(--elev-1);
@@ -396,9 +462,9 @@ td,
 .input:focus,
 .select-wrap select:focus,
 .search-box:focus-within {
-  border-color: var(--accent);
+  border-color: var(--fx-gold);
   outline: none;
-  box-shadow: 0 0 0 3px var(--accent-subtle);
+  box-shadow: 0 0 0 3px rgba(218, 175, 81, 0.28);
 }
 
 .input:focus-visible,
@@ -592,16 +658,11 @@ tbody tr:hover td {
   height: 36px;
   overflow: hidden;
   border-radius: 50%;
-  background: #ece7dc;
-  color: #4a3a12;
+  background: var(--avatar-bg);
+  color: var(--avatar-fg);
   font-size: var(--text-caption);
   font-weight: 700;
   letter-spacing: 0;
-}
-
-html[data-theme='dark'] .avatar {
-  background: #2e2a20;
-  color: #e9cf92;
 }
 
 .avatar img {
@@ -697,6 +758,12 @@ html[data-theme='dark'] .avatar {
   color: var(--sem-success-fg);
 }
 
+.alert-warning {
+  border-color: var(--sem-warning-border);
+  background: var(--sem-warning-bg);
+  color: var(--sem-warning-fg);
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -747,7 +814,7 @@ html[data-theme='dark'] .avatar {
 
 .button-primary .spinner {
   border-color: rgba(255, 255, 255, 0.4);
-  border-top-color: #fff;
+  border-top-color: var(--fx-white);
 }
 
 .spinner-large {
@@ -783,7 +850,7 @@ html[data-theme='dark'] .avatar {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(10, 10, 11, 0.52);
+  background: var(--scrim);
   animation: overlayIn var(--dur-base) var(--ease-standard);
 }
 
@@ -912,8 +979,8 @@ html[data-theme='dark'] .avatar {
   max-width: min(440px, calc(100vw - 32px));
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
-  background: #18181b;
-  color: #fff;
+  background: var(--fx-charcoal);
+  color: var(--fx-white);
   font-size: var(--text-compact);
   line-height: 1.45;
   box-shadow: var(--elev-3);
@@ -922,17 +989,17 @@ html[data-theme='dark'] .avatar {
 
 html[data-theme='dark'] .toast {
   border: 1px solid var(--ui-control-border);
-  background: #26262a;
+  background: #292929;
 }
 
 .toast-icon {
   display: grid;
   flex: 0 0 auto;
-  color: #7ddb9b;
+  color: #85bf95;
 }
 
 .toast-error .toast-icon {
-  color: #ff9a88;
+  color: #f79788;
 }
 
 .toast button {
@@ -944,7 +1011,7 @@ html[data-theme='dark'] .toast {
   border: 0;
   border-radius: var(--radius-compact);
   background: transparent;
-  color: #d4d4d8;
+  color: #cfcfcf;
 }
 
 .toast button:hover {
@@ -1186,7 +1253,7 @@ a.fx-reading:hover {
 html[data-theme='dark']
   .fx-segments
   button:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true']) {
-  background: #35353a;
+  background: var(--segment-on);
 }
 
 .fx-segments button small {
@@ -1566,7 +1633,7 @@ html[data-theme='dark']
 }
 
 input:is([type='checkbox'], [type='radio']) {
-  accent-color: var(--accent);
+  accent-color: var(--fx-gold);
 }
 
 /* Starting up, or could not start. */
@@ -1585,7 +1652,7 @@ input:is([type='checkbox'], [type='radio']) {
 .loading-screen img {
   margin-bottom: var(--space-4);
   border-radius: 18px;
-  background: #16161a;
+  background: var(--fx-charcoal);
 }
 
 .loading-screen h1 {
@@ -1787,6 +1854,13 @@ tr:has(.fx-row-open) {
   }
 }
 
+/* The narrowest phones cannot fit two dates and their calendar buttons side by side. */
+@media (max-width: 350px) {
+  .fx-dates {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* A list that could not load, or a page this person cannot use: one line, one reason, one action. */
 .admin-empty-recovery {
   display: grid;
@@ -1900,7 +1974,7 @@ tr:has(.fx-row-open) {
   }
 
   html[data-theme='dark'] .fx-segments::before {
-    background: #35353a;
+    background: var(--segment-on);
   }
 }
 

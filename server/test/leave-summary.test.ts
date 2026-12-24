@@ -269,6 +269,22 @@ test('a half-day leave with a check-in is not absent; leave is counted at 0.5', 
   assert.equal(counts.leaveDays, 0.5);
 });
 
+test('leave for the morning explains a late arrival and a short day; leave for the afternoon only the short day', () => {
+  const day = (halfDay: 'FIRST' | 'SECOND' | null) =>
+    summarizeAttendance({
+      from: '2026-10-08',
+      to: '2026-10-08',
+      today: '2026-10-09',
+      // 13:30 to 18:00 in India.
+      records: [{ ...record('2026-10-08', '08:00:00', '12:30:00'), status: 'LATE_ENTRY' }],
+      leaves: halfDay ? [{ startDate: '2026-10-08', endDate: '2026-10-08', halfDay }] : [],
+    });
+  assert.deepEqual([day('FIRST').late, day('FIRST').halfDays], [0, 0]);
+  assert.deepEqual([day('SECOND').late, day('SECOND').halfDays], [1, 0]);
+  assert.deepEqual([day(null).late, day(null).halfDays], [1, 1]);
+  assert.deepEqual([day('FIRST').present, day('FIRST').leaveDays], [0.5, 0.5]);
+});
+
 test('attendance counting starts at the joining date and ignores leave beyond today', () => {
   const counts = summarizeAttendance({
     from: '2026-10-01',

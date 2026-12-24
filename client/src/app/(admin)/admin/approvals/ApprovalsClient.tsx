@@ -12,7 +12,15 @@ import {
   X,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { get, post, formatDate, formatTime, initials, toTimeInputValue } from '@/lib/api';
+import {
+  get,
+  post,
+  formatDate,
+  formatTime,
+  initials,
+  toInstant,
+  toTimeInputValue,
+} from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
@@ -456,10 +464,7 @@ function ApprovalCard({
           </p>
         )}
         <p className={styles.meta}>
-          <span>
-            Sent{' '}
-            {formatDate(String(item.created_at).slice(0, 10), { day: 'numeric', month: 'short' })}
-          </span>
+          <span>Sent {formatDate(item.created_at, { day: 'numeric', month: 'short' })}</span>
           {item.attachment_name && (
             <button className="text-button" onClick={attachment} disabled={downloading}>
               <Paperclip size={14} />
@@ -491,21 +496,29 @@ function ApprovalCard({
 function ReviewModal({ item, initialDecision, busy, modalError, close, onReview }: any) {
   const [note, setNote] = useState('');
   const [decision, setDecision] = useState(initialDecision || 'APPROVED');
-  const defaultCheckIn =
-    toTimeInputValue(item.requested_check_in_at || item.current_check_in_at) || '09:30';
-  const defaultCheckOut =
-    toTimeInputValue(item.requested_check_out_at || item.current_check_out_at) || '18:30';
-  const [checkInTime, setCheckInTime] = useState(defaultCheckIn);
-  const [checkOutTime, setCheckOutTime] = useState(defaultCheckOut);
+  // Only times someone asked for or recorded are filled in; nothing is guessed.
+  const knownCheckIn = item.requested_check_in_at || item.current_check_in_at;
+  const knownCheckOut = item.requested_check_out_at || item.current_check_out_at;
+  const [checkInTime, setCheckInTime] = useState(() => toTimeInputValue(knownCheckIn));
+  const [checkOutTime, setCheckOutTime] = useState(() => toTimeInputValue(knownCheckOut));
+  // A shift can end after midnight.
+  const endsNextDay = Boolean(checkOutTime && checkInTime && checkOutTime < checkInTime);
 
   const handleSubmit = (e: any) => {
     if (e && e.preventDefault) e.preventDefault();
     let extra = {};
     if (item.type === 'correction' && decision === 'APPROVED') {
-      const dateStr = String(item.date || '').slice(0, 10);
+      const at = (time: string, known: any, nextDay: boolean) => {
+        if (!time) return null;
+        // An untouched time keeps its own date and seconds.
+        if (known && time === toTimeInputValue(known)) return toInstant(known)!.toISOString();
+        const moment = new Date(`${String(item.date).slice(0, 10)}T${time}:00+05:30`);
+        if (nextDay) moment.setUTCDate(moment.getUTCDate() + 1);
+        return moment.toISOString();
+      };
       extra = {
-        checkIn: checkInTime ? `${dateStr}T${checkInTime}:00+05:30` : null,
-        checkOut: checkOutTime ? `${dateStr}T${checkOutTime}:00+05:30` : null,
+        checkIn: at(checkInTime, knownCheckIn, false),
+        checkOut: at(checkOutTime, knownCheckOut, endsNextDay),
       };
     }
     onReview(decision, note, extra);
@@ -572,8 +585,10 @@ function ReviewModal({ item, initialDecision, busy, modalError, close, onReview 
                 type="time"
                 value={checkOutTime}
                 onChange={(e) => setCheckOutTime(e.target.value)}
-                required
+                required={Boolean(knownCheckOut)}
               />
+              {endsNextDay && <small>The next morning</small>}
+              {!knownCheckOut && <small>Leave empty if they have not checked out</small>}
               {item.current_check_out_at && (
                 <small>Recorded as {formatTime(item.current_check_out_at)}</small>
               )}

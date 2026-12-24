@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { House, CircleAlert, RefreshCw, LogIn, Send, CircleHelp } from 'lucide-react';
 import { get, post, del, formatDate } from '@/lib/api';
-import { useApp, today } from '@/lib/app-context';
+import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { InlineError } from '@/components/ui/InlineError';
 import { Card, CardHeading } from '@/components/ui/Card';
@@ -16,7 +16,7 @@ import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './wfh.module.css';
 
 export default function WfhClient() {
-  const { notify, refresh } = useApp();
+  const { notify, refresh, today } = useApp();
   const [data, setData] = useState<{
     enabled: boolean;
     approvedToday: boolean;
@@ -74,7 +74,8 @@ export default function WfhClient() {
     return () => {
       wfhRequest.current += 1;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

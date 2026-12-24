@@ -180,6 +180,17 @@ button.row[aria-current='true'] {
   background: color-mix(in srgb, var(--ui-text) 62%, transparent);
 }
 
+/* A name and its figures on one line, or the figures underneath when there is no room. */
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.pair b {
+  overflow-wrap: normal;
+}
+
 /* Records: who on the left, their file on the right. */
 .records {
   display: grid;
@@ -396,5 +407,16 @@ button.row[aria-current='true'] {
 
   .end {
     justify-content: flex-start;
+  }
+}
+
+/* On a phone the choice goes under the text, so words are not squeezed into slivers. */
+@media (max-width: 560px) {
+  .row.task {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+
+  .task > select {
+    grid-column: 2;
   }
 }

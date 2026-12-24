@@ -16,7 +16,8 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import { del, formatDate, get, post } from '@/lib/api';
-import { useApp, today } from '@/lib/app-context';
+import { useApp } from '@/lib/app-context';
+import { isAdminUser } from '@/lib/auth-utils';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -28,7 +29,8 @@ import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './calendar.module.css';
 
 export default function CalendarClient() {
-  const { user, notify } = useApp();
+  const { user, notify, today } = useApp();
+  const canEdit = isAdminUser(user);
   const [month, setMonth] = useState(() => {
     const p = today.split('-').map(Number);
     return new Date(p[0], p[1] - 1, 1);
@@ -113,7 +115,7 @@ export default function CalendarClient() {
         </small>
       </div>
       {h.date === nextHoliday?.date && <span className={styles.next}>Next</span>}
-      {user.role === 'ADMIN' && !h.isPolicy && (
+      {canEdit && !h.isPolicy && (
         <div className={styles.rowActions}>
           <button
             className="icon-button"
@@ -159,7 +161,7 @@ export default function CalendarClient() {
         title="Holiday calendar"
         description="National holidays and company observances."
         action={
-          user.role === 'ADMIN' ? (
+          canEdit ? (
             <Button variant="soft" icon={Plus} onClick={() => setAddOpen(true)}>
               Add holiday
             </Button>
@@ -267,8 +269,8 @@ export default function CalendarClient() {
               <i className={styles.floating} /> Floating holiday
             </span>
             <span>
-              Monday to Saturday are working days. Sundays and holidays are not taken from your
-              leave balance.
+              Monday to Saturday are working days. Sundays and fixed holidays are not taken from
+              your leave balance. A floating holiday is a working day unless you take leave for it.
             </span>
           </p>
         </Card>
@@ -385,7 +387,9 @@ function HolidayModal({
       subtitle={
         isEditing
           ? 'Update observance name or classification.'
-          : 'This date will be excluded from working-day leave calculations.'
+          : kind === 'FIXED'
+            ? 'A day off for everyone. It is not taken from anyone’s leave balance.'
+            : 'Still a working day. People who observe it can use a floating leave day.'
       }
       close={close}
     >
@@ -407,6 +411,7 @@ function HolidayModal({
           <input
             aria-label="Holiday name"
             value={name}
+            minLength={2}
             maxLength={160}
             onChange={(e) => setName(e.target.value)}
             placeholder="For example: Diwali"
@@ -468,8 +473,10 @@ function DeleteHolidayModal({
         <div className="inline-alert alert-warning" role="alert">
           <CircleAlert size={18} />
           <span>
-            Remove <b>{holiday.name}</b> ({formatDate(holiday.date)})? It will count as a working
-            day for leave again.
+            Remove <b>{holiday.name}</b> ({formatDate(holiday.date)})?{' '}
+            {holiday.kind === 'FIXED'
+              ? 'It will count as a working day for leave again.'
+              : 'It will no longer be shown as a holiday.'}
           </span>
         </div>
         <div className="form-modal-actions">

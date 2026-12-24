@@ -904,6 +904,11 @@ router.post(
       (target) => {
         if (target?.status !== 'ACTIVE')
           throw Object.assign(new Error('Active employee not found.'), { status: 404 });
+        if (isSuperAdmin(target) && !isSuperAdmin(req.user))
+          throw Object.assign(
+            new Error('Only a Super Administrator can sign out another Super Administrator.'),
+            { status: 403 },
+          );
       },
       { endSessions: true },
     );

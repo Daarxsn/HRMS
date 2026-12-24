@@ -16,11 +16,14 @@ export interface AppContextValue {
   loadNotifications: () => Promise<void>;
   theme: string;
   setTheme: (next: string) => void;
+  /** Tells the server first; if that fails the person stays signed in and is told so. */
+  signOut: () => Promise<void>;
+  /** Today in India. Read it from here, never keep a copy: pages stay open past midnight. */
   today: string;
   currentDate: string;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
 export const useApp = (): any => useContext(AppContext);
-export const today = todayLocal();
+/** Today in India, for code outside a component. */
 export const getToday = () => todayLocal();

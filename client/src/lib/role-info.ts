@@ -9,8 +9,6 @@ export function roleInfo(personOrRole: any) {
       role: 'SUPER_ADMIN',
       label: 'Super Admin',
       fullLabel: 'Super Administrator',
-      className: 'role-super-admin',
-      avatarClass: 'avatar-super-admin',
     };
   }
   if (role === 'ADMIN' || userType === 'ADMIN') {
@@ -18,8 +16,6 @@ export function roleInfo(personOrRole: any) {
       role: 'ADMIN',
       label: 'Administrator',
       fullLabel: 'Administrator',
-      className: 'role-admin',
-      avatarClass: 'avatar-admin',
     };
   }
   if (role === 'INTERN' || userType === 'INTERN') {
@@ -27,15 +23,11 @@ export function roleInfo(personOrRole: any) {
       role: 'INTERN',
       label: 'Intern',
       fullLabel: 'Intern',
-      className: 'role-intern',
-      avatarClass: 'avatar-intern',
     };
   }
   return {
     role: 'EMPLOYEE',
     label: 'Employee',
     fullLabel: 'Employee',
-    className: '',
-    avatarClass: '',
   };
 }

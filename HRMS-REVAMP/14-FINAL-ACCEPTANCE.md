@@ -29,8 +29,8 @@ times, test data. The live site also has the distance to its database, which was
 | Category | Weight | Score | Why, and what holds it back |
 |---|---:|---:|---|
 | Composition and hierarchy | 12 | 8.8 | One clear lead on each screen; HR tabs are still plain lists |
-| Brand and colour | 10 | 9.0 | One palette from tokens in both themes; guideline PDF unread |
-| Cinematic sophistication | 10 | 7.8 | Held back on purpose in working screens; film not made |
+| Brand and colour | 10 | 9.0 | One palette from tokens in both themes; taken from the brand guide on 24 December |
+| Cinematic sophistication | 10 | 7.8 | Held back on purpose in working screens; film cancelled by the owner |
 | Motion | 10 | 8.8 | Theme, person, queue and marks move with a reason; no recorded review of smoothness on a real phone |
 | Enterprise experience | 12 | 8.8 | Attendance map, clash note, kept search; no saved views or bulk decisions |
 | Typography and spacing | 8 | 9.0 | One scale throughout |
@@ -42,5 +42,5 @@ times, test data. The live site also has the distance to its database, which was
 | Originality | 3 | 8.5 | Working-day line and attendance map are its own |
 
 **Weighted total: 88/100. The target was 97.** It is not met, and no wording should suggest it is.
-The largest gains left are the film, a first load under 2.5 s, testing with real people, and an
+The largest gains left are a first load under 2.5 s, testing with real people, and an
 independent review.

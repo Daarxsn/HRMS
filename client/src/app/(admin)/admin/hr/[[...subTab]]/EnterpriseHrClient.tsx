@@ -103,6 +103,8 @@ export default function EnterpriseHrClient() {
     [error, setError] = useState(''),
     [selectedId, setSelectedId] = useState(''),
     [lifecycle, setLifecycle] = useState<any>(null),
+    [lifecycleError, setLifecycleError] = useState(''),
+    [saving, setSaving] = useState(false),
     [modal, setModal] = useState<string | null>(null);
   const { notify } = useApp();
   const people = data.people || [];
@@ -152,6 +154,7 @@ export default function EnterpriseHrClient() {
   const loadLifecycle = async (id: string) => {
     const requestId = ++lifecycleRequest.current;
     lifecycleFor.current = id;
+    setLifecycleError('');
     if (!id) {
       setLifecycle(null);
       return;
@@ -164,7 +167,7 @@ export default function EnterpriseHrClient() {
       if (requestId === lifecycleRequest.current) {
         setLifecycle(null);
         lifecycleFor.current = '';
-        notify(e.message || 'This record could not be loaded.', 'error');
+        setLifecycleError(e.message || 'This record could not be loaded.');
       }
     }
   };
@@ -179,14 +182,12 @@ export default function EnterpriseHrClient() {
       loadLifecycle(selectedId);
   }, [selectedId, tab]);
 
-  // Keep the active tab visible when the strip scrolls sideways (narrow screens, last tabs).
-  useEffect(() => {
-    document
-      .getElementById('hr-tab-' + tab)
-      ?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-  }, [tab, data]);
-
+  // One change at a time, so a second click cannot save the same thing twice.
+  const acting = useRef(false);
   const act = async (fn: () => Promise<any>) => {
+    if (acting.current) return;
+    acting.current = true;
+    setSaving(true);
     try {
       await fn();
       notify('Saved.');
@@ -195,6 +196,9 @@ export default function EnterpriseHrClient() {
       setModal(null);
     } catch (e: any) {
       notify(e.message || 'That could not be saved. Try again.', 'error');
+    } finally {
+      acting.current = false;
+      setSaving(false);
     }
   };
 
@@ -277,6 +281,8 @@ export default function EnterpriseHrClient() {
             selectedId={selectedId}
             setSelectedId={setSelectedId}
             lifecycle={lifecycle}
+            error={lifecycleError}
+            retry={() => void loadLifecycle(selectedId)}
             openHistory={() => setModal('history')}
             openContact={() => setModal('contact')}
             openDocument={() => setModal('document')}
@@ -316,6 +322,7 @@ export default function EnterpriseHrClient() {
           save={(body) =>
             act(() => post('/enterprise/admin/employees/' + selectedId + '/history', body))
           }
+          busy={saving}
           close={() => setModal(null)}
         />
       )}
@@ -326,6 +333,7 @@ export default function EnterpriseHrClient() {
               post('/enterprise/admin/employees/' + selectedId + '/emergency-contacts', body),
             )
           }
+          busy={saving}
           close={() => setModal(null)}
         />
       )}
@@ -334,6 +342,7 @@ export default function EnterpriseHrClient() {
           save={(form) =>
             act(() => post('/enterprise/admin/employees/' + selectedId + '/documents', form))
           }
+          busy={saving}
           close={() => setModal(null)}
         />
       )}

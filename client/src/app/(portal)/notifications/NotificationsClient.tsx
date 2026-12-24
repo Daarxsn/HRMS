@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CheckCheck, Bell, Settings, CircleAlert, RefreshCw } from 'lucide-react';
 import { get, post, formatDate, formatTime, indiaDay } from '@/lib/api';
-import { useApp, today } from '@/lib/app-context';
+import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -13,7 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import styles from './notifications.module.css';
 
 export default function NotificationsClient() {
-  const { notifications, refreshNotifications, notify } = useApp();
+  const { notifications, refreshNotifications, notify, today } = useApp();
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

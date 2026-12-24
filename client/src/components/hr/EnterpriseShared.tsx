@@ -257,10 +257,12 @@ export function DetailList({
 export function HistoryModal({
   employee,
   save,
+  busy,
   close,
 }: {
   employee?: any;
   save: (body: any) => void;
+  busy: boolean;
   close: () => void;
 }) {
   const [type, setType] = useState('PROMOTED'),
@@ -346,8 +348,8 @@ export function HistoryModal({
           <button className="button button-soft" type="button" onClick={close}>
             Cancel
           </button>
-          <button className="button button-primary" type="submit">
-            Save event
+          <button className="button button-primary" type="submit" disabled={busy}>
+            {busy ? 'Saving…' : 'Save event'}
           </button>
         </div>
       </ValidatedForm>
@@ -355,7 +357,15 @@ export function HistoryModal({
   );
 }
 
-export function ContactModal({ save, close }: { save: (body: any) => void; close: () => void }) {
+export function ContactModal({
+  save,
+  busy,
+  close,
+}: {
+  save: (body: any) => void;
+  busy: boolean;
+  close: () => void;
+}) {
   const [name, setName] = useState(''),
     [relationship, setRelationship] = useState(''),
     [phone, setPhone] = useState(''),
@@ -383,6 +393,8 @@ export function ContactModal({ save, close }: { save: (body: any) => void; close
             className="input"
             aria-label="Contact name"
             required
+            minLength={2}
+            maxLength={120}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -393,6 +405,8 @@ export function ContactModal({ save, close }: { save: (body: any) => void; close
             className="input"
             aria-label="Relationship"
             required
+            minLength={2}
+            maxLength={80}
             value={relationship}
             onChange={(e) => setRelationship(e.target.value)}
           />
@@ -404,6 +418,8 @@ export function ContactModal({ save, close }: { save: (body: any) => void; close
             aria-label="Contact phone"
             type="tel"
             required
+            minLength={5}
+            maxLength={32}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
@@ -426,8 +442,8 @@ export function ContactModal({ save, close }: { save: (body: any) => void; close
           <button className="button button-soft" type="button" onClick={close}>
             Cancel
           </button>
-          <button className="button button-primary" type="submit">
-            Save contact
+          <button className="button button-primary" type="submit" disabled={busy}>
+            {busy ? 'Saving…' : 'Save contact'}
           </button>
         </div>
       </ValidatedForm>
@@ -437,9 +453,11 @@ export function ContactModal({ save, close }: { save: (body: any) => void; close
 
 export function DocumentModal({
   save,
+  busy,
   close,
 }: {
   save: (form: FormData) => void;
+  busy: boolean;
   close: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null),
@@ -475,6 +493,7 @@ export function DocumentModal({
             aria-label="Document title"
             className="input"
             required
+            minLength={2}
             placeholder="e.g. Employment agreement"
             maxLength={180}
             value={title}
@@ -553,9 +572,9 @@ export function DocumentModal({
           <button
             className="button button-primary"
             type="submit"
-            disabled={invalidDates || oversize}
+            disabled={invalidDates || oversize || busy}
           >
-            Upload document
+            {busy ? 'Uploading…' : 'Upload document'}
           </button>
         </div>
       </ValidatedForm>

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronDown, CircleAlert, Plus, RefreshCw, Search, Lock, X } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { get, post, patch, put, formatDate, initials, assetUrl } from '@/lib/api';
-import { useApp, today, getToday } from '@/lib/app-context';
+import { useApp, getToday } from '@/lib/app-context';
 import { isSuperAdminUser } from '@/lib/auth-utils';
 import { roleInfo } from '@/lib/role-info';
 import { withMotion } from '@/lib/motion';
@@ -82,6 +82,7 @@ export default function TeamClient() {
     };
   }, []);
 
+  // The open person always comes from the loaded list, so a change shows what the server saved.
   useEffect(() => {
     if (routePersonId && people.length > 0) {
       const found = people.find(
@@ -125,7 +126,6 @@ export default function TeamClient() {
   const removed = async (person: any) => {
     notify(person.full_name + ' was removed. Their record stays under “Inactive / left”.');
     await load();
-    setSelected((s: any) => (s?.id === person.id ? { ...s, status: 'INACTIVE' } : s));
   };
 
   const performUpdate = async (person: any, changes: any) => {
@@ -135,15 +135,6 @@ export default function TeamClient() {
       await patch('/admin/users/' + person.id, changes);
       notify(person.full_name + '’s profile was updated.');
       await load();
-      if (selected?.id === person.id) {
-        // The drawer reads the server's column names.
-        const shown: any = { ...person, ...changes };
-        if (changes.joinedOn) shown.joined_on = changes.joinedOn;
-        if (changes.probationEndDate) shown.probation_end_date = changes.probationEndDate;
-        if ('worksAs' in changes) shown.works_as = changes.worksAs;
-        if ('wfhEnabled' in changes) shown.wfh_enabled = changes.wfhEnabled;
-        setSelected(shown);
-      }
     } catch (e: any) {
       setError(e.message);
       // The page-level banner sits behind the drawer backdrop, so toast it too.
@@ -168,7 +159,6 @@ export default function TeamClient() {
       await patch('/admin/users/' + deactivatingPerson.id, { status: 'INACTIVE' });
       notify(deactivatingPerson.full_name + '’s account was deactivated.');
       await load();
-      if (selected?.id === deactivatingPerson.id) setSelected({ ...selected, status: 'INACTIVE' });
       setDeactivatingPerson(null);
     } catch (e: any) {
       setError(e.message);
@@ -190,9 +180,6 @@ export default function TeamClient() {
           '. Active sessions refreshed.',
       );
       await load();
-      if (selected?.id === roleChangeTarget.person.id) {
-        setSelected({ ...selected, role: targetRole, user_type: targetRole });
-      }
       setRoleChangeTarget(null);
     } catch (e: any) {
       setError(e.message || 'Could not update role.');
@@ -498,7 +485,7 @@ export default function TeamClient() {
                           <button
                             className={'toggle' + (p.wfh_enabled ? ' toggle-on' : '')}
                             role="switch"
-                            aria-checked={p.wfh_enabled}
+                            aria-checked={Boolean(p.wfh_enabled)}
                             aria-label={'Toggle WFH for ' + p.full_name}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -782,13 +769,16 @@ function PersonDrawer({
   }, [person.id]);
 
   const separation = lifecycle?.separation;
-  const left = separation?.status === 'COMPLETED' ? separation : null;
+  // Someone taken on again after leaving is not shown as having left.
+  const left =
+    separation?.status === 'COMPLETED' && person.status === 'INACTIVE' ? separation : null;
   const openCase =
     separation && ['OPEN', 'IN_PROGRESS'].includes(separation.status) ? separation : null;
   const history: any[] = lifecycle?.history || [];
   const joined = person.joined_on ? String(person.joined_on).slice(0, 10) : '';
   const busy = busyId === person.id;
   const canRemove = !left && !isSelf && (isSuperAdmin || !isTargetSuper);
+  const mayChange = isSuperAdmin || !isTargetSuper;
   const active = person.status === 'ACTIVE';
 
   return (
@@ -804,7 +794,7 @@ function PersonDrawer({
             <Button
               variant="soft"
               size="small"
-              disabled={busy}
+              disabled={busy || !mayChange}
               onClick={() => onUpdate(person, { wfhEnabled: !person.wfh_enabled })}
             >
               {person.wfh_enabled ? 'Disable' : 'Enable'} WFH
@@ -812,7 +802,7 @@ function PersonDrawer({
             <Button
               variant="soft"
               size="small"
-              disabled={busy}
+              disabled={busy || !mayChange || (isSelf && active)}
               onClick={() => onUpdate(person, { status: active ? 'INACTIVE' : 'ACTIVE' })}
             >
               {active ? 'Deactivate' : 'Reactivate'}
@@ -905,7 +895,7 @@ function PersonDrawer({
         </section>
 
         <LeaveSummary
-          key={person.id}
+          key={person.id + joined + String(person.probation_end_date || '')}
           personId={person.id}
           personName={person.full_name}
           canEdit={canModifyRole}
@@ -1028,7 +1018,10 @@ function PersonDrawer({
 
 const fourMonthsAfter = (date: string) => {
   const d = new Date(`${date}T12:00:00Z`);
+  const day = d.getUTCDate();
   d.setUTCMonth(d.getUTCMonth() + 4);
+  // 31 October has no 31 February to land on: use the last day of that month.
+  if (d.getUTCDate() !== day) d.setUTCDate(0);
   return d.toISOString().slice(0, 10);
 };
 
@@ -1042,7 +1035,7 @@ function JoiningDateField({ joined, busy, onSave }: any) {
           type="date"
           aria-label="Correct joining date"
           value={value}
-          max={today}
+          max={getToday()}
           onChange={(e) => setValue(e.target.value)}
         />
       </label>
@@ -1106,13 +1099,15 @@ function RemoveEmployeeModal({ person, openCase, close, onDone }: any) {
   const [reason, setReason] = useState(openCase?.reason || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Kept if completing it fails, so trying again finishes this exit instead of opening another.
+  const startedCase = useRef('');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      let caseId = openCase?.id;
+      let caseId = openCase?.id || startedCase.current;
       if (!caseId) {
         const r = await post('/enterprise/admin/separations', {
           employeeId: person.id,
@@ -1121,6 +1116,7 @@ function RemoveEmployeeModal({ person, openCase, close, onDone }: any) {
           reason: reason.trim() || null,
         });
         caseId = r.id;
+        startedCase.current = r.id;
       }
       await patch('/enterprise/admin/separations/' + caseId, { status: 'COMPLETED' });
       await onDone();
@@ -1358,12 +1354,8 @@ function LeaveSummary({ personId, personName, canEdit }: any) {
 }
 
 function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
-  const defaultJoined = today;
-  const defaultProbation = (() => {
-    const d = new Date(`${defaultJoined}T12:00:00Z`);
-    d.setUTCMonth(d.getUTCMonth() + 4);
-    return d.toISOString().slice(0, 10);
-  })();
+  const defaultJoined = getToday();
+  const defaultProbation = fourMonthsAfter(defaultJoined);
   const [values, setValues] = useState({
     employeeCode: '',
     fullName: '',

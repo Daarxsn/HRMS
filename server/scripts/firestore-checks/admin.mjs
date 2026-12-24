@@ -112,7 +112,8 @@ check(
     afterMove.phone === '+91 99999 00000' &&
     afterMove.wfh_enabled === 1 &&
     afterMove.probation_end_date === null &&
-    afterMove.session_version === 0,
+    afterMove.session_version === 1 && // the new address has to sign in again
+    afterMove.google_subject === null,
   afterMove,
 );
 check('the new email signs in', Boolean(await login(newEmail)));
@@ -621,8 +622,9 @@ check(
 );
 
 // ---- announcements, audit, outbox, health
+// An administrator who also works as an employee or intern is staff too.
 const staff = (await rows('employees', { status: 'ACTIVE' })).filter((e) =>
-  ['EMPLOYEE', 'INTERN'].includes(e.role),
+  [e.role, e.works_as].some((kind) => ['EMPLOYEE', 'INTERN'].includes(kind)),
 );
 const title = `Office closed ${run}`;
 const ann = await call(root, 'POST', '/admin/announcements', {
@@ -631,7 +633,7 @@ const ann = await call(root, 'POST', '/admin/announcements', {
 });
 const told = await rows('notifications', { title });
 check(
-  'an announcement reaches every active employee and intern once',
+  'an announcement reaches every active staff member once',
   ann.body.recipientCount === staff.length &&
     told
       .map((n) => n.employee_id)

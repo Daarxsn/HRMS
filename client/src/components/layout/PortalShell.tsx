@@ -20,7 +20,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
-import { assetUrl, initials, post } from '@/lib/api';
+import { assetUrl, initials } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser, isSuperAdminUser } from '@/lib/auth-utils';
 import { adminNav, employeeNav, type NavItem } from '@/lib/nav';
@@ -73,7 +73,7 @@ function OfficeClock({ href }: { href: string }) {
 }
 
 export function PortalShell({ children }: { children?: React.ReactNode }) {
-  const { user, setUser, notifications, refreshNotifications, theme, setTheme } = useApp();
+  const { user, signOut, notifications, refreshNotifications, theme, setTheme } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -99,13 +99,6 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
           .map((item) => ({ ...item, label: MY_WORK_LABELS[item.to] || item.label }))
       : [];
   const punches = !isAdmin || Boolean(user.worksAs);
-
-  const logout = async () => {
-    try {
-      await post('/auth/logout');
-    } catch {}
-    setUser(null);
-  };
 
   const [photoError, setPhotoError] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -335,7 +328,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
           </Link>
           <button
             className={`${styles.signOut} icon-button`}
-            onClick={logout}
+            onClick={signOut}
             aria-label="Sign out"
             title="Sign out"
           >

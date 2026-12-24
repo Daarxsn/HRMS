@@ -1,406 +1,65 @@
-﻿/* Semantic design tokens â€” canonical shared palette for new and migrated components. */
-:root {
-  /* Brand Guidelines: Falchion Xeniaa */
-  --fx-gold: #daaf51;
-  --fx-gold-hover: #e2bb61;
-  --fx-gold-active: #c49839;
-  --fx-gold-subtle: rgba(218, 175, 81, 0.12);
-  --fx-gold-border: rgba(218, 175, 81, 0.35);
+/* Page-wide rules and the spacing, type and motion scale. Colours are defined once, at the top of
+   system.css, which loads after this file; use its names here and never a fixed colour. */
 
-  --fx-saffron: #931314;
-  --fx-saffron-hover: #aa1718;
-  --fx-saffron-active: #7a0f10;
-  --fx-saffron-subtle: rgba(147, 19, 20, 0.08);
-
-  --fx-charcoal: #111111;
-  --fx-charcoal-surface: #18181b;
-  --fx-charcoal-muted: #27272a;
-
-  /* Accent: Saffron Red drives actions, selection, links and icons; status uses the brand
-     green / yellow / red. Dark values are in html[data-theme='dark'] below. */
-  --accent: var(--fx-saffron);
-  --accent-hover: var(--fx-saffron-active);
-  --accent-text: var(--fx-saffron);
-  --accent-subtle: rgba(147, 19, 20, 0.07);
-  --status-green: #67af7a;
-  --status-yellow: #f5c25c;
-  --status-red: #f25138;
-
-  --fx-platinum: #f4f4f5;
-  --fx-canvas: #f4f4f5;
-  --fx-card: #ffffff;
-  --fx-card-border: #e4e4e7;
-
-  /* Typography */
-  --font-display:
-    'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui,
-    sans-serif;
-  --font-body:
-    'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui,
-    sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-  /* Neutral Spectrum */
-  --fx-neutral-50: #fafafa;
-  --fx-neutral-100: #f4f4f5;
-  --fx-neutral-200: #e4e4e7;
-  --fx-neutral-300: #d4d4d8;
-  --fx-neutral-400: #a1a1aa;
-  --fx-neutral-500: #71717a;
-  --fx-neutral-600: #52525b;
-  --fx-neutral-700: #3f3f46;
-  --fx-neutral-800: #27272a;
-  --fx-neutral-900: #18181b;
-  --fx-neutral-950: #09090b;
-
-  /* Core UI Tokens (Maintained for existing component contracts) */
-  --color-bg: #f4f4f5;
-  --color-surface: #ffffff;
-  --color-surface-raised: #ffffff;
-  --color-text: #18181b;
-  --color-text-muted: #52525b;
-  --color-border: #e4e4e7;
-  --color-primary: var(--accent);
-  --color-primary-contrast: #ffffff;
-  --color-brand-red: #931314;
-  --color-success: #15803d;
-  --color-warning: #b45309;
-  --color-danger: #b91c1c;
-  --focus-ring: #daaf51;
-
-  /* Sovereign Luxury Palette Extensions */
-  --fx-surface-obsidian: #080b11;
-  --fx-surface-midnight: #0d131f;
-  --fx-surface-elevated: #131a29;
-  --fx-champagne-gold: #daaf51;
-  --fx-champagne-bright: #f5d77f;
-  --fx-champagne-subtle: rgba(218, 175, 81, 0.12);
-  --fx-champagne-glow: rgba(218, 175, 81, 0.28);
-  --fx-emerald-glow: rgba(16, 185, 129, 0.35);
-  --fx-hairline-border: rgba(0, 0, 0, 0.08);
-
-  /* Modern Glassmorphism & Elevation */
-  --fx-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
-  --fx-shadow-card: 0 4px 20px -2px rgba(17, 17, 17, 0.05), 0 2px 6px -1px rgba(17, 17, 17, 0.03);
-  --fx-shadow-card-hover:
-    0 12px 30px -4px rgba(218, 175, 81, 0.15), 0 4px 12px -2px rgba(17, 17, 17, 0.04);
-  --fx-shadow-popover: 0 20px 40px -8px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(218, 175, 81, 0.15);
-  --fx-glass-bg: rgba(255, 255, 255, 0.88);
-  --fx-glass-border: rgba(228, 228, 231, 0.8);
-  --fx-glass-blur: blur(16px);
-
-  /* Accessible Status Badge Tokens (>4.5:1 WCAG AA) */
-  --badge-active-bg: #ecfdf5;
-  --badge-active-text: #065f46;
-  --badge-pending-bg: #fffbeb;
-  --badge-pending-text: #92400e;
-  --badge-danger-bg: #fef2f2;
-  --badge-danger-text: #991b1b;
-  --badge-info-bg: #eff6ff;
-  --badge-info-text: #1e40af;
-  --badge-neutral-bg: #f4f4f5;
-  --badge-neutral-text: #52525b;
+html {
+  color-scheme: light;
+  max-width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--font-body);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --fx-canvas: #09090b;
-  --fx-card: #18181b;
-  --fx-card-border: #27272a;
-
-  --accent: #b3191a;
-  --accent-hover: #c9262a;
-  --accent-text: #f25138;
-  --accent-subtle: rgba(242, 81, 56, 0.1);
-
-  --color-bg: #09090b;
-  --color-surface: #18181b;
-  --color-surface-raised: #27272a;
-  --color-text: #f4f4f5;
-  --color-text-muted: #a1a1aa;
-  --color-border: #27272a;
-  --color-primary: var(--accent);
-  --color-primary-contrast: #ffffff;
-  --color-brand-red: #ef4444;
-  --color-success: #22c55e;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --focus-ring: #daaf51;
-
-  /* Sovereign Luxury Dark Overrides */
-  --fx-glass-bg: rgba(24, 24, 27, 0.88);
-  --fx-glass-border: rgba(39, 39, 42, 0.8);
-  --fx-shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.5);
-  --fx-shadow-card-hover:
-    0 12px 30px -4px rgba(218, 175, 81, 0.25), 0 4px 12px -2px rgba(0, 0, 0, 0.6);
-  --fx-shadow-popover: 0 20px 40px -8px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(218, 175, 81, 0.25);
-  --fx-surface-obsidian: #080b11;
-  --fx-surface-midnight: #0d131f;
-  --fx-surface-elevated: #131a29;
-  --fx-hairline-border: rgba(255, 255, 255, 0.08);
-
-  --badge-active-bg: rgba(34, 197, 94, 0.16);
-  --badge-active-text: #86efac;
-  --badge-pending-bg: rgba(245, 158, 11, 0.16);
-  --badge-pending-text: #fde68a;
-  --badge-danger-bg: rgba(239, 68, 68, 0.16);
-  --badge-danger-text: #fca5a5;
-  --badge-info-bg: rgba(59, 130, 246, 0.16);
-  --badge-info-text: #93c5fd;
-  --badge-neutral-bg: rgba(113, 113, 122, 0.2);
-  --badge-neutral-text: #d4d4d8;
 }
 
-:root {
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
-  color: #17262d;
-  background: #f4f4f5;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  --ink: #17262d;
-  --muted: #77858b;
-  --line: #eaeaeb;
-  --paper: #fff;
-  --canvas: #f4f4f5;
-  --navy: #11232c;
-  --teal: #56a78f;
-  --teal-dark: #267e67;
-  --sage: #f0f0f1;
-  --gold: #bb9252;
-  --rose: #c57775;
-  --shadow: 0 8px 28px rgba(24, 47, 53, 0.045);
-}
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-control-border) transparent;
 }
+
 button,
 input,
 select,
 textarea {
   font: inherit;
 }
+
+img {
+  max-width: 100%;
+}
+
+:where(button, a) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ui-control-border);
+  border-radius: 999px;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
-.avatar-admin {
-  background: #e9e2d2;
-  color: #806d4c;
-}
-:root {
-  --fx-success-text: #126b33;
-}
-html[data-theme='dark'] {
-  --fx-success-text: #4ade80;
-}
-.alert-warning {
-  background: #fdf4e5;
-  color: #7c5410;
-  border: 1px solid #f0e0bf;
-}
-.alert-warning svg {
-  flex: 0 0 auto;
-  color: #9a6a14;
-}
-html[data-theme='dark'] .alert-warning {
-  background: #2a2419;
-  color: #e8c070;
-  border-color: #4a3d22;
-}
-html[data-theme='dark'] .alert-warning svg {
-  color: #e8c070;
-}
-.checkbox-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #718078;
-  font-size: 13px;
-}
-.checkbox-line input {
-  accent-color: #43856c;
-}
-.status-orbit {
-  position: absolute;
-  border: 1px solid #e8e8e9;
-  border-radius: 50%;
-}
-.status-orbit1 {
-  inset: 7px;
-}
-.status-orbit2 {
-  inset: -8px;
-  border-color: #f0f0f1;
-}
-.status-clock {
-  width: 75px;
-  height: 75px;
-  border-radius: 50%;
-  background: #f3f3f4;
-  color: #72a07b;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  z-index: 1;
-}
-.status-clock span {
-  font-size: 12px;
-  letter-spacing: 0.15em;
-  font-weight: 900;
-  color: #54745c;
-}
-.table-note {
-  color: #9ba79f;
-  margin-left: 8px;
-  vertical-align: middle;
-}
-.people-table-card {
-  overflow: hidden;
-}
-/* The box is the field; the input inside it must not paint its own. */
-.role-admin {
-  background: #f5f0e5;
-  color: #9c8050;
-}
-.toggle {
-  width: 30px;
-  height: 17px;
-  border: 0;
-  border-radius: 8px;
-  background: #dcdcdd;
-  padding: 2px;
-  display: inline-flex;
-  align-items: center;
-  transition: 0.18s;
-}
-.toggle i {
-  display: block;
-  width: 13px;
-  height: 13px;
-  background: #fff;
-  border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-  transition: 0.18s;
-}
-.toggle-on {
-  background: #7aad86;
-}
-.toggle-on i {
-  transform: translateX(13px);
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
 
-/* Falchion Xeniaa brand system â€” source: FX Brand Guidelines */
-
-:root {
-  --ink: #111111;
-  --muted: #666666;
-  --line: #dedee0;
-  --paper: #ffffff;
-  --canvas: #f4f4f5;
-  --charcoal: #111111;
-  --gold: #daaf51;
-  --saffron: #931314;
-  --green: #67af7a;
-  --yellow: #f5c25c;
-  --red: #f25138;
-}
-.form-three {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-@media (max-width: 900px) {
-  .form-three {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 800px) {
-  .form-three {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Brand color and legibility refinements */
-.hero {
-  background: #111111 !important;
-  color: #ffffff;
-}
-
-/* Profile page v2: clean, non-overlapping layout */
-.profile-value-wrap {
-  font-size: 14px !important;
-}
-
-/* -------------------------------------------------------------------------- */
-/* -------------------------------------------------------------------------- */
-:root {
-  --ink: #17231f;
-  --ink-2: #263831;
-  --muted: #6f7e77;
-  --muted-2: #91a099;
-  --canvas: #f3f3f4;
-  --paper: #ffffff;
-  --paper-2: #fbfbfc;
-  --line: #e6e6e7;
-  --line-2: #efeff0;
-  --green: #2f7f67;
-  --green-2: #256b58;
-  --green-soft: #e9f4ed;
-  --green-wash: #f2f8f3;
-  --gold: #c29a4b;
-  --gold-soft: #f8f0df;
-  --red: #b65d58;
-  --red-soft: #faeceb;
-  --blue: #5c7f94;
-  --blue-soft: #ebf2f6;
-  --navy: #122823;
-  --shadow-xs: 0 1px 2px rgba(22, 42, 35, 0.04);
-  --shadow-sm: 0 4px 14px rgba(22, 42, 35, 0.055);
-  --shadow-md: 0 12px 32px rgba(22, 42, 35, 0.075);
-  --shadow-lg: 0 24px 64px rgba(22, 42, 35, 0.11);
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-}
-html {
-  scroll-behavior: smooth;
-}
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #c8d4cd transparent;
-}
-
-/* global controls */
-.button svg {
-  flex: 0 0 auto;
-}
-
-/* forms */
-.checkbox-line {
-  font-size: 13px;
-}
-
-/* modals */
 @keyframes modalIn {
   from {
     opacity: 0;
@@ -412,577 +71,135 @@ html {
   }
 }
 
-/* better mobile behavior */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-  }
-}
+/* ---------- Fields ---------- */
 
-/* -------------------------------------------------------------------------- */
-/* -------------------------------------------------------------------------- */
-
-/* -------------------------------------------------------------------------- */
-/* -------------------------------------------------------------------------- */
-/* Dark appearance */
-html[data-theme='dark'] .table td > b {
-  color: #f0f0f1;
-}
-/* Scale and premium admin surfaces */
-.people-table-card {
-  border-radius: 16px !important;
-  box-shadow: var(--shadow-md) !important;
-}
-
-/* People directory Â· cards + detail drawer */
-@keyframes drawerIn {
-  from {
-    transform: translateX(28px);
-    opacity: 0.6;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
-
-/* Responsive product system v2 â€” mobile-first without sacrificing desktop */
-html[data-theme='light'] {
-  color-scheme: light;
-}
-html[data-theme='dark'] {
-  color-scheme: dark;
-}
-html {
-  max-width: 100%;
-  overflow-x: hidden;
-}
-img {
+:where(input, select, textarea) {
+  min-width: 0;
   max-width: 100%;
 }
-@media (max-width: 420px) {
-  .form-three {
-    grid-template-columns: 1fr;
-  }
+
+:where(input, select, textarea, .input):not([type='checkbox']):not([type='radio']) {
+  border-radius: 8px;
 }
 
-/* -------------------------------------------------------------------------- */
-/* -------------------------------------------------------------------------- */
-:root {
-  --fx-gold: #daaf51;
-  --fx-saffron-red: #931314;
-  --fx-charcoal: #111111;
-  --fx-platinum: #f4f4f5;
-  --fx-white: #ffffff;
-  --fx-green: var(--fx-gold);
-  --fx-yellow: var(--fx-gold);
-  --fx-red: var(--fx-saffron-red);
-}
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-}
-
-/* Enterprise HR workspace â€” Phases 44â€“48 */
-.check-label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-/* ==========================================================================
-   PHASE 1 Â· SINGLE SEMANTIC THEME SYSTEM
-   Falchion Xeniaa palette only: gold, saffron red, charcoal, platinum, white.
-   All workspace components consume the same surface/text/border tokens.
-   ========================================================================== */
-:root,
-html[data-theme='light'] {
-  color-scheme: light;
-  --fx-gold: #daaf51;
-  --fx-saffron-red: #931314;
-  --fx-charcoal: #111111;
-  --fx-platinum: #f4f4f5;
-  --fx-white: #ffffff;
-  /* Legacy aliases retained so older components inherit approved brand colors. */
-  --fx-green: var(--fx-gold);
-  --fx-yellow: var(--fx-gold);
-  --fx-red: var(--fx-saffron-red);
-
-  --ui-bg: var(--fx-platinum);
-  --ui-surface: var(--fx-white);
-  --ui-surface-muted: var(--fx-platinum);
-  --ui-text: var(--fx-charcoal);
-  --ui-text-muted: #555555;
-  --ui-border: #dedee0;
-  --ui-field: var(--fx-white);
-  --ui-field-text: var(--fx-charcoal);
-  --ui-hover: var(--accent-subtle);
-  --ui-selected: rgba(147, 19, 20, 0.1);
-  --ui-danger-bg: rgba(147, 19, 20, 0.08);
-  --ui-danger-text: var(--fx-saffron-red);
-  --ui-focus: #946a0f; /* dark gold: â‰¥4.8:1 on white, â‰¥3.5:1 on near-black (audit F-18) */
-  --ui-shadow: 0 8px 28px rgba(17, 17, 17, 0.06);
-
-  --canvas: var(--ui-bg);
-  --surface: var(--ui-surface);
-  --surface-alt: var(--ui-surface-muted);
-  --paper: var(--ui-surface);
-  --ink: var(--ui-text);
-  --text: var(--ui-text);
-  --muted: var(--ui-text-muted);
-  --line: var(--ui-border);
-  --border-color: var(--ui-border);
-  --shadow: var(--ui-shadow);
-  --focus-ring: var(--ui-focus);
-  --fx-active-bg: var(--fx-saffron-subtle);
-  --fx-active-text: var(--accent-text);
-}
-html[data-theme='dark'] {
-  color-scheme: dark;
-  --ui-bg: var(--fx-charcoal);
-  --ui-surface: #1b1b1b;
-  --ui-surface-muted: #242424;
-  --ui-text: var(--fx-white);
-  --ui-text-muted: #c7c7c7;
-  --ui-border: rgba(244, 244, 245, 0.22);
-  --ui-field: #1b1b1b;
-  --ui-field-text: var(--fx-white);
-  --ui-hover: var(--accent-subtle);
-  --ui-selected: rgba(242, 81, 56, 0.14);
-  --ui-danger-bg: rgba(147, 19, 20, 0.24);
-  --ui-danger-text: var(--fx-white);
-  --ui-focus: rgba(218, 175, 81, 0.9);
-  --ui-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
-
-  --canvas: var(--ui-bg);
-  --surface: var(--ui-surface);
-  --surface-alt: var(--ui-surface-muted);
-  --paper: var(--ui-surface);
-  --ink: var(--ui-text);
-  --text: var(--ui-text);
-  --muted: var(--ui-text-muted);
-  --line: var(--ui-border);
-  --border-color: var(--ui-border);
-  --shadow: var(--ui-shadow);
-  --focus-ring: var(--ui-focus);
-  --fx-active-bg: var(--ui-selected);
-  --fx-active-text: var(--accent-text);
-}
-
-/* Page canvas and shared containers. */
-html,
-#root {
-  min-height: 100%;
-  background: var(--ui-bg);
-  color: var(--ui-text);
-}
-html {
-  color-scheme: light;
-}
-html[data-theme='dark'] {
-  color-scheme: dark;
-}
-
-/* Shared raised surfaces across both role workspaces. */
-html[data-theme] :is(.history-summary, .leave-balance-card, .modal) {
-  background-color: var(--ui-surface);
-  color: var(--ui-text);
-  border-color: var(--ui-border);
-}
-html[data-theme] :is(.profile-details-grid b) {
-  color: var(--ui-text);
-}
-html[data-theme] :is(.profile-details-grid span) {
-  color: var(--ui-text-muted);
-}
-
-/* Form controls use the same foreground, surface and focus treatment everywhere. */
 html[data-theme]
   :is(input:not([type='checkbox']):not([type='radio']):not([type='file']), select, textarea) {
-  color: var(--ui-field-text);
+  color: var(--ui-text);
   background-color: var(--ui-field);
   border-color: var(--ui-border);
   color-scheme: inherit;
 }
+
 html[data-theme] :is(input, select, textarea, .input)::placeholder {
   color: var(--ui-text-muted);
   opacity: 0.82;
 }
+
 html[data-theme] :is(input, select, textarea, .input):disabled {
   opacity: 0.68;
   background-color: var(--ui-surface-muted);
   color: var(--ui-text-muted);
 }
 
-/* Tables, grids and employee profile data â€” including each individual cell. */
-html[data-theme] :is(.profile-details-grid) {
-  background-color: var(--ui-surface);
-  color: var(--ui-text);
-  border-color: var(--ui-border);
-}
-html[data-theme] :is(.table thead, .table tbody, .table tr) {
-  color: var(--ui-text);
-  border-color: var(--ui-border);
-}
-html[data-theme] :is(.profile-details-grid span) {
-  color: var(--ui-text-muted);
-}
-html[data-theme] :is(.profile-details-grid b) {
-  color: var(--ui-text);
-}
-html[data-theme] :is(th, .table thead th) {
-  background-color: var(--ui-surface-muted);
-  color: var(--ui-text-muted);
-  border-color: var(--ui-border);
-}
-html[data-theme] :is(td, .table tbody td) {
-  color: var(--ui-text);
-}
-html[data-theme] :is(.table tbody tr:hover) {
-  background-color: var(--ui-hover);
-}
-
-/* Buttons, navigation, selection and status pills follow brand semantics. */
-html[data-theme]
-  :is(.status-assigned, .mini-pending, .mini-assigned, .mini-in-progress, .mini-open) {
-  background-color: var(--ui-selected);
-  color: var(--ui-text);
-  border-color: rgba(218, 175, 81, 0.55);
-}
-html[data-theme]
-  :is(.mini-rejected, .mini-cancelled, .mini-inactive, .mini-archived, .mini-retired) {
-  background-color: var(--ui-danger-bg);
-  color: var(--ui-danger-text);
-  border-color: rgba(147, 19, 20, 0.3);
-}
-html[data-theme] :is(.mini-active, .mini-published, .mini-completed, .mini-available) {
-  background-color: var(--ui-surface-muted);
-  color: var(--ui-text);
-  border-color: var(--ui-border);
-}
-
-/* Common spacing and interaction polish shared by both appearances. */
 html[data-theme] :is(input, select, textarea, .input):focus {
   border-color: var(--fx-gold);
-  box-shadow: 0 0 0 3px rgba(218, 175, 81, 0.18);
+  box-shadow: 0 0 0 3px rgba(218, 175, 81, 0.28);
   outline: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  html:focus-within {
-    scroll-behavior: auto;
-  }
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+
+/* Inside a search box, the box shows the focus and the text field shows nothing of its own. */
+html[data-theme] :is(.search-box, [data-field-box]) input:is(:focus, :focus-visible) {
+  box-shadow: none;
+  outline: none;
 }
 
-/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-   SIGN-IN EXPERIENCE Â· First contact deserves the same care as the product.
-   Scoped to the login surface so the workspace remains visually unchanged.
-   â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes login-rise {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+.form-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .form-three {
+    grid-template-columns: 1fr;
   }
 }
 
-/* ==========================================================================
-   PHASE 2 Â· EMPLOYEE PROFILE, HOLIDAY CALENDAR AND POLICY CENTER
-   Shared semantic tokens keep both themes correct without page-specific palettes.
-   ========================================================================== */
-
-/* ==========================================================================
-   PHASE 3 Â· EMPLOYEE WORKSPACE RELIABILITY & VISUAL FINISH
-   Overview Â· Attendance Â· Leave Â· WFH Â· Out of office Â· Notifications
-   ========================================================================== */
-
-/* PHASE 4 Â· ADMIN WORKSPACE Â· OPERATIONS, RECOVERY AND RESPONSIVE FINISH */
-.people-table-card[aria-busy='true'] {
-  opacity: 0.88;
-}
-.people-table-card {
-  border-color: var(--ui-border);
+.checkbox-line,
+.check-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ui-text-muted);
 }
 
-/* --------------------------------------------------------------------------
-   HRMS product polish pass â€” unified brand, hierarchy, responsiveness,
-   accessible interaction states and reduced-motion support.
-   -------------------------------------------------------------------------- */
-:root {
-  --ink: #111111;
-  --muted: #626267;
-  --line: #dedee0;
-  --paper: #ffffff;
-  --canvas: #f4f4f5;
-  --navy: #111111;
-  --teal: #931314;
-  --teal-dark: #741010;
-  --sage: rgba(218, 175, 81, 0.14);
-  --gold: #daaf51;
-  --rose: #931314;
-  --shadow: 0 12px 34px rgba(17, 17, 17, 0.055);
+.checkbox-line:has(.field-error) {
+  flex-wrap: wrap;
 }
-html[data-theme='dark'] {
-  --ink: #ffffff;
-  --muted: #c7c7c7;
-  --line: rgba(244, 244, 245, 0.18);
-  --paper: #1b1b1b;
-  --canvas: #111111;
-  --navy: #111111;
-  --teal: #daaf51;
-  --teal-dark: #f0d18a;
-  --sage: rgba(218, 175, 81, 0.13);
-  --gold: #daaf51;
-  --rose: #f0a4a4;
-  --shadow: 0 12px 34px rgba(0, 0, 0, 0.25);
+
+.checkbox-line .field-error {
+  flex-basis: 100%;
 }
-:where(button, a) {
-  -webkit-tap-highlight-color: transparent;
+
+.field-error {
+  display: block;
+  margin-top: 8px;
+  color: var(--sem-danger-fg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
 }
-:where(input, select, textarea) {
-  min-width: 0;
-  max-width: 100%;
+
+input[type='checkbox'][aria-invalid='true'] {
+  outline: 2px solid var(--sem-danger-fg);
+  outline-offset: 2px;
 }
-:where(input, select, textarea, .input):not([type='checkbox']):not([type='radio']) {
+
+.form-error-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--sem-danger-border);
   border-radius: 8px;
-}
-:where(input, select, textarea, .input):focus-visible {
-  border-color: rgba(218, 175, 81, 0.85);
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+  background: var(--sem-danger-bg);
+  color: var(--sem-danger-fg);
+  font-size: 14px;
+  font-weight: 600;
 }
 
-/* Final legacy-dashboard theme overrides. Older dashboard rules used fixed white/green
-   surfaces and were winning over the shared tokens on admin and employee screens. */
-html[data-theme] :is(.people-table-card) {
-  background-color: var(--ui-surface);
-  color: var(--ui-text);
-  border-color: var(--ui-border);
-}
-
-/* Step 7: semantic theme tokens and resilient table/accessibility defaults.
-   Kept as a final override layer while legacy selectors are migrated incrementally. */
-:root {
-  color-scheme: light;
-  --color-bg: var(--fx-canvas, #f4f4f5);
-  --color-surface: var(--fx-card, #ffffff);
-  --color-surface-raised: #ffffff;
-  --color-text: var(--fx-neutral-900, #18181b);
-  /* Darker than --fx-neutral-500 (#71717a), which falls to 4.39:1 on the #f4f4f5 page
-     background. This token is used for muted body text, so it must clear AA on that surface. */
-  --color-text-muted: #5f5f68;
-  --color-border: var(--fx-card-border, #e4e4e7);
-  --color-success: #15803d;
-  --color-warning: #b45309;
-  --color-danger: #b91c1c;
-  --focus-ring: var(--fx-gold, #daaf51);
-}
-html[data-theme='dark'] {
-  color-scheme: dark;
-  --color-bg: var(--fx-surface-obsidian, #080b11);
-  --color-surface: var(--fx-surface-midnight, #0d131f);
-  --color-surface-raised: var(--fx-surface-elevated, #131a29);
-  --color-text: #f4f4f5;
-  --color-text-muted: #a1a1aa;
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-success: #22c55e;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --focus-ring: var(--fx-gold, #daaf51);
-}
-html[data-theme] :is(.people-table-card) {
-  max-width: 100%;
-}
-html[data-theme] :is(.people-table-card) table {
-  min-width: 640px;
-}
-html[data-theme] :is(.people-table-card) {
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-}
-html[data-theme] :is(.status-success) {
-  color: var(--sem-success-fg);
-}
-html[data-theme] :is(.status-warning) {
-  color: var(--color-warning);
-}
-html[data-theme] :is(.status-danger) {
-  color: var(--color-danger);
-}
-@media (max-width: 720px) {
-  html[data-theme] :is(.people-table-card) {
-    -webkit-overflow-scrolling: touch;
-  }
-  html[data-theme] :is(.people-table-card) table {
-    min-width: 620px;
-  }
-}
-@media (forced-colors: active) {
-  :is(a, button, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid CanvasText;
-  }
-}
-
-/* ==========================================================================
-   PHASE 5: BRAND & ENTERPRISE DESIGN OVERHAUL (Linear / Stripe Standard)
-   Falchion Xeniaa Brand Guidelines: Warm Gold (#DAAF51), Saffron Red (#931314),
-   Deep Charcoal (#111111), Platinum Canvas (#F4F4F5).
-   Typography: Plus Jakarta Sans, with JetBrains Mono for codes and times.
-   ========================================================================== */
-
-/* 1. Global Typography & Canvas */
-html {
-  font-family: var(
-    --font-body,
-    'Open Sans',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    sans-serif
-  );
-}
-
-/* Phase 10: 4-Tier Hierarchical RBAC & Dynamic Role Management */
-.role-super-admin {
-  background: #fdf6e2 !important;
-  color: #926c15 !important;
-  border: 1px solid #ebd8a7 !important;
+.toggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-}
-.role-intern {
-  background: #eff4fc !important;
-  color: #2b5ea7 !important;
-  border: 1px solid #d3e2f5 !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.avatar-super-admin {
-  background: #faecc8 !important;
-  color: #855b0a !important;
-}
-.avatar-intern {
-  background: #e0ecfc !important;
-  color: #285794 !important;
-}
-.role-locked-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: default;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ui-text-faint);
+  transition: background-color var(--dur-micro) var(--ease-standard);
 }
 
-/* ==========================================================================
-   ENTERPRISE HRMS LOGIN REFERENCE RESTORATION (Pre-Merge State)
-   ========================================================================== */
-
-/* ==========================================================================
-   ENTERPRISE SEAMLESS DARK MODE SYSTEM
-   Eliminates all light leaks and guarantees flawless theme transitions.
-   ========================================================================== */
-
-/* 3. Cards, Panels, Modals, Drawers & Popovers */
-html[data-theme='dark'] .people-table-card {
-  background: #18181b !important;
-  border-color: #27272a !important;
-  color: #f4f4f5 !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35) !important;
+.toggle i {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--fx-white);
+  box-shadow: 0 1px 3px rgba(17, 17, 17, 0.3);
+  transition: transform var(--dur-micro) var(--ease-standard);
 }
 
-/* 5. Status Badges & Pills */
-html[data-theme='dark'] :is(.mini-approved, .mini-completed, .mini-pass, .mini-active) {
-  background: rgba(34, 197, 94, 0.16) !important;
-  color: #86efac !important;
-  border: 1px solid rgba(34, 197, 94, 0.3) !important;
-}
-html[data-theme='dark'] :is(.mini-rejected, .mini-fail, .mini-inactive, .mini-critical) {
-  background: rgba(239, 68, 68, 0.16) !important;
-  color: #fca5a5 !important;
-  border: 1px solid rgba(239, 68, 68, 0.3) !important;
-}
-html[data-theme='dark'] :is(.mini-pending, .mini-in-review, .mini-warning) {
-  background: rgba(245, 158, 11, 0.16) !important;
-  color: #fde68a !important;
-  border: 1px solid rgba(245, 158, 11, 0.3) !important;
-}
-html[data-theme='dark'] :is(.mini-in-progress, .mini-learning, .mini-assigned) {
-  background: rgba(59, 130, 246, 0.16) !important;
-  color: #93c5fd !important;
-  border: 1px solid rgba(59, 130, 246, 0.3) !important;
-}
-html[data-theme='dark'] :is(.mini-cancelled, .mini-resolved, .mini-draft) {
-  background: rgba(113, 113, 122, 0.22) !important;
-  color: #d4d4d8 !important;
-  border: 1px solid rgba(113, 113, 122, 0.32) !important;
+/* The guide's switch: gold when it is on. */
+.toggle-on {
+  background: var(--fx-gold);
 }
 
-/* ==========================================================================
-   FALCHION SOVEREIGN LUXURY DESIGN SYSTEM: SLIDE-IN INSPECTOR DRAWERS & UI
-   ========================================================================== */
-
-/* ==========================================================================
-   Falchion HRMS â€” Executive Workspace Navigation & Collapsible Shell
-   Full-featured luxury collapsible left sidebar + Top utility hub.
-   ========================================================================== */
-
-/* ==========================================================================
-   Falchion HRMS â€” Employee Portal Visual Overhaul (Phase 2)
-   Beautifies Dashboard, Attendance, Leave, WFH, Calendar, and Profile surfaces
-   with Champagne Gold (#DAAF51), Obsidian Charcoal (#111111), and full-width depth.
-   ========================================================================== */
-
-/* ==========================================================================
-   Falchion HRMS â€” Admin Command Center Overhaul (Phase 3)
-   Beautifies Overview, Approvals, Attendance Register, Team RBAC, Reports,
-   Settings, and Audit Trail with Executive Command Styling.
-   ========================================================================== */
-
-/* ==========================================================================
-   PHASE 4: MOBILE & MICRO-INTERACTIONS HARDENING
-   ========================================================================== */
-
-/* 1. Theme Cross-Fade Transition (150ms Smooth & Non-Jittery) */
-html,
-.people-table-card {
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+.toggle-on i {
+  transform: translateX(16px);
 }
 
-/* 3. Luxury Mobile Bottom Navigation Dock (< 768px) */
 @media (max-width: 760px) {
   /* iPhones zoom the page when a focused field is under 16px. */
   main :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
@@ -990,103 +207,74 @@ html,
   }
 }
 
-/* 5. Monospaced Tabular Numerals System Wide */
-.badge,
+/* Date fields: a click anywhere opens the brand calendar (components/ui/DatePickerLayer), so the
+   browser's own picker icon is hidden and a brand-coloured calendar icon sits in its place. */
+input[type='date']::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+html body input[type='date'] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23931314' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+  background-size: 15px !important;
+}
+
+html[data-theme='dark'] body input[type='date'] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23daaf51' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") !important;
+}
+
+input[type='date']:not(:disabled) {
+  cursor: pointer;
+}
+
+/* ---------- Tables ---------- */
+
+html[data-theme] :is(.table thead, .table tbody, .table tr) {
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+}
+
+html[data-theme] :is(th, .table thead th) {
+  background-color: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  border-color: var(--ui-border);
+}
+
+html[data-theme] :is(td, .table tbody td) {
+  color: var(--ui-text);
+}
+
+html[data-theme] .table tbody tr:hover {
+  background-color: var(--ui-row-hover);
+}
+
 .table td {
-  font-feature-settings:
-    'tnum' 1,
-    'zero' 1 !important;
-  font-variant-numeric: tabular-nums !important;
+  font-variant-numeric: tabular-nums;
 }
 
-/* 6. Custom Luxury Thin Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.people-table-card {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+.people-table-card[aria-busy='true'] {
+  opacity: 0.88;
 }
 
-::-webkit-scrollbar-thumb {
-  background: rgba(218, 175, 81, 0.25);
-  border-radius: 999px;
+.people-table-card table {
+  min-width: 640px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(218, 175, 81, 0.5);
-}
-
-/* ==========================================================================
-   ADDITIONAL POLISH: TOASTS, ALERTS, NO-ACCESS & POPOVERS
-   ========================================================================== */
-
-/* ==========================================================================
-   Falchion HRMS â€” Executive Visual Revamp & Interactive Fidelity Enhancements
-   ========================================================================== */
-
-/* ==========================================================================
-   Falchion HRMS â€” Executive Overview & Attendance Command Suite Refinements
-   Polishes Admin Self-Attendance, Hero, Stat Grid, Pulse, and Employee Cards
-   ========================================================================== */
-
-/* 3. Pulsing Ambient Live Indicators */
-
-@keyframes pulseGlow {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.18);
-    opacity: 0.85;
-  }
-}
-
-/* Inline form validation (audit F-11). Rendered by ValidatedForm. */
-.field-error {
-  display: block;
-  margin-top: 8px;
-  color: #b3261e;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.checkbox-line:has(.field-error) {
-  flex-wrap: wrap;
-}
-.checkbox-line .field-error {
-  flex-basis: 100%;
-}
-input[type='checkbox'][aria-invalid='true'] {
-  outline: 2px solid #b3261e;
-  outline-offset: 2px;
-}
-.form-error-summary {
-  display: flex;
+.role-locked-badge {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 12px;
-  border: 1px solid rgba(179, 38, 30, 0.35);
-  border-radius: 8px;
-  background: rgba(179, 38, 30, 0.07);
-  color: #8c1d18;
-  font-size: 14px;
-  font-weight: 600;
-}
-html[data-theme='dark'] .field-error {
-  color: #ff9a90;
-}
-html[data-theme='dark'] .form-error-summary {
-  color: #ffb4ac;
-  background: rgba(255, 154, 144, 0.1);
-  border-color: rgba(255, 154, 144, 0.4);
+  gap: 4px;
+  cursor: default;
 }
 
-/* Tables on phones (audit F-10): stack each row as a card so Person and Status are visible without sideways scrolling.
-   Cell labels come from the column headers (data-label, set in Shell). Desktop and tablet keep the real table. */
+/* Phones: a table marked data-stack becomes a list of cards. */
 @media (max-width: 640px) {
   main table[data-stack] {
     display: block;
@@ -1111,9 +299,9 @@ html[data-theme='dark'] .form-error-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 16px;
     padding: 12px 16px;
-    border: 1px solid var(--ui-border, #e6e6e7);
+    border: 1px solid var(--ui-border);
     border-radius: 12px;
-    background: var(--ui-surface, #fff);
+    background: var(--ui-surface);
   }
   main table[data-stack] tbody td {
     display: flex;
@@ -1139,7 +327,7 @@ html[data-theme='dark'] .form-error-summary {
     text-align: left;
     font-size: 12px;
     font-weight: 700;
-    color: var(--ui-text-muted, #667069);
+    color: var(--ui-text-muted);
   }
   main table[data-stack] tbody td[data-label='']::before,
   main table[data-stack] tbody td:first-child::before {
@@ -1152,142 +340,35 @@ html[data-theme='dark'] .form-error-summary {
   }
 }
 
-/* Button scale (audit T-20): three sizes, one radius, two weights.
-   Sizes: sm 32, md 40, lg 48 (phones: 36 / 44 / 48 so touch targets stay large). Radius 10px; the pill punch button keeps its own shape.
-   Weight 600 by default, 700 for primary. The selector is html .app-shell .button so it outranks the older per-section overrides. */
+@media (forced-colors: active) {
+  :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 :root {
   --btn-sm: 32px;
   --btn-md: 40px;
   --btn-lg: 48px;
   --btn-radius: 10px;
 }
+
 @media (max-width: 720px) {
   :root {
     --btn-sm: 36px;
     --btn-md: 44px;
   }
-}
-
-/* Semantic colours, defined once (audit T-22). Each tone is background + text + border; status pills and inline alerts both read them.
-   Mapping: success = on time, approved, active Â· warning = pending, on leave Â· danger = late entry, rejected, inactive, absent
-            info = working remotely Â· neutral = withdrawn, anything unlisted. Text on its own background is >= 4.5:1 in both themes. */
-:root {
-  --sem-success-bg: #e7f4ec;
-  --sem-success-fg: #1d6a42;
-  --sem-success-border: #b5dcc3;
-  --sem-warning-bg: #fdf3dc;
-  --sem-warning-fg: #7a4a08;
-  --sem-warning-border: #ecd49a;
-  --sem-danger-bg: #fdeceb;
-  --sem-danger-fg: #a3241d;
-  --sem-danger-border: #f2c0bc;
-  --sem-info-bg: #eaf1fb;
-  --sem-info-fg: #26559a;
-  --sem-info-border: #c2d6f0;
-  --sem-neutral-bg: #f4f4f5;
-  --sem-neutral-fg: #52525b;
-  --sem-neutral-border: #e4e4e7;
-}
-html[data-theme='dark'] {
-  --sem-success-bg: rgba(34, 197, 94, 0.16);
-  --sem-success-fg: #86efac;
-  --sem-success-border: rgba(34, 197, 94, 0.3);
-  --sem-warning-bg: rgba(245, 158, 11, 0.16);
-  --sem-warning-fg: #fde68a;
-  --sem-warning-border: rgba(245, 158, 11, 0.3);
-  --sem-danger-bg: rgba(239, 68, 68, 0.16);
-  --sem-danger-fg: #fca5a5;
-  --sem-danger-border: rgba(239, 68, 68, 0.3);
-  --sem-info-bg: rgba(59, 130, 246, 0.16);
-  --sem-info-fg: #93c5fd;
-  --sem-info-border: rgba(59, 130, 246, 0.3);
-  --sem-neutral-bg: rgba(255, 255, 255, 0.07);
-  --sem-neutral-fg: #d4d4d8;
-  --sem-neutral-border: rgba(255, 255, 255, 0.14);
-}
-
-/* Primary actions: Saffron Red. */
-html .button-primary svg {
-  color: currentColor !important;
-}
-
-/* ============================================================================
-   CONTRAST REMEDIATION — audit steps 1+2 (appended last; wins by order).
-   Routes hard-coded sub-4.5:1 text/surfaces to themed tokens or verified colours.
-   Theme-qualified :is() => specificity (0,2,1), beats the earlier html body .x pass.
-   ============================================================================ */
-:root {
-  --fx-gold-text: #7a5c12;
-}
-
-/* ---- LIGHT: muted body/label text that fell below 4.5:1 on white/platinum ---- */
-html[data-theme='light'] :is(.checkbox-line, .checkbox-line span) {
-  color: var(--ui-text-muted) !important;
-}
-
-/* ---- Gold accent TEXT -> deeper gold (keeps bright #daaf51 for borders/icons/large) ---- */
-
-/* ---- Semantic chips & avatar initials (light-tinted in both themes) ---- */
-html[data-theme='light'] .avatar-admin,
-html[data-theme='dark'] .avatar-admin {
-  color: #5c4e2e !important;
-}
-
-/* ---- Light hero date tile was near-invisible: clean white tile, readable text ---- */
-
-/* ---- Login panel (dark surface even in light theme) ---- */
-
-/* ============================ DARK THEME ============================ */
-
-/* Hard-coded slate / grey / dark-on-dark text -> tokens */
-html[data-theme='dark'] :is(td b, .checkbox-line, .checkbox-line span) {
-  color: var(--ui-text) !important;
-}
-html[data-theme='dark'] #modal-title {
-  color: var(--ui-text) !important;
-}
-/* 404 footer / workspace captions sit on near-black chrome */
-html[data-theme='dark'] :is(footer span) {
-  color: var(--ui-text-muted) !important;
-}
-/* ---------- WAVE 2: straggler fixes after first recheck ---------- */
-
-/* DARK: form labels / switches / secondary text sitting on dark surfaces */
-html[data-theme='dark'] :is(label > span, form label span) {
-  color: var(--ui-text-muted) !important;
-}
-html[data-theme='dark'] :is(.card b) {
-  color: var(--ui-text) !important;
-}
-
-/* ---------- WAVE 3: final stragglers after second recheck ---------- */
-/* ===================== END CONTRAST REMEDIATION ===================== */
-
-/* ============================================================================
-   Modal stacking: confirm dialogs opened from inside the People drawer rendered
-   BEHIND it (.modal-overlay z-index 50 vs .drawer-backdrop 90), so the safeguard
-   on destructive actions was invisible and clicks fell through to the backdrop.
-   ============================================================================ */
-
-/* Date fields: a click anywhere opens the brand calendar (components/ui/DatePickerLayer), so the
-   browser's own picker icon is hidden and a brand-coloured calendar icon sits in its place. */
-input[type='date']::-webkit-calendar-picker-indicator {
-  display: none;
-}
-
-html body input[type='date'] {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23931314' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important;
-  background-position: right 8px center !important;
-  background-size: 15px !important;
-}
-
-html[data-theme='dark'] body input[type='date'] {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23daaf51' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") !important;
-}
-
-input[type='date']:not(:disabled) {
-  cursor: pointer;
 }
 
 /* ==========================================================================
@@ -1357,10 +438,6 @@ input[type='date']:not(:disabled) {
   /* Elevation — five semantic levels replacing 172 distinct box-shadows.
      Focus rings are NOT elevation and never come from these. */
   --elev-0: none;
-  --elev-1: 0 1px 2px rgba(17, 17, 17, 0.05);
-  --elev-2: 0 4px 14px rgba(17, 17, 17, 0.07);
-  --elev-3: 0 12px 32px rgba(17, 17, 17, 0.1);
-  --elev-4: 0 24px 64px rgba(17, 17, 17, 0.16);
 
   /* Icon sizing — lucide-react is already the single family (§9.5). */
   --icon-inline: 14px;
@@ -1382,12 +459,6 @@ input[type='date']:not(:disabled) {
 
 /* Dark re-tints elevation rather than reusing the light shadows, which read as
    grey smears over obsidian. */
-html[data-theme='dark'] {
-  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --elev-2: 0 4px 14px rgba(0, 0, 0, 0.45);
-  --elev-3: 0 12px 32px rgba(0, 0, 0, 0.55);
-  --elev-4: 0 24px 64px rgba(0, 0, 0, 0.65);
-}
 
 /* Reduced motion collapses every duration token at source, so a consumer
    cannot forget to honour it. Functional state changes still happen; only

@@ -400,7 +400,7 @@ check(
 const corr = (c, date, extra = {}) =>
   call(c, 'POST', '/attendance/corrections', {
     date,
-    requestedCheckOut: '2026-12-01T12:30:00.000Z',
+    requestedCheckOut: `${date}T12:30:00.000Z`,
     reason: 'Forgot to check out',
     ...extra,
   });
@@ -428,7 +428,18 @@ check(
   'a second pending correction for the day is refused (409)',
   (await corr(C['mira.desai'], '2026-12-01')).status === 409,
 );
-const c2 = await json(await corr(C['mira.desai'], '2026-12-15'));
+const c2 = await json(
+  await corr(C['mira.desai'], '2026-12-15', { requestedCheckIn: '2026-12-15T04:00:00.000Z' }),
+);
+check(
+  'only a check-out for a day with no check-in is refused (400)',
+  (await corr(C['mira.desai'], '2026-12-14')).status === 400,
+);
+check(
+  'a time on another day is refused (400)',
+  (await corr(C['mira.desai'], '2026-12-14', { requestedCheckIn: '2026-12-10T04:00:00.000Z' }))
+    .status === 400,
+);
 check(
   'a correction for a day with no record is filed without one',
   c2.status === 201 &&
@@ -441,7 +452,11 @@ check(
   (await corr(C['anaya.patel'], today)).status === 409,
 );
 const cb = await Promise.all(
-  Array.from({ length: 4 }, () => corr(C['mira.desai'], '2026-12-16').then((r) => r.status)),
+  Array.from({ length: 4 }, () =>
+    corr(C['mira.desai'], '2026-12-16', { requestedCheckIn: '2026-12-16T04:00:00.000Z' }).then(
+      (r) => r.status,
+    ),
+  ),
 );
 check(
   'four simultaneous corrections for one day: exactly one filed',
@@ -490,7 +505,12 @@ check(
 );
 check(
   'setup: a correction for today is filed',
-  (await corr(C['mira.desai'], today)).status === 201,
+  (
+    await corr(C['mira.desai'], today, {
+      requestedCheckIn: new Date(Date.now() - 60_000).toISOString(),
+      requestedCheckOut: undefined,
+    })
+  ).status === 201,
 );
 check(
   'a day with a pending correction is refused (409)',

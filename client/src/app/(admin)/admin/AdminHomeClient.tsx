@@ -19,7 +19,7 @@ import {
 import Link from 'next/link';
 import { get, post, formatDate, formatTime, initials } from '@/lib/api';
 import { lateArrivalNotice } from '@/lib/attendance-day';
-import { useApp, today } from '@/lib/app-context';
+import { useApp, getToday } from '@/lib/app-context';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { isSuperAdminUser } from '@/lib/auth-utils';
 import { locationFailureMessage } from '@/lib/location';
@@ -27,7 +27,8 @@ import { PageTitle } from '@/components/ui/PageTitle';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import ValidatedForm from '@/components/ui/ValidatedForm';
-import { useNow } from '@/lib/day-time';
+import { dayBefore, openNightShift, useNow } from '@/lib/day-time';
+import { InlineError } from '@/components/ui/InlineError';
 import { DayLine } from '@/components/ui/DayLine';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PresenceCurve } from './PresenceCurve';
@@ -45,7 +46,7 @@ function daysFromToday(value: unknown): number | null {
   const iso = String(value || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
   const [y, m, d] = iso.split('-').map(Number);
-  const [ty, tm, td] = today.split('-').map(Number);
+  const [ty, tm, td] = getToday().split('-').map(Number);
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86400000);
 }
 
@@ -88,8 +89,9 @@ function requestTypeLabel(item: any): string {
 }
 
 function AdminSelfAttendanceCard() {
-  const { user, notify } = useApp();
-  const [row, setRow] = useState<any>(null);
+  const { user, notify, today } = useApp();
+  // Yesterday comes too, for a shift that runs past midnight.
+  const [rows, setRows] = useState<any[]>([]);
   const [holiday, setHoliday] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -97,7 +99,10 @@ function AdminSelfAttendanceCard() {
   const [attendanceProgress, setAttendanceProgress] = useState('');
   const [recorded, setRecorded] = useState(false);
   const now = useNow();
-  const calendarLoaded = useRef(false);
+  const calendarLoaded = useRef('');
+  const row =
+    openNightShift(rows, today, now) || rows.find((r) => r.attendance_date === today) || null;
+  const nightShift = Boolean(row) && row.attendance_date !== today;
   const remoteCheckInAvailable = Boolean(user?.wfh_enabled);
 
   const load = async () => {
@@ -105,12 +110,12 @@ function AdminSelfAttendanceCard() {
     setError('');
     try {
       const [attendance, calendar] = await Promise.all([
-        get(`/attendance?from=${today}&to=${today}`),
-        calendarLoaded.current ? null : get(`/calendar?year=${today.slice(0, 4)}`),
+        get(`/attendance?from=${dayBefore(today)}&to=${today}`),
+        calendarLoaded.current === today ? null : get(`/calendar?year=${today.slice(0, 4)}`),
       ]);
-      setRow(attendance.records?.[0] || null);
+      setRows(attendance.records || []);
       if (calendar) {
-        calendarLoaded.current = true;
+        calendarLoaded.current = today;
         setHoliday(
           (calendar.holidays || []).find(
             (item: any) => item.date === today && item.kind === 'FIXED',
@@ -124,7 +129,7 @@ function AdminSelfAttendanceCard() {
     }
   };
 
-  useVisibleRefresh(() => void load(), 5 * 60_000);
+  useVisibleRefresh(() => void load(), 5 * 60_000, { restartKey: today });
 
   const getLocation = () =>
     new Promise<{ latitude: number; longitude: number; accuracy: number }>((resolve, reject) => {
@@ -211,13 +216,15 @@ function AdminSelfAttendanceCard() {
 
   const checkedIn = Boolean(row?.check_in_at);
   const checkedOut = Boolean(row?.check_out_at);
-  const tone = holiday || checkedOut ? styles.neutral : checkedIn ? styles.active : styles.pending;
-  const summary = holiday
-    ? `${holiday.name || 'Office holiday'}, attendance not expected`
+  // A shift from last night is closed even if today is a holiday.
+  const dayOff = nightShift ? null : holiday;
+  const tone = dayOff || checkedOut ? styles.neutral : checkedIn ? styles.active : styles.pending;
+  const summary = dayOff
+    ? `${dayOff.name || 'Office holiday'}, attendance not expected`
     : checkedOut
       ? `Checked in at ${formatTime(row.check_in_at)}, out at ${formatTime(row.check_out_at)}`
       : checkedIn
-        ? `Checked in at ${formatTime(row.check_in_at)}${row.check_in_method === 'WFH' ? ' from home' : ''}`
+        ? `Checked in at ${formatTime(row.check_in_at)}${row.check_in_method === 'WFH' ? ' from home' : ''}${nightShift ? ' yesterday' : ''}`
         : loading
           ? 'Loading…'
           : 'Not checked in yet. Report 9:00–9:30 AM';
@@ -247,7 +254,7 @@ function AdminSelfAttendanceCard() {
           </small>
         )}
       </div>
-      {!holiday && (
+      {!dayOff && (
         <div className={styles.selfActions}>
           {!checkedIn ? (
             <>
@@ -279,7 +286,7 @@ function AdminSelfAttendanceCard() {
               disabled={loading}
               icon={LogOut}
             >
-              Check out
+              {nightShift ? 'Check out of yesterday’s shift' : 'Check out'}
             </Button>
           ) : (
             <span className={styles.selfDone}>
@@ -288,7 +295,7 @@ function AdminSelfAttendanceCard() {
           )}
         </div>
       )}
-      {!holiday && checkedIn && (
+      {!dayOff && !nightShift && checkedIn && (
         <div className={styles.selfDay}>
           <DayLine row={row} now={now} />
         </div>
@@ -298,7 +305,7 @@ function AdminSelfAttendanceCard() {
 }
 
 export default function AdminHomeClient() {
-  const { user, notify } = useApp();
+  const { user, notify, today } = useApp();
   const now = useNow();
   const [data, setData] = useState<any>(null);
   const [approvals, setApprovals] = useState<any[]>([]);
@@ -309,6 +316,7 @@ export default function AdminHomeClient() {
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementBody, setAnnouncementBody] = useState('');
+  const [announcementError, setAnnouncementError] = useState('');
   const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const adminRequest = useRef(0);
@@ -473,7 +481,8 @@ export default function AdminHomeClient() {
             </div>
           }
         />
-        <AdminSelfAttendanceCard />
+        {/* A shared administrator account has no attendance of its own. */}
+        {user?.worksAs && <AdminSelfAttendanceCard />}
       </section>
       {/* On phones: the pages the bottom bar has no room for. */}
       <nav className={`${styles.shortcuts} admin-mobile-command-strip`} aria-label="More pages">
@@ -739,7 +748,7 @@ export default function AdminHomeClient() {
                     <b>{eventLabel(item.action)}</b>
                     <small>
                       {item.actor_name || 'System'},{' '}
-                      {formatDate(String(item.created_at).slice(0, 10), {
+                      {formatDate(item.created_at, {
                         day: 'numeric',
                         month: 'short',
                       })}
@@ -770,6 +779,7 @@ export default function AdminHomeClient() {
             onSubmit={async (e: React.FormEvent) => {
               e.preventDefault();
               setAnnouncementBusy(true);
+              setAnnouncementError('');
               try {
                 const result = await post('/admin/announcements', {
                   title: announcementTitle,
@@ -781,18 +791,20 @@ export default function AdminHomeClient() {
                 setAnnouncementOpen(false);
                 await load();
               } catch (err: any) {
-                setError(err.message);
+                setAnnouncementError(err.message);
               } finally {
                 setAnnouncementBusy(false);
               }
             }}
           >
+            {announcementError && <InlineError>{announcementError}</InlineError>}
             <label className="form-field">
               <span>Headline</span>
               <input
                 aria-label="Headline"
                 value={announcementTitle}
                 onChange={(e) => setAnnouncementTitle(e.target.value)}
+                minLength={3}
                 maxLength={120}
                 required
                 placeholder="Example: Diwali office closure"

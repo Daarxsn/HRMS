@@ -37,7 +37,13 @@ export function Onboarding({
   );
 
   const taskRequest = useRef(0);
+  // The person chosen now, which may not be the one a slow save was started for.
+  const chosen = useRef(employeeId);
+  useEffect(() => {
+    chosen.current = employeeId;
+  }, [employeeId]);
   const load = async () => {
+    const employeeId = chosen.current;
     const requestId = ++taskRequest.current;
     if (!employeeId) {
       setTasks([]);
@@ -148,7 +154,7 @@ export function Onboarding({
               return (
                 <li
                   key={t.id}
-                  className={styles.row}
+                  className={`${styles.row} ${styles.task}`}
                   style={
                     {
                       '--columns': '22px minmax(0, 1fr) 160px',
@@ -234,6 +240,8 @@ export function Onboarding({
               className="input"
               placeholder="e.g. Sign the employment contract"
               required
+              minLength={2}
+              maxLength={180}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -243,6 +251,8 @@ export function Onboarding({
               <span>Category</span>
               <input
                 className="input"
+                minLength={2}
+                maxLength={80}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
               />

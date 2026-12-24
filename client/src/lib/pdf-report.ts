@@ -285,7 +285,7 @@ export function generatePdfBlob(data: PdfReportData): Blob {
         colX += cols[1].w;
 
         // 3. On-time Present
-        text(colX + 14, curY - 12, String(r.onTimePresent), '/F2', 8.5, 0.08, 0.45, 0.15); // Emerald Green
+        text(colX + 14, curY - 12, String(r.onTimePresent), '/F2', 8.5, 0.251, 0.408, 0.294); // brand green, darkened
         colX += cols[2].w;
 
         // 4. Late Present
@@ -295,7 +295,7 @@ export function generatePdfBlob(data: PdfReportData): Blob {
           String(r.latePresent),
           '/F2',
           8.5,
-          r.latePresent > 0 ? 0.75 : 0.4,
+          r.latePresent > 0 ? 0.576 : 0.4,
           0.2,
           0.1,
         ); // Warm Rose
@@ -330,10 +330,10 @@ export function generatePdfBlob(data: PdfReportData): Blob {
           String(r.leavesGranted),
           '/F2',
           8.5,
-          r.leavesGranted > 0 ? 0.72 : 0.35,
-          r.leavesGranted > 0 ? 0.45 : 0.35,
-          0.1,
-        ); // Amber / Slate
+          r.leavesGranted > 0 ? 0.424 : 0.35,
+          r.leavesGranted > 0 ? 0.345 : 0.35,
+          r.leavesGranted > 0 ? 0.184 : 0.35,
+        ); // Brand brown / grey
         colX += cols[7].w;
 
         // 9. Attendance Rate
@@ -374,10 +374,10 @@ export function generatePdfBlob(data: PdfReportData): Blob {
         text(colX, curY - 13, '-', '/F1', 8, 0.5, 0.5, 0.5);
         colX += cols[1].w;
 
-        text(colX + 14, curY - 13, String(grandTotals.onTime), '/F2', 8.5, 0.08, 0.45, 0.15);
+        text(colX + 14, curY - 13, String(grandTotals.onTime), '/F2', 8.5, 0.251, 0.408, 0.294);
         colX += cols[2].w;
 
-        text(colX + 12, curY - 13, String(grandTotals.late), '/F2', 8.5, 0.75, 0.2, 0.1);
+        text(colX + 12, curY - 13, String(grandTotals.late), '/F2', 8.5, 0.576, 0.075, 0.078);
         colX += cols[3].w;
 
         text(colX + 16, curY - 13, String(grandTotals.totalPresent), '/F2', 9, 0.067, 0.067, 0.067);
@@ -398,7 +398,16 @@ export function generatePdfBlob(data: PdfReportData): Blob {
         text(colX + 16, curY - 13, String(grandTotals.totalLeaves), '/F2', 8.5, 0.3, 0.3, 0.3);
         colX += cols[6].w;
 
-        text(colX + 18, curY - 13, String(grandTotals.leavesGranted), '/F2', 8.5, 0.72, 0.45, 0.1);
+        text(
+          colX + 18,
+          curY - 13,
+          String(grandTotals.leavesGranted),
+          '/F2',
+          8.5,
+          0.424,
+          0.345,
+          0.184,
+        );
         colX += cols[7].w;
 
         const totalWork = grandTotals.totalPresent + grandTotals.absentDays;
@@ -415,9 +424,9 @@ export function generatePdfBlob(data: PdfReportData): Blob {
             `${waiting} late arrival${waiting === 1 ? ' is' : 's are'} still waiting for an HR decision and counted as present.`,
             '/F2',
             8.5,
-            0.75,
-            0.2,
-            0.1,
+            0.576,
+            0.075,
+            0.078,
           );
       }
     }

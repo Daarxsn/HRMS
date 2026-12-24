@@ -5,7 +5,7 @@ import { CircleAlert, Download, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { formatDate, formatMinutes, formatTime, get } from '@/lib/api';
-import { today } from '@/lib/app-context';
+import { useApp } from '@/lib/app-context';
 import { downloadPdfReport } from '@/lib/pdf-report';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -49,9 +49,12 @@ export default function ReportsClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const { today } = useApp();
   const monthStart = `${today.slice(0, 7)}-01`;
   const [from, setFromState] = useState(() => searchParams?.get('from') || monthStart);
   const [to, setToState] = useState(() => searchParams?.get('to') || today);
+  // The dates the figures on screen belong to, which the two boxes may have moved on from.
+  const [shown, setShown] = useState({ from, to });
   const [rows, setRows] = useState<any[]>([]);
   const [leaveReport, setLeaveReport] = useState<any>({
     summary: { requested: 0, approved: 0, pending: 0, rejected: 0, approvedDays: 0 },
@@ -112,6 +115,7 @@ export default function ReportsClient() {
     if (attendance.status === 'fulfilled') {
       setRows(Array.isArray(attendance.value.records) ? attendance.value.records : []);
       setAttendanceReportLoaded(true);
+      setShown({ from, to });
     } else unavailable.push('attendance report');
     if (leave.status === 'fulfilled') {
       setLeaveReport(leave.value);
@@ -158,7 +162,6 @@ export default function ReportsClient() {
     setExporting(true);
     setError('');
     try {
-      if (from > to) throw new Error('The start date must be on or before the end date.');
       const empMap = new Map<string, any>();
       for (const r of rows as any[]) {
         const key = (r.employee_code || r.full_name || 'UNKNOWN').trim();
@@ -234,8 +237,8 @@ export default function ReportsClient() {
       downloadPdfReport(
         {
           title: 'Falchion HRMS · Attendance & Compliance Report',
-          from,
-          to,
+          from: shown.from,
+          to: shown.to,
           generatedAt: new Date().toLocaleString('en-IN', {
             timeZone: 'Asia/Kolkata',
             dateStyle: 'medium',
@@ -257,7 +260,7 @@ export default function ReportsClient() {
           employeeSummaries,
           rows: formattedRows,
         },
-        `falchion-attendance-summary-${from}-${to}.pdf`,
+        `falchion-attendance-summary-${shown.from}-${shown.to}.pdf`,
       );
       return true;
     } catch (e: any) {
@@ -689,7 +692,7 @@ export default function ReportsClient() {
             <p className="fx-foot">
               Worked time excludes a 30-minute lunch.
               {rows.length > 20 &&
-                ` Showing the latest 20 of ${rows.length} records. The PDF export includes all of them.`}
+                ` Showing the latest 20 of ${rows.length} records. The PDF export counts all of them.`}
             </p>
           </>
         )}
@@ -765,7 +768,7 @@ export default function ReportsClient() {
                 {num(leaveCount(leaveSummary.approvedDays))} days approved in all.
               </span>
               {leaveReport.requests?.length > 30 && (
-                <span>Showing the latest 30. The PDF export includes all of them.</span>
+                <span>Showing the latest 30. The PDF export counts all of them.</span>
               )}
             </p>
           </>

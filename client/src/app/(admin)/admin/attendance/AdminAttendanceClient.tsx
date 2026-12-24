@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, CircleAlert, Filter, RefreshCw, Search } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { get, formatDate, formatTime, initials } from '@/lib/api';
-import { today } from '@/lib/app-context';
+import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +23,7 @@ export default function AdminAttendanceClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const { today } = useApp();
   const [from, setFromState] = useState(() => searchParams?.get('from') || today);
   const [to, setToState] = useState(() => searchParams?.get('to') || today);
   const [rows, setRows] = useState<any[]>([]);
@@ -92,9 +93,9 @@ export default function AdminAttendanceClient() {
     }
   }, [recordParam, rows]);
 
-  const load = async () => {
+  const load = async (first = from, last = to) => {
     const requestId = ++attendanceAdminRequest.current;
-    if (from > to) {
+    if (first > last) {
       setError('The start date must be on or before the end date.');
       setLoading(false);
       return;
@@ -102,7 +103,7 @@ export default function AdminAttendanceClient() {
     if (!attendanceAdminLoaded.current) setLoading(true);
     setError('');
     try {
-      const data = await get('/admin/attendance?from=' + from + '&to=' + to);
+      const data = await get('/admin/attendance?from=' + first + '&to=' + last);
       if (requestId !== attendanceAdminRequest.current) return;
       setRows(Array.isArray(data.records) ? data.records : []);
       attendanceAdminLoaded.current = true;
@@ -113,6 +114,18 @@ export default function AdminAttendanceClient() {
       if (requestId === attendanceAdminRequest.current) setLoading(false);
     }
   };
+
+  // Left open on today's list past midnight, the page moves on to the new day.
+  const lastToday = useRef(today);
+  useEffect(() => {
+    if (from === lastToday.current && to === lastToday.current && today !== from) {
+      setFromState(today);
+      setToState(today);
+      void load(today, today);
+    }
+    lastToday.current = today;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today]);
 
   useEffect(() => {
     void load();

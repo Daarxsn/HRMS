@@ -64,15 +64,27 @@ check(
   doc1?.status === 'PENDING' && doc1?.days === '1.00',
 );
 // The balance screen shows this year's pools; 2027 requests draw on the 2027 pool (by design: the
-// year-aware check that stopped one pool being spent twice). So prove the display with a 2026 day.
+// year-aware check that stopped one pool being spent twice). So prove the display
+// with the next working day, as long as this year still has one.
 check('a 2027 request leaves the 2026 balance alone', (await casualLeft(k)) === start);
-const thisYear = await json(await leave(k, 'CASUAL', '2026-12-23'));
-check(
-  'a pending 2026 request reduces the 2026 balance shown',
-  thisYear.status === 201 && (await casualLeft(k)) === start - 1,
-  `${start} -> ${await casualLeft(k)}`,
+const holidays = new Set(
+  (await db.collection('company_holidays').get()).docs.map((d) =>
+    String(d.data().holiday_date).slice(0, 10),
+  ),
 );
-await call(k, 'DELETE', `/leave/${thisYear.body.id}`);
+const indiaNow = () => new Date(Date.now() + 5.5 * 3600_000);
+const soon = indiaNow();
+do soon.setUTCDate(soon.getUTCDate() + 1);
+while (soon.getUTCDay() === 0 || holidays.has(soon.toISOString().slice(0, 10)));
+if (soon.getUTCFullYear() === indiaNow().getUTCFullYear()) {
+  const thisYear = await json(await leave(k, 'CASUAL', soon.toISOString().slice(0, 10)));
+  check(
+    'a pending request for this year reduces the balance shown',
+    thisYear.status === 201 && (await casualLeft(k)) === start - 1,
+    `${start} -> ${await casualLeft(k)}`,
+  );
+  await call(k, 'DELETE', `/leave/${thisYear.body.id}`);
+}
 check(
   'an overlapping request is refused (409)',
   (await leave(k, 'CASUAL', '2027-03-08')).status === 409,
@@ -226,6 +238,10 @@ const pending = (
   await json(await call(admin, 'GET', '/leave/admin/encashments'))
 ).body.encashments.find((e) => e.status === 'PENDING');
 check('admin list shows pending encashments with names', Boolean(pending?.full_name));
+check(
+  'a second request while one is waiting is refused (409)',
+  (await call(aarav, 'POST', '/leave/encashment', { days: 1 })).status === 409,
+);
 check(
   'employees cannot review',
   (

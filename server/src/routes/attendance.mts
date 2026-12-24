@@ -25,6 +25,7 @@ import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails } from '../email-routing.mts';
 import {
   attendanceStatus,
+  correctionTimesProblem,
   distanceMeters,
   hasPassedAbsenceCutoff,
   indiaDate,
@@ -630,6 +631,22 @@ router.post(
         new Error('Choose today or an earlier date for an attendance correction.'),
         { status: 400 },
       );
+    const problem = correctionTimesProblem({
+      date: input.date,
+      checkIn: input.requestedCheckIn ? new Date(input.requestedCheckIn) : null,
+      checkOut: input.requestedCheckOut ? new Date(input.requestedCheckOut) : null,
+    });
+    if (problem) throw Object.assign(new Error(problem), { status: 400 });
+    const shown = (time?: string) =>
+      time
+        ? new Date(time).toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: 'numeric',
+            month: 'short',
+            hour: 'numeric',
+            minute: '2-digit',
+          })
+        : 'Not provided';
     const id = crypto.randomUUID();
     await createCorrection({
       id,
@@ -661,8 +678,8 @@ router.post(
       type: 'correction',
       details: [
         'Date: ' + input.date,
-        'Requested check-in: ' + (input.requestedCheckIn || 'Not provided'),
-        'Requested check-out: ' + (input.requestedCheckOut || 'Not provided'),
+        'Requested check-in: ' + shown(input.requestedCheckIn),
+        'Requested check-out: ' + shown(input.requestedCheckOut),
         'Reason: ' + input.reason,
       ],
       employee: {

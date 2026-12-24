@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { formatDate, post } from '@/lib/api';
 import ValidatedForm from '@/components/ui/ValidatedForm';
+import { useApp } from '@/lib/app-context';
+import { isSuperAdminUser } from '@/lib/auth-utils';
 import { eventLabel } from '@/lib/words';
 import { Metric, SectionHead, SystemChecks } from './EnterpriseShared';
 import styles from './hr.module.css';
@@ -19,6 +21,7 @@ export function Security({
   readiness: any;
   runAction: (fn: () => Promise<any>) => Promise<void>;
 }) {
+  const { user } = useApp();
   const [employeeId, setEmployeeId] = useState('');
   const target = people.find((p) => p.id === employeeId);
 
@@ -41,7 +44,7 @@ export function Security({
       <section
         className="fx-cluster"
         aria-label="Accounts"
-        style={{ '--cols': 3, '--cols-phone': 3 } as React.CSSProperties}
+        style={{ '--cols': 3, '--cols-phone': 2 } as React.CSSProperties}
       >
         <Metric label="Active accounts" value={accounts.active || 0} />
         <Metric label="Inactive accounts" value={accounts.inactive || 0} />
@@ -96,7 +99,9 @@ export function Security({
               >
                 <option value="">Choose a person</option>
                 {people
-                  .filter((p) => p.role !== 'ADMIN')
+                  .filter(
+                    (p) => p.id !== user?.id && (isSuperAdminUser(user) || !isSuperAdminUser(p)),
+                  )
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.full_name}, {p.employee_code}

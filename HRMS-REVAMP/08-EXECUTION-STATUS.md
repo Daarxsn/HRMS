@@ -13,7 +13,7 @@ the agent that built it. Independent review has not happened.
 | 03 Design system and motion | Verified | `04`, `05`; `client/src/app/system.css`, `client/src/lib/motion.ts`, laboratory at `/admin/lab` (development only) |
 | 04 Product design, every screen | Verified | 11 employee and 18 admin views, photographed in both themes |
 | 05 Production engineering | Verified | Commits `de81161`, `06573fc`, `3c61455` and the one after it |
-| 06 Showcase film | Not Started | Comes after the owner has seen the app (directive, section 29) |
+| 06 Showcase film | Cancelled | The owner does not need it (24 December) |
 | 07 Independent QA | Not Started | Needs a reviewer who did not build it |
 | 08 Release | Awaiting Approval | Nothing goes to `main` without the owner saying so |
 
@@ -33,6 +33,25 @@ the agent that built it. Independent review has not happened.
 | Unread notifications were shown only by colour | Spoken as well |
 | About 800 lines of unused shared styles | Removed |
 
+## Work package of 24 December: company colours, and a check of the whole app
+
+- Every colour now comes from the brand guide or a mix of its colours, in both themes. The sign-in
+  screen keeps its own old colours and matches the earlier build pixel for pixel in 34 views.
+- Faults fixed on the screens: dates that stayed on yesterday after midnight, check-out after
+  midnight, corrections with impossible times, double clicks on HR actions, lists that failed
+  without a way to try again, squeezed text and an empty box on small phones, and a double focus ring.
+- Faults fixed on the server, for both databases: a database error no longer signs people out, an
+  administrator cannot change a Super Admin or their own balance, a changed email address must sign
+  in again, checking out closes an open temporary exit, and only one encashment can wait at a time.
+
+## For the owner to decide
+
+- Interns' leave starts again on 1 January.
+- The 30-day Earned Leave ceiling counts everything ever earned, not the balance left.
+- Approved leave cannot be cancelled in the app.
+- Adding a fixed holiday does not change leave that was already requested.
+- Only people with work from home switched on can ask for it, and never for tomorrow (24-hour rule).
+
 ## Known and not fixed
 
 - Main content appears at 2.5 to 2.8 s on a slowed phone for some admin pages; the target is 2.5 s.
@@ -46,4 +65,3 @@ the agent that built it. Independent review has not happened.
 1. Owner looks at the branch.
 2. Independent review.
 3. Release, when the owner says so.
-4. Showcase film.

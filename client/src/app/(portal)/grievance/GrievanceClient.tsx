@@ -136,6 +136,7 @@ export function GrievancePage() {
                   <input
                     aria-label="Subject"
                     placeholder="A short summary"
+                    minLength={3}
                     maxLength={180}
                     required
                     value={subject}
@@ -150,6 +151,7 @@ export function GrievancePage() {
                     rows={7}
                     required
                     minLength={10}
+                    maxLength={5000}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                   />

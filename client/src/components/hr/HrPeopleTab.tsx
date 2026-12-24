@@ -4,7 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { assetUrl, formatDate } from '@/lib/api';
 import { sentence } from '@/lib/words';
-import { DetailList, SectionHead, Status, documentExpiry } from './EnterpriseShared';
+import { DetailList, LoadError, SectionHead, Status, documentExpiry } from './EnterpriseShared';
 import styles from './hr.module.css';
 
 const list = (...parts: any[]) => parts.filter(Boolean).join(', ');
@@ -14,6 +14,8 @@ export function People({
   selectedId,
   setSelectedId,
   lifecycle,
+  error,
+  retry,
   openHistory,
   openContact,
   openDocument,
@@ -22,6 +24,8 @@ export function People({
   selectedId: string;
   setSelectedId: (id: string) => void;
   lifecycle: any;
+  error: string;
+  retry: () => void;
   openHistory: () => void;
   openContact: () => void;
   openDocument: () => void;
@@ -84,7 +88,9 @@ export function People({
         )}
       </section>
       <section className={`card ${styles.card} ${styles.record}`} ref={record} aria-live="polite">
-        {!employee ? (
+        {error ? (
+          <LoadError message={error} retry={retry} />
+        ) : !employee ? (
           <div className="loading-panel">
             <span className="spinner" /> Opening the record…
           </div>

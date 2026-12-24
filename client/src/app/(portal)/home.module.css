@@ -122,7 +122,7 @@
   min-height: 40px;
   font-size: var(--text-body);
   font-weight: 700;
-  color: var(--badge-active-text);
+  color: var(--sem-success-fg);
 }
 
 /* ---------- Week and balances: one surface ---------- */

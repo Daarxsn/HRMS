@@ -1489,3 +1489,42 @@
     flex-shrink: 0;
   }
 }
+
+/* The colours this screen had when it was frozen, so a change to the shared palette cannot reach it. */
+.loginPage {
+  --fx-platinum: #f4f4f5;
+  --fx-charcoal: #111111;
+  --fx-saffron-red: #931314;
+  --ui-text: #111111;
+  --ui-focus: #946a0f;
+  --fx-white: #ffffff;
+  --ui-text-muted: #555555;
+  --ui-surface-muted: #f4f4f5;
+  --fx-gold: #daaf51;
+  --ui-danger-bg: rgba(147, 19, 20, 0.08);
+  --ui-border: #dedee0;
+  --color-border: #e4e4e7;
+  --focus-ring: #946a0f;
+  --color-text: #18181b;
+  --sem-danger-bg: #fdeceb;
+  --sem-danger-fg: #a3241d;
+  --sem-danger-border: #f2c0bc;
+  --color-success: #15803d;
+}
+
+:global(html[data-theme='dark']) .loginPage {
+  --accent-text: #f25138;
+  --ui-text: #ffffff;
+  --ui-focus: rgba(218, 175, 81, 0.9);
+  --ui-text-muted: #c7c7c7;
+  --ui-surface-muted: #242424;
+  --ui-danger-bg: rgba(147, 19, 20, 0.24);
+  --ui-border: rgba(244, 244, 245, 0.22);
+  --color-border: rgba(255, 255, 255, 0.08);
+  --focus-ring: #daaf51;
+  --color-text: #f4f4f5;
+  --sem-danger-bg: rgba(239, 68, 68, 0.16);
+  --sem-danger-fg: #fca5a5;
+  --sem-danger-border: rgba(239, 68, 68, 0.3);
+  --color-success: #22c55e;
+}

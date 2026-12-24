@@ -454,11 +454,23 @@ export async function createEncashment(
   e: { id: string; employee: string; days: number; reason: string | null },
   check: (ctx: Ctx) => Promise<void>,
 ) {
+  const alreadyWaiting = () =>
+    Object.assign(new Error('You already have an encashment request waiting for a decision.'), {
+      status: 409,
+    });
   if (fs()) {
     const db = firestore();
     await db.runTransaction(async (tx) => {
       const lock = lockRef(`employee-requests__${e.employee}`);
       await tx.get(lock);
+      const waiting = await tx.get(
+        db
+          .collection('leave_encashments')
+          .where('employee_id', '==', e.employee)
+          .where('status', '==', 'PENDING')
+          .limit(1),
+      );
+      if (!waiting.empty) throw alreadyWaiting();
       await check({ tx });
       const now = utcNow();
       tx.set(db.collection('leave_encashments').doc(e.id), {
@@ -482,6 +494,11 @@ export async function createEncashment(
     await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
       employee: e.employee,
     });
+    const [waiting] = await connection.execute(
+      "SELECT id FROM leave_encashments WHERE employee_id=:employee AND status='PENDING' LIMIT 1",
+      { employee: e.employee },
+    );
+    if (waiting[0]) throw alreadyWaiting();
     await check({ connection });
     await connection.execute(
       `INSERT INTO leave_encashments (id, employee_id, days, reason, status)

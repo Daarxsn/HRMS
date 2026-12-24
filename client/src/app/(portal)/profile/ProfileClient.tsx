@@ -255,6 +255,7 @@ export default function ProfileClient() {
                   type="tel"
                   value={phone}
                   maxLength={32}
+                  required={Boolean(user?.worksAs)}
                   autoComplete="tel"
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 …"
@@ -560,6 +561,7 @@ function LearningAllowanceSection({
                     type="number"
                     required
                     min="1"
+                    step="0.01"
                     max={data.remaining_balance}
                     placeholder={`Max ₹${data.remaining_balance}`}
                     value={form.amount}
@@ -628,7 +630,7 @@ function LearningAllowanceSection({
                         <b>₹{Number(c.amount_inr).toLocaleString('en-IN')}</b>
                       </td>
                       <td>
-                        {formatDate(String(c.created_at).slice(0, 10), {
+                        {formatDate(c.created_at, {
                           day: 'numeric',
                           month: 'short',
                         })}

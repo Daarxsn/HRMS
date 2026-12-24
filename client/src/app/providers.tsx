@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import { get, todayLocal } from '@/lib/api';
+import { get, post, todayLocal } from '@/lib/api';
 import { AppContext, type AppContextValue } from '@/lib/app-context';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { setMotionOrigin, withMotion } from '@/lib/motion';
@@ -24,16 +24,18 @@ const BootContext = createContext<BootState>({
 
 export const useBootState = () => useContext(BootContext);
 
+const NO_NOTIFICATIONS: AppContextValue['notifications'] = {
+  unread: 0,
+  notifications: [],
+  loaded: false,
+};
+
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [bootError, setBootError] = useState('');
-  const [notifications, setNotifications] = useState<AppContextValue['notifications']>({
-    unread: 0,
-    notifications: [],
-    loaded: false,
-  });
+  const [notifications, setNotifications] = useState(NO_NOTIFICATIONS);
   const [refresh, setRefresh] = useState(0);
   const [currentDate, setCurrentDate] = useState(() => todayLocal());
 
@@ -99,6 +101,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   const notify = (message: string, type = 'success') => setToast({ message, type });
 
+  const signOut = async () => {
+    try {
+      await post('/auth/logout');
+    } catch (error: any) {
+      if (error?.status !== 401) {
+        notify(`You are still signed in. ${error?.message || 'Try again.'}`, 'error');
+        return;
+      }
+    }
+    setUser(null);
+    setToast(null);
+    setNotifications(NO_NOTIFICATIONS);
+  };
+
   const refreshNotifications = async () => {
     if (!user) return;
     try {
@@ -129,14 +145,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let live = true;
-    const safetyTimer = setTimeout(() => {
-      if (live) setLoading(false);
-    }, 5000);
 
     Promise.allSettled([get('/auth/me')])
       .then(([me]) => {
         if (!live) return;
-        clearTimeout(safetyTimer);
         if (me.status === 'fulfilled') setUser(me.value.user);
         if (me.status === 'rejected' && (me.reason as any)?.status !== 401) {
           setBootError((me.reason as any)?.message || 'We could not reach the HRMS server.');
@@ -144,22 +156,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         setLoading(false);
       })
       .catch(() => {
-        if (live) {
-          clearTimeout(safetyTimer);
-          setLoading(false);
-        }
+        if (live) setLoading(false);
       });
 
     return () => {
       live = false;
-      clearTimeout(safetyTimer);
     };
   }, []);
 
   useEffect(() => {
     const onSessionExpired = () => {
       setUser(null);
-      setNotifications({ unread: 0, notifications: [], loaded: false });
+      setNotifications(NO_NOTIFICATIONS);
       try {
         if (
           typeof window !== 'undefined' &&
@@ -206,6 +214,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       loadNotifications,
       theme,
       setTheme,
+      signOut,
       today: currentDate,
       currentDate,
     }),

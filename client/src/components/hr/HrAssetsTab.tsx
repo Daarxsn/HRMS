@@ -128,7 +128,12 @@ export function Assets({
                 >
                   <option value="">No one</option>
                   {people
-                    .filter((p) => p.status === 'ACTIVE' && p.role === 'EMPLOYEE')
+                    .filter(
+                      (p) =>
+                        p.id === a.assigned_employee_id ||
+                        (p.status === 'ACTIVE' &&
+                          (['EMPLOYEE', 'INTERN'].includes(p.role) || p.works_as)),
+                    )
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.full_name}
@@ -197,6 +202,8 @@ export function Assets({
               <input
                 className="input"
                 required
+                minLength={2}
+                maxLength={80}
                 value={form.tag}
                 onChange={(e) => setForm({ ...form, tag: e.target.value })}
               />
@@ -206,6 +213,8 @@ export function Assets({
               <input
                 className="input"
                 required
+                minLength={2}
+                maxLength={180}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -214,6 +223,8 @@ export function Assets({
               <span>Category</span>
               <input
                 className="input"
+                minLength={2}
+                maxLength={80}
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
               />
@@ -222,6 +233,7 @@ export function Assets({
               <span>Serial number (optional)</span>
               <input
                 className="input"
+                maxLength={160}
                 value={form.serial}
                 onChange={(e) => setForm({ ...form, serial: e.target.value })}
               />

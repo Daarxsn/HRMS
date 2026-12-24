@@ -572,12 +572,15 @@ export function summarizeAttendance(input: {
   if (start > end) return counts;
 
   const leaveByDate = new Map<string, number>();
+  const morningsOff = new Set<string>();
   for (const leave of input.leaves) {
     const first = leave.startDate > start ? leave.startDate : start;
     const last = leave.endDate < end ? leave.endDate : end;
     if (first > last) continue;
-    for (const date of datesBetween(first, last))
+    for (const date of datesBetween(first, last)) {
       leaveByDate.set(date, Math.min(1, (leaveByDate.get(date) ?? 0) + (leave.halfDay ? 0.5 : 1)));
+      if (leave.halfDay === 'FIRST') morningsOff.add(date);
+    }
   }
   const checkedIn = new Map(
     input.records.filter((record) => record.checkInAt).map((record) => [record.date, record]),
@@ -598,10 +601,12 @@ export function summarizeAttendance(input: {
       counts.present += 1 - leave - off;
       counts.absent += off;
       if (record.lateReview === 'PENDING') counts.awaitingHr += 1;
-      if (record.status === 'LATE_ENTRY') counts.late += 1;
+      // Someone on leave for the morning is expected to arrive later.
+      if (record.status === 'LATE_ENTRY' && !morningsOff.has(date)) counts.late += 1;
       if (record.checkInMethod === 'WFH') counts.wfh += 1;
       if (
         !off &&
+        !leave && // Half a day of leave already accounts for the short day.
         record.checkOutAt &&
         isHalfDayShift(netWorkedMinutes(record.checkInAt, record.checkOutAt, lunch))
       )
@@ -619,6 +624,34 @@ export function summarizeAttendance(input: {
 /** The default end of probation: four months after joining. */
 export function probationAfter(joinedOn: string): string {
   const d = new Date(`${joinedOn}T12:00:00Z`);
+  const day = d.getUTCDate();
   d.setUTCMonth(d.getUTCMonth() + 4);
+  // 31 October has no 31 February to land on: use the last day of that month.
+  if (d.getUTCDate() !== day) d.setUTCDate(0);
   return d.toISOString().slice(0, 10);
+}
+
+/** What is wrong with the times given for a day's attendance, or null when they are possible. */
+export function correctionTimesProblem(c: {
+  date: string;
+  checkIn?: Date | null;
+  checkOut?: Date | null;
+  now?: Date;
+}): string | null {
+  const now = c.now ?? new Date();
+  const nextDay = new Date(`${c.date}T12:00:00Z`);
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const dayOf = (time: Date) => {
+    const at = indiaParts(time);
+    return `${at.year}-${at.month}-${at.day}`;
+  };
+  if (c.checkIn && dayOf(c.checkIn) !== c.date)
+    return 'The check-in time must be on the day being corrected.';
+  if (c.checkOut && ![c.date, nextDay.toISOString().slice(0, 10)].includes(dayOf(c.checkOut)))
+    return 'The check-out time must be on the day being corrected or the morning after.';
+  if ((c.checkIn && c.checkIn > now) || (c.checkOut && c.checkOut > now))
+    return 'Attendance times cannot be in the future.';
+  if (c.checkIn && c.checkOut && c.checkOut <= c.checkIn)
+    return 'Check-out must be after check-in. Please verify the timestamps.';
+  return null;
 }

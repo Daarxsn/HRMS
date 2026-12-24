@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { del, formatDate, get, post } from '@/lib/api';
-import { useApp, today } from '@/lib/app-context';
+import { useApp } from '@/lib/app-context';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeading } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -63,7 +63,7 @@ function EarnedLeaveEncashmentSection({
       setEligibility(elRes);
       setEncashments(encRes?.encashments || []);
       if (elRes?.maxEncashableDays >= 1) {
-        setDays((prev) => Math.min(Math.max(1, prev), elRes.maxEncashableDays));
+        setDays((prev) => Math.min(Math.max(1, prev), 30, elRes.maxEncashableDays));
       }
     } catch (e: any) {
       setError(e.message || 'Could not load encashment details.');
@@ -124,7 +124,7 @@ function EarnedLeaveEncashmentSection({
                   <input
                     type="number"
                     min="1"
-                    max={eligibility.maxEncashableDays}
+                    max={Math.min(30, eligibility.maxEncashableDays)}
                     value={days}
                     onChange={(e) => setDays(Number(e.target.value))}
                     required
@@ -177,7 +177,7 @@ function EarnedLeaveEncashmentSection({
                     {encashments.map((item) => (
                       <tr key={item.id}>
                         <td>
-                          {formatDate(String(item.created_at).slice(0, 10), {
+                          {formatDate(item.created_at, {
                             day: 'numeric',
                             month: 'short',
                             year: 'numeric',
@@ -206,7 +206,7 @@ function EarnedLeaveEncashmentSection({
 }
 
 export default function LeaveClient() {
-  const { user, notify, refresh } = useApp();
+  const { user, notify, refresh, today } = useApp();
   const isIntern = user?.worksAs === 'INTERN';
   const [balances, setBalances] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
@@ -601,7 +601,7 @@ export default function LeaveClient() {
                 )}
               </label>
               <small className={styles.note}>
-                Sundays and listed holidays are not taken from your balance.
+                Sundays and fixed holidays are not taken from your balance.
               </small>
               <Button type="submit" loading={busy} icon={Send}>
                 Send leave request
@@ -697,7 +697,7 @@ export default function LeaveClient() {
                       </td>
                       <td>{fmt(r.days)}</td>
                       <td>
-                        {formatDate(String(r.created_at).slice(0, 10), {
+                        {formatDate(r.created_at, {
                           day: 'numeric',
                           month: 'short',
                         })}
@@ -768,7 +768,7 @@ export default function LeaveClient() {
                   </span>
                   <span>
                     Requested{' '}
-                    {formatDate(String(r.created_at).slice(0, 10), {
+                    {formatDate(r.created_at, {
                       day: 'numeric',
                       month: 'short',
                     })}

@@ -16,11 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { get, post, formatDate, formatTime } from '@/lib/api';
-import { useApp, today } from '@/lib/app-context';
+import { useApp } from '@/lib/app-context';
 import { dayShare, isRemoteDay, lateArrivalNotice, lateDecisionLabels } from '@/lib/attendance-day';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { locationFailureMessage } from '@/lib/location';
-import { spanLabel, useNow } from '@/lib/day-time';
+import { dayBefore, openNightShift, spanLabel, useNow } from '@/lib/day-time';
 import { DayLine } from '@/components/ui/DayLine';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -34,7 +34,9 @@ import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './attendance.module.css';
 
 export default function AttendanceClient() {
-  const { user, notify, refresh } = useApp();
+  const { user, notify, refresh, today } = useApp();
+  // The first year loaded; going back past it in the calendar loads more.
+  const [fromYear, setFromYear] = useState(() => dayBefore(today).slice(0, 4));
   const [rows, setRows] = useState<any[]>([]);
   const [todayHoliday, setTodayHoliday] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -67,11 +69,22 @@ export default function AttendanceClient() {
     const requestId = ++attendanceRequest.current;
     if (!attendanceLoaded.current) setLoading(true);
     setError('');
-    const requests = [
-      get(`/attendance?from=${today.slice(0, 4)}-01-01&to=${today}`),
-      get(`/calendar?year=${today.slice(0, 4)}`),
-    ];
-    if (user?.role !== 'ADMIN') requests.push(get('/wfh'));
+    // The server answers for one year at a time.
+    const loadYears = async () => {
+      const lastYear = Number(today.slice(0, 4));
+      const years = Array.from(
+        { length: lastYear - Number(fromYear) + 1 },
+        (_, i) => Number(fromYear) + i,
+      );
+      const parts = await Promise.all(
+        years.map((y) =>
+          get(`/attendance?from=${y}-01-01&to=${y === lastYear ? today : `${y}-12-31`}`),
+        ),
+      );
+      return { records: parts.flatMap((part) => part.records || []) };
+    };
+    const requests = [loadYears(), get(`/calendar?year=${today.slice(0, 4)}`)];
+    if (user?.worksAs) requests.push(get('/wfh'));
     const results = await Promise.allSettled(requests);
     if (requestId !== attendanceRequest.current) return;
     const [attendance, calendar, wfh] = results;
@@ -86,7 +99,7 @@ export default function AttendanceClient() {
           null,
       );
     else unavailable.push('holiday calendar');
-    if (user?.role !== 'ADMIN') {
+    if (user?.worksAs) {
       if (wfh?.status === 'fulfilled')
         setWfhData({
           enabled: Boolean(wfh.value.enabled),
@@ -108,18 +121,19 @@ export default function AttendanceClient() {
   // This loads the whole year, and little but this person's own actions (which reload it) changes it.
   useVisibleRefresh(() => void load(), 15 * 60_000, {
     returnAfterMs: 5 * 60_000,
-    restartKey: user?.role,
+    restartKey: `${user?.worksAs}:${today}:${fromYear}`,
   });
   useEffect(
     () => () => {
       attendanceRequest.current += 1;
     },
-    [user?.role],
+    [user?.worksAs],
   );
 
   const current = rows.find((r) => r.attendance_date === today);
+  const nightShift = openNightShift(rows, today, now);
   const remoteCheckInAvailable =
-    user?.role !== 'ADMIN' &&
+    Boolean(user?.worksAs) &&
     (wfhData.enabled ||
       wfhData.approvedToday === true ||
       wfhData.requests.some(
@@ -204,7 +218,7 @@ export default function AttendanceClient() {
     setRecorded(false);
     setActionError('');
     let method =
-      type === 'check-out' && current?.check_in_method === 'WFH'
+      type === 'check-out' && (nightShift || current)?.check_in_method === 'WFH'
         ? 'WFH'
         : type === 'check-in' && remoteCheckInAvailable && workLocation !== 'OFFICE'
           ? 'WFH'
@@ -261,21 +275,23 @@ export default function AttendanceClient() {
     }
   };
 
-  const statusLabel = todayHoliday
-    ? 'Holiday'
-    : !attendanceAvailable
-      ? loading
-        ? 'Loading'
-        : 'Unavailable'
-      : current?.check_in_at
-        ? current.check_out_at
-          ? 'Complete'
-          : 'In progress'
-        : 'Not checked in';
+  const statusLabel = nightShift
+    ? 'Yesterday’s shift is open'
+    : todayHoliday
+      ? 'Holiday'
+      : !attendanceAvailable
+        ? loading
+          ? 'Loading'
+          : 'Unavailable'
+        : current?.check_in_at
+          ? current.check_out_at
+            ? 'Complete'
+            : 'In progress'
+          : 'Not checked in';
   const tone =
     statusLabel === 'In progress'
       ? 'status-success'
-      : statusLabel === 'Not checked in'
+      : nightShift || statusLabel === 'Not checked in'
         ? 'status-warning'
         : '';
 
@@ -311,24 +327,28 @@ export default function AttendanceClient() {
           </span>
           <h2 className={styles.todayTitle}>
             {recorded && <RecordedMark />}
-            {todayHoliday
-              ? todayHoliday.name
-              : statusLabel === 'Complete'
-                ? `In at ${formatTime(current.check_in_at)}, out at ${formatTime(current.check_out_at)}`
-                : statusLabel === 'In progress'
-                  ? `Checked in at ${formatTime(current.check_in_at)}`
-                  : 'Not checked in yet'}
+            {nightShift
+              ? `Checked in at ${formatTime(nightShift.check_in_at)} yesterday`
+              : todayHoliday
+                ? todayHoliday.name
+                : statusLabel === 'Complete'
+                  ? `In at ${formatTime(current.check_in_at)}, out at ${formatTime(current.check_out_at)}`
+                  : statusLabel === 'In progress'
+                    ? `Checked in at ${formatTime(current.check_in_at)}`
+                    : 'Not checked in yet'}
           </h2>
           <p>
-            {todayHoliday
-              ? 'Company holiday. No attendance expected.'
-              : statusLabel === 'In progress'
-                ? 'Check out when you finish.'
-                : statusLabel === 'Complete'
-                  ? 'Your day is recorded.'
-                  : remoteCheckInAvailable
-                    ? 'WFH is enabled, so you can check in remotely.'
-                    : 'Report between 9:00 and 9:30 AM. Location is checked once, only when you tap.'}
+            {nightShift
+              ? 'Check out when you finish.'
+              : todayHoliday
+                ? 'Company holiday. No attendance expected.'
+                : statusLabel === 'In progress'
+                  ? 'Check out when you finish.'
+                  : statusLabel === 'Complete'
+                    ? 'Your day is recorded.'
+                    : remoteCheckInAvailable
+                      ? 'WFH is enabled, so you can check in remotely.'
+                      : 'Report between 9:00 and 9:30 AM. Location is checked once, only when you tap.'}
           </p>
           {current?.late_review === 'PENDING' && (
             <LateReview row={current} intro={lateArrivalNotice} onExplain={setExplaining} />
@@ -354,7 +374,11 @@ export default function AttendanceClient() {
           )}
         </div>
         <div className={styles.todayActions}>
-          {todayHoliday ? (
+          {nightShift ? (
+            <Button loading={actionBusy} icon={LogOut} onClick={() => punch('check-out')}>
+              Check out of yesterday’s shift
+            </Button>
+          ) : todayHoliday ? (
             <Link className="button button-soft" href="/calendar">
               View calendar
             </Link>
@@ -375,7 +399,17 @@ export default function AttendanceClient() {
               {remoteCheckInAvailable ? 'Check in remotely' : 'Check in'}
             </Button>
           )}
-          {!todayHoliday && !current?.check_in_at && remoteCheckInAvailable && (
+          {nightShift && !todayHoliday && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => void punch('check-in')}
+              disabled={actionBusy}
+            >
+              Check in for today instead
+            </button>
+          )}
+          {!nightShift && !todayHoliday && !current?.check_in_at && remoteCheckInAvailable && (
             <button
               type="button"
               className="text-link"
@@ -386,13 +420,18 @@ export default function AttendanceClient() {
             </button>
           )}
         </div>
-        {!todayHoliday && attendanceAvailable && (
+        {!nightShift && !todayHoliday && attendanceAvailable && (
           <div className={styles.dayLine}>
             <DayLine row={current} now={now} />
           </div>
         )}
       </section>
-      <AttendanceHistoryExplorer rows={rows} loading={loading} onExplain={setExplaining} />
+      <AttendanceHistoryExplorer
+        rows={rows}
+        loading={loading}
+        onExplain={setExplaining}
+        onYear={(year) => setFromYear((first) => (year < first ? year : first))}
+      />
       {correctionOpen && (
         <CorrectionModal
           close={() => setCorrectionOpen(false)}
@@ -524,11 +563,14 @@ function AttendanceHistoryExplorer({
   rows,
   loading,
   onExplain,
+  onYear,
 }: {
   rows: any[];
   loading: boolean;
   onExplain: (row: any) => void;
+  onYear: (year: string) => void;
 }) {
+  const { today } = useApp();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -548,6 +590,10 @@ function AttendanceHistoryExplorer({
   };
   const year = month.getFullYear();
   const monthNo = month.getMonth();
+  useEffect(() => {
+    onYear(String(year));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year]);
   const prefix = `${year}-${String(monthNo + 1).padStart(2, '0')}`;
   const monthRows = rows.filter((r) => String(r.attendance_date).startsWith(prefix));
   const byDate = new Map(monthRows.map((r) => [r.attendance_date, r]));
@@ -571,8 +617,9 @@ function AttendanceHistoryExplorer({
   const selectedRow = byDate.get(selected);
   const selectedDate = new Date(selected + 'T12:00:00');
   const move = (delta: number) => {
-    setMonth(new Date(year, monthNo + delta, 1));
-    setSelected(new Date(year, monthNo + delta, 1).toISOString().slice(0, 10));
+    const next = new Date(year, monthNo + delta, 1);
+    setMonth(next);
+    setSelected(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-01`);
   };
   const dayTone = (row: any) =>
     ({
@@ -731,6 +778,7 @@ function StatusPillLabel(value: string) {
 }
 
 function CorrectionModal({ close, onDone }: { close: () => void; onDone: () => void }) {
+  const { today } = useApp();
   const [date, setDate] = useState(today);
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
@@ -744,8 +792,8 @@ function CorrectionModal({ close, onDone }: { close: () => void; onDone: () => v
     try {
       await post('/attendance/corrections', {
         date,
-        requestedCheckIn: checkIn ? new Date(checkIn).toISOString() : undefined,
-        requestedCheckOut: checkOut ? new Date(checkOut).toISOString() : undefined,
+        requestedCheckIn: checkIn ? new Date(`${checkIn}:00+05:30`).toISOString() : undefined,
+        requestedCheckOut: checkOut ? new Date(`${checkOut}:00+05:30`).toISOString() : undefined,
         reason,
       });
       onDone();
@@ -782,6 +830,8 @@ function CorrectionModal({ close, onDone }: { close: () => void; onDone: () => v
             <input
               type="datetime-local"
               value={checkIn}
+              min={`${date}T00:00`}
+              max={`${date}T23:59`}
               onChange={(e) => setCheckIn(e.target.value)}
             />
           </label>
@@ -792,6 +842,7 @@ function CorrectionModal({ close, onDone }: { close: () => void; onDone: () => v
             <input
               type="datetime-local"
               value={checkOut}
+              min={checkIn || `${date}T00:00`}
               onChange={(e) => setCheckOut(e.target.value)}
             />
           </label>
@@ -822,6 +873,7 @@ function CorrectionModal({ close, onDone }: { close: () => void; onDone: () => v
 }
 
 function FlexModal({ close, onDone }: { close: () => void; onDone: () => void }) {
+  const { today } = useApp();
   const [date, setDate] = useState(today);
   const [startTime, setStart] = useState('10:00');
   const [reason, setReason] = useState('');

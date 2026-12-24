@@ -192,10 +192,13 @@ export async function requireAuth(req: any, res: any, next: any) {
   try {
     const token = req.cookies?.fx_session;
     if (!token) return res.status(401).json({ error: 'Sign in to continue.' });
-    const payload: any = jwt.verify(token, secret(), {
-      issuer: 'falchion-xeniaa',
-      algorithms: ['HS256'],
-    });
+    let payload: any;
+    try {
+      payload = jwt.verify(token, secret(), { issuer: 'falchion-xeniaa', algorithms: ['HS256'] });
+    } catch {
+      res.clearCookie('fx_session', authCookieOptions());
+      return res.status(401).json({ error: 'Your session has expired. Sign in again.' });
+    }
     const employee = await getEmployeeById(payload.sub);
     const rows = employee ? [employee] : [];
     if (!rows[0] || rows[0].status !== 'ACTIVE')
@@ -250,9 +253,9 @@ export async function requireAuth(req: any, res: any, next: any) {
     req.sessionRememberMe = Boolean(payload.remember_me);
     req.access = accessFor(rows[0]);
     next();
-  } catch {
-    res.clearCookie('fx_session', authCookieOptions());
-    res.status(401).json({ error: 'Your session has expired. Sign in again.' });
+  } catch (error) {
+    // The database could not be asked. That says nothing about the session, so nobody is signed out.
+    next(error);
   }
 }
 

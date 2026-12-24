@@ -6,7 +6,13 @@ const shell = await readFile(
   new URL('../../client/src/components/layout/PortalShell.tsx', import.meta.url),
   'utf8',
 );
-const css = await readFile(new URL('../../client/src/app/globals.css', import.meta.url), 'utf8');
+const css = (
+  await Promise.all(
+    ['globals.css', 'system.css'].map((file) =>
+      readFile(new URL('../../client/src/app/' + file, import.meta.url), 'utf8'),
+    ),
+  )
+).join('\n');
 const api = await readFile(new URL('../../client/src/lib/api.ts', import.meta.url), 'utf8');
 const layout = await readFile(new URL('../../client/src/app/layout.tsx', import.meta.url), 'utf8');
 
@@ -17,18 +23,18 @@ test('navigation exposes expanded state, a labelled navigation region, and a ski
   assert.match(shell, /aria-controls="primary-navigation"/);
   assert.match(shell, /<nav[^>]*className=\{`[^`]*\bmain-nav`\} aria-label="Workspace">/);
 });
-test('theme has semantic light/dark tokens and stylesheet loads them before legacy overrides', () => {
+test('one shared sheet defines the brand colours and the light and dark tokens', () => {
   for (const token of [
-    '--color-bg',
-    '--color-surface',
-    '--color-text',
-    '--color-text-muted',
-    '--color-border',
-    '--color-primary',
-    '--color-success',
-    '--color-warning',
-    '--color-danger',
-    '--focus-ring',
+    '--ui-bg',
+    '--ui-surface',
+    '--ui-text',
+    '--ui-text-muted',
+    '--ui-border',
+    '--accent',
+    '--sem-success-fg',
+    '--sem-warning-fg',
+    '--sem-danger-fg',
+    '--ui-focus',
   ])
     assert.ok(css.includes(token), 'Missing ' + token);
   assert.match(css, /html\[\s*data-theme\s*=\s*["']dark["']\s*\]/);
@@ -38,7 +44,9 @@ test('theme has semantic light/dark tokens and stylesheet loads them before lega
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
 test('API wrapper times out and dispatches session expiry on protected 401 responses', () => {
-  assert.match(api, /setTimeout\(\(\) => controller\.abort\(\), 15000\)/);
+  // Uploads get longer than everything else.
+  assert.match(api, /options\.body instanceof FormData \? 90_000 : 15_000/);
+  assert.match(api, /setTimeout\(\(\) => controller\.abort\(\), limit\)/);
   assert.match(api, /response\.status === 401 && !authEndpoint/);
   assert.match(api, /hrms:session-expired/);
   assert.match(api, /credentials:\s*'include'/);

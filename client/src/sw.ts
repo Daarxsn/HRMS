@@ -1,6 +1,6 @@
 const worker = globalThis as any;
-const CACHE = 'falchion-shell-v3';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/pwa-icon.svg'];
+const CACHE = 'falchion-shell-v4';
+const APP_SHELL = ['/', '/manifest.webmanifest', '/falchion-xeniaa-mark.svg'];
 
 worker.addEventListener('install', (event: any) => {
   event.waitUntil(
@@ -26,6 +26,8 @@ worker.addEventListener('fetch', (event: any) => {
   const request = event.request as Request;
   const url = new URL(request.url);
 
+  // Other sites (Google profile photos) load on their own; the page's rules block the worker from them.
+  if (url.origin !== worker.location.origin) return;
   if (request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
@@ -45,7 +47,7 @@ worker.addEventListener('fetch', (event: any) => {
     caches.match(request).then((cached) => {
       const network = fetch(request)
         .then((response: Response) => {
-          if (response.ok && url.origin === worker.location.origin) {
+          if (response.ok) {
             const copy = response.clone();
             caches.open(CACHE).then((cache: Cache) => cache.put(request, copy));
           }

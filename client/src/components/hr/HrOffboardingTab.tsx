@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { formatDate, patch, post } from '@/lib/api';
+import { useApp } from '@/lib/app-context';
 import { sentence } from '@/lib/words';
 import { Modal } from '@/components/ui/Modal';
 import ValidatedForm from '@/components/ui/ValidatedForm';
@@ -18,12 +19,28 @@ export function Offboarding({
   people: any[];
   runAction: (fn: () => Promise<any>) => Promise<void>;
 }) {
-  const [employeeId, setEmployeeId] = useState(people.find((p) => p.role !== 'ADMIN')?.id || ''),
+  const [employeeId, setEmployeeId] = useState(''),
     [type, setType] = useState('RESIGNATION'),
     [date, setDate] = useState(today()),
     [reason, setReason] = useState(''),
     [query, setQuery] = useState(''),
     [open, setOpen] = useState(false);
+
+  const { user } = useApp();
+  const leaving = new Set(
+    rows.filter((r) => ['OPEN', 'IN_PROGRESS'].includes(r.status)).map((r) => r.employee_id),
+  );
+  // Nobody starts their own exit, or a second one for the same person.
+  const choices = people.filter(
+    (p) => p.status === 'ACTIVE' && p.id !== user?.id && !leaving.has(p.id),
+  );
+  const closeForm = () => {
+    setOpen(false);
+    setEmployeeId('');
+    setType('RESIGNATION');
+    setDate(today());
+    setReason('');
+  };
 
   const filteredRows = rows.filter((r) =>
     (
@@ -48,8 +65,7 @@ export function Offboarding({
         lastWorkingDate: date,
         reason: reason.trim(),
       });
-      setReason('');
-      setOpen(false);
+      closeForm();
     });
   };
 
@@ -137,7 +153,7 @@ export function Offboarding({
         <Modal
           title="Start an exit"
           subtitle="Their account stays open until you mark the exit completed."
-          close={() => setOpen(false)}
+          close={closeForm}
         >
           <ValidatedForm
             className="form-stack"
@@ -154,13 +170,12 @@ export function Offboarding({
                 value={employeeId}
                 onChange={(e) => setEmployeeId(e.target.value)}
               >
-                {people
-                  .filter((p) => p.role !== 'ADMIN')
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.full_name}, {p.employee_code}
-                    </option>
-                  ))}
+                <option value="">Choose a person</option>
+                {choices.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name}, {p.employee_code}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="form-field">
@@ -187,12 +202,13 @@ export function Offboarding({
               <span>Notes (optional)</span>
               <textarea
                 className="input"
+                maxLength={1000}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
             </label>
             <div className="form-modal-actions">
-              <button className="button button-soft" type="button" onClick={() => setOpen(false)}>
+              <button className="button button-soft" type="button" onClick={closeForm}>
                 Cancel
               </button>
               <button className="button button-primary" type="submit">

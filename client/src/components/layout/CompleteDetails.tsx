@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { patch, post } from '@/lib/api';
+import { patch } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { Button } from '@/components/ui/Button';
 import { InlineError } from '@/components/ui/InlineError';
@@ -13,7 +13,7 @@ export const detailsMissing = (user: any) => Boolean(user) && (!user.joined_on |
 // Shown in place of the portal until the person has given their phone number and joining date.
 // `onSkip` is passed only for administrators who are not tracked as staff, such as a shared account.
 export function CompleteDetails({ onSkip }: { onSkip?: () => void }) {
-  const { user, setUser, notify, today } = useApp();
+  const { user, setUser, notify, signOut, today } = useApp();
   const askJoined = !user.joined_on;
   const [phone, setPhone] = useState(user.phone || '');
   const [joinedOn, setJoinedOn] = useState('');
@@ -35,13 +35,6 @@ export function CompleteDetails({ onSkip }: { onSkip?: () => void }) {
       setError(err.message || 'Your details could not be saved.');
       setBusy(false);
     }
-  };
-
-  const signOut = async () => {
-    try {
-      await post('/auth/logout');
-    } catch {}
-    setUser(null);
   };
 
   return (

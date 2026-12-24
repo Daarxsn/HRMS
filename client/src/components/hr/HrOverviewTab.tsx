@@ -117,7 +117,7 @@ export function Overview({
             {(o?.leave || []).length ? (
               <ul className={styles.rows}>
                 {o.leave.map((l: any) => (
-                  <li key={l.leave_type} className={styles.row}>
+                  <li key={l.leave_type} className={`${styles.row} ${styles.pair}`}>
                     <b>{leaveLabel(l.leave_type)}</b>
                     <span className={styles.muted}>
                       {days(l.approved || 0)} approved
