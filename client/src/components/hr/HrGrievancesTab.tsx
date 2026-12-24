@@ -3,8 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { formatDate, get, patch } from '@/lib/api';
-import { EnterpriseModal, Status } from './EnterpriseShared';
-import styles from './HrGrievancesTab.module.css';
+import { sentence } from '@/lib/words';
+import { Modal } from '@/components/ui/Modal';
+import { LoadError, SectionHead, Status } from './EnterpriseShared';
+import styles from './hr.module.css';
+
+const categoryLabel = (code: string) =>
+  code === 'POSH' ? 'Sexual harassment (PoSH)' : sentence(code);
 
 export function AdminGrievancesTab({
   runAction,
@@ -13,16 +18,19 @@ export function AdminGrievancesTab({
 }) {
   const [grievances, setGrievances] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selected, setSelected] = useState<any>(null);
   const [statusVal, setStatusVal] = useState('OPEN');
   const [notesVal, setNotesVal] = useState('');
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await get('/enterprise/admin/grievances');
       setGrievances(res.grievances || []);
-    } catch {
+    } catch (e: any) {
+      setError(e.message || 'The reports could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -51,16 +59,12 @@ export function AdminGrievancesTab({
   };
 
   return (
-    <div className={`${styles.grid} enterprise-grid`}>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Confidential Grievance & PoSH Incident Desk</h2>
-            <p>
-              Protected investigation console for PoSH, Good Samaritan whistleblowing, and workplace
-              integrity complaints.
-            </p>
-          </div>
+    <>
+      <section className={`card ${styles.card}`}>
+        <SectionHead
+          title="Grievances"
+          note="Confidential. Open a report only if you are handling it."
+        >
           <button
             className="button button-soft button-small"
             type="button"
@@ -68,189 +72,120 @@ export function AdminGrievancesTab({
           >
             <RefreshCw size={14} /> Refresh
           </button>
-        </div>
-
+        </SectionHead>
         {loading ? (
           <div className="loading-panel">
             <span className="spinner" /> Loading reports…
           </div>
+        ) : error ? (
+          <LoadError message={error} retry={() => void load()} />
         ) : grievances.length === 0 ? (
-          <div className="enterprise-empty-row">No confidential grievances recorded.</div>
+          <p className={styles.empty}>No reports have been made.</p>
         ) : (
-          <div className="table-scroll">
-            <table aria-label="Confidential grievances investigation log">
-              <thead>
-                <tr>
-                  <th scope="col">Ref Code</th>
-                  <th scope="col">Category</th>
-                  <th scope="col">Reporter</th>
-                  <th scope="col">Subject</th>
-                  <th scope="col">ICC Routing</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Filed</th>
-                  <th scope="col">Review</th>
-                </tr>
-              </thead>
-              <tbody>
-                {grievances.map((g) => (
-                  <tr key={g.id}>
-                    <td>
-                      <code style={{ fontWeight: 700, color: 'var(--ui-accent-text)' }}>
-                        {g.reference_code}
-                      </code>
-                    </td>
-                    <td>
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          padding: '3px 8px',
-                          borderRadius: '6px',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          background:
-                            g.category === 'POSH'
-                              ? 'rgba(147, 19, 20, 0.15)'
-                              : 'rgba(218, 175, 81, 0.15)',
-                          color:
-                            g.category === 'POSH'
-                              ? 'var(--fx-red, #931314)'
-                              : 'var(--ui-accent-text)',
-                        }}
-                      >
-                        {g.category.replaceAll('_', ' ')}
-                      </span>
-                    </td>
-                    <td>{g.is_anonymous ? <i>Anonymous</i> : <b>{g.reporter_name}</b>}</td>
-                    <td>
-                      <b>{g.subject}</b>
-                      <div className="table-subline">{g.description.slice(0, 60)}…</div>
-                    </td>
-                    <td>
-                      {g.assigned_to_icc ? (
-                        <span style={{ color: 'var(--fx-red, #931314)', fontWeight: 700 }}>
-                          Assigned to ICC
-                        </span>
-                      ) : (
-                        'HR General'
-                      )}
-                    </td>
-                    <td>
-                      <Status value={g.status} />
-                    </td>
-                    <td>{formatDate(g.created_at)}</td>
-                    <td>
-                      <button
-                        className="button button-soft button-small"
-                        type="button"
-                        onClick={() => openReview(g)}
-                      >
-                        Inspect & update
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul
+            className={styles.rows}
+            style={
+              {
+                '--columns': 'minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) 170px 80px',
+                '--columns-phone': 'minmax(0, 1fr) auto',
+              } as React.CSSProperties
+            }
+          >
+            {grievances.map((g) => (
+              <li key={g.id} className={styles.row}>
+                <span className={styles.wide}>
+                  <b>{g.subject}</b>
+                  <small>
+                    <code>{g.reference_code}</code>, {formatDate(g.created_at)}
+                  </small>
+                </span>
+                <span className={`${styles.muted} ${styles.wide}`}>
+                  {categoryLabel(g.category)}
+                  <small>{g.assigned_to_icc ? 'With the ICC' : 'With HR'}</small>
+                </span>
+                <span className={`${styles.muted} ${styles.wide}`}>
+                  {g.is_anonymous ? 'Anonymous' : 'From ' + g.reporter_name}
+                </span>
+                <span>
+                  <Status value={g.status} />
+                </span>
+                <button
+                  className="button button-soft button-small"
+                  type="button"
+                  aria-label={'Review ' + g.reference_code}
+                  onClick={() => openReview(g)}
+                >
+                  Review
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
-
       {selected && (
-        <EnterpriseModal
-          title={`Confidential Case · ${selected.reference_code}`}
+        <Modal
+          title={selected.subject}
+          subtitle={'Report ' + selected.reference_code}
           close={() => setSelected(null)}
         >
-          <div className="form-stack">
-            <div
-              className={styles.caseMeta}
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '12px',
-                background: 'var(--color-surface-2, rgba(0,0,0,0.03))',
-                padding: '12px',
-                borderRadius: '8px',
-              }}
-            >
+          <form
+            className="form-stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void update();
+            }}
+          >
+            <dl className="fx-facts">
               <div>
-                <small>Category</small>
-                <br />
-                <b>{selected.category}</b>
+                <dt>About</dt>
+                <dd>{categoryLabel(selected.category)}</dd>
               </div>
               <div>
-                <small>Reporter</small>
-                <br />
-                <b>
+                <dt>From</dt>
+                <dd>
                   {selected.is_anonymous
-                    ? 'Protected Anonymous'
+                    ? 'Anonymous'
                     : `${selected.reporter_name} (${selected.reporter_email})`}
-                </b>
+                </dd>
               </div>
               <div>
-                <small>Date Submitted</small>
-                <br />
-                <b>{formatDate(selected.created_at)}</b>
+                <dt>Sent</dt>
+                <dd>{formatDate(selected.created_at)}</dd>
               </div>
               <div>
-                <small>Routing</small>
-                <br />
-                <b>
-                  {selected.assigned_to_icc ? 'Internal Complaints Committee (ICC)' : 'General HR'}
-                </b>
+                <dt>Handled by</dt>
+                <dd>{selected.assigned_to_icc ? 'Internal Complaints Committee (ICC)' : 'HR'}</dd>
               </div>
-            </div>
-
-            <div>
-              <label className="enterprise-field-label">Subject</label>
-              <div style={{ fontWeight: 700, fontSize: '15px' }}>{selected.subject}</div>
-            </div>
-
-            <div>
-              <label className="enterprise-field-label">Full Report Statement</label>
-              <div
-                style={{
-                  whiteSpace: 'pre-wrap',
-                  background: 'var(--color-bg, #fff)',
-                  padding: '12px',
-                  border: '1px solid var(--color-border, #ddd)',
-                  borderRadius: '8px',
-                  maxHeight: '180px',
-                  overflowY: 'auto',
-                }}
-              >
+            </dl>
+            <div className="form-field">
+              <span>What they wrote</span>
+              <p className={styles.statement} tabIndex={0}>
                 {selected.description}
-              </div>
+              </p>
             </div>
-
-            <label className="enterprise-field-label">
-              Investigation Status
+            <label className="form-field">
+              <span>Status</span>
               <select
-                aria-label="Investigation Status"
                 className="input"
                 value={statusVal}
                 onChange={(e) => setStatusVal(e.target.value)}
               >
-                <option value="OPEN">OPEN</option>
-                <option value="UNDER_INVESTIGATION">UNDER INVESTIGATION</option>
-                <option value="RESOLVED">RESOLVED</option>
-                <option value="CLOSED">CLOSED</option>
+                <option value="OPEN">Open</option>
+                <option value="UNDER_INVESTIGATION">Under investigation</option>
+                <option value="RESOLVED">Resolved</option>
+                <option value="CLOSED">Closed</option>
               </select>
             </label>
-
-            <label className="enterprise-field-label">
-              Confidential Investigation Notes / Resolution
+            <label className="form-field">
+              <span>Notes for the person who reported it</span>
               <textarea
-                className="input enterprise-textarea"
-                placeholder="Record findings, witness consultations, or resolution measures (visible to reporter via tracker)."
+                className="input"
+                placeholder="What was found and what happens next. They can read this when they track the report."
                 value={notesVal}
                 onChange={(e) => setNotesVal(e.target.value)}
               />
             </label>
-
-            <div
-              className={styles.modalFooter}
-              style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}
-            >
+            <div className="form-modal-actions">
               <button
                 className="button button-soft"
                 type="button"
@@ -258,14 +193,14 @@ export function AdminGrievancesTab({
               >
                 Cancel
               </button>
-              <button className="button button-primary" type="button" onClick={() => void update()}>
-                Save case progress
+              <button className="button button-primary" type="submit">
+                Save
               </button>
             </div>
-          </div>
-        </EnterpriseModal>
+          </form>
+        </Modal>
       )}
-    </div>
+    </>
   );
 }
 

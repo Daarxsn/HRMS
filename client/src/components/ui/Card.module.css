@@ -1,10 +1,8 @@
+/* Look comes from .card and .card-heading in system.css. */
 .card {
-  border-radius: 12px;
+  min-width: 0;
 }
 
 .heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 15px;
+  min-width: 0;
 }

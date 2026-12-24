@@ -1,15 +1,114 @@
 .approvalsPage {
-  display: block;
-}
-
-.commandBar {
   display: grid;
+  gap: var(--space-5);
 }
 
 .workspace {
   overflow: hidden;
 }
 
-.list {
+.search {
+  margin-left: auto;
+}
+
+/* One request: who, what, why, and the decision. */
+.request {
   display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-5) var(--space-6);
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+
+.request + .request {
+  border-top: 1px solid var(--ui-border);
+}
+
+.request:hover {
+  background: var(--ui-row-hover);
+}
+
+.request h2 {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--text-body-lh);
+  font-weight: 700;
+}
+
+.main p {
+  margin: 0;
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+}
+
+.what {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.what b {
+  font-weight: 600;
+}
+
+.what span,
+.meta {
+  color: var(--ui-text-muted);
+}
+
+.main .reason {
+  max-width: 72ch;
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.main .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-1);
+  font-size: var(--text-caption);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.summary {
+  padding: var(--space-4);
+  border-radius: var(--btn-radius);
+  background: var(--ui-surface-muted);
+}
+
+.summary p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .search {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .request {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+  }
+
+  .actions button {
+    flex: 1;
+    min-height: 44px;
+  }
 }

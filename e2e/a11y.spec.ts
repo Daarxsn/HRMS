@@ -102,7 +102,7 @@ test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', (
   test('policy center catalog meets WCAG 2.1 AA standards', async ({ page }) => {
     await signInDev(page, 'employee');
     await page.goto('/policies');
-    await expect(page.getByRole('heading', { name: /Policies that stay clear/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Policy center/i })).toBeVisible();
 
     const scan = await createAxeScanner(page).analyze();
     expect(scan.violations).toEqual([]);

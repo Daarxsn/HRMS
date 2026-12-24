@@ -1,25 +1,24 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Plus } from 'lucide-react';
+import { Check, Search } from 'lucide-react';
 import { formatDate, get, patch, post } from '@/lib/api';
 import ValidatedForm from '@/components/ui/ValidatedForm';
-import { Metric, today } from './EnterpriseShared';
-import styles from './HrOnboardingTab.module.css';
+import { sentence } from '@/lib/words';
+import { today } from './EnterpriseShared';
+import styles from './hr.module.css';
 
 export function Onboarding({
   people,
-  reload,
   runAction,
 }: {
   people: any[];
-  reload?: () => Promise<void>;
   runAction: (fn: () => Promise<any>) => Promise<void>;
 }) {
   const [employeeId, setEmployeeId] = useState(people[0]?.id || ''),
     [tasks, setTasks] = useState<any[]>([]),
     [title, setTitle] = useState(''),
-    [category, setCategory] = useState('GENERAL'),
+    [category, setCategory] = useState('General'),
     [due, setDue] = useState(''),
     [busy, setBusy] = useState(false),
     [query, setQuery] = useState('');
@@ -89,175 +88,182 @@ export function Onboarding({
   };
 
   return (
-    <section className={`${styles.card} card`}>
-      <div className="card-heading">
-        <div>
-          <h2>Onboarding command</h2>
-          <p>
-            Build a clear checklist for every joiner, track progress and surface tasks that need
-            attention.
-          </p>
-        </div>
-      </div>
-      <div className="enterprise-toolbar">
-        <label className="enterprise-field-label">
-          Employee
-          <select
-            aria-label="Select employee for onboarding"
-            className="input"
-            value={employeeId}
-            onChange={(e) => setEmployeeId(e.target.value)}
-          >
-            {people.length ? (
-              people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name} · {p.employee_code}
-                </option>
-              ))
-            ) : (
-              <option value="">No employees available</option>
-            )}
-          </select>
-        </label>
-        <span className="enterprise-heading-actions">{tasks.length} total tasks</span>
-      </div>
-      <div className="enterprise-metrics onboarding-metrics">
-        <Metric
-          label="Completed"
-          value={completedCount}
-          detail={
-            tasks.length
-              ? Math.round((completedCount * 100) / tasks.length) + '% of checklist'
-              : 'No tasks yet'
-          }
-        />
-        <Metric
-          label="In progress"
-          value={tasks.filter((t) => t.status === 'IN_PROGRESS').length}
-        />
-        <Metric label="Overdue" value={overdueCount} detail="Past due and not completed" />
-        <Metric label="Blocked" value={blockedCount} detail="Needs HR follow-up" />
-      </div>
-      <ValidatedForm
-        className="enterprise-inline-form"
-        onSubmit={(e: React.FormEvent) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <label className="enterprise-field-label">
-          Task title
-          <input
-            className="input"
-            aria-label="New onboarding task title"
-            placeholder="Task title"
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-        <label className="enterprise-field-label">
-          Category
-          <input
-            className="input"
-            aria-label="New onboarding task category"
-            placeholder="Category"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          />
-        </label>
-        <label className="enterprise-field-label">
-          Due date
-          <input
-            className="input"
-            aria-label="Onboarding task due date"
-            type="date"
-            min={today()}
-            value={due}
-            onChange={(e) => setDue(e.target.value)}
-          />
-        </label>
-        <button className="button button-primary" type="submit" disabled={busy}>
-          <Plus size={16} /> Add task
-        </button>
-      </ValidatedForm>
-      {taskError && (
-        <p className="muted-copy" role="alert">
-          {taskError}{' '}
-          <button
-            className="button button-soft button-small"
-            type="button"
-            onClick={load}
-            disabled={taskLoading}
-          >
-            {taskLoading ? 'Retrying…' : 'Retry'}
-          </button>
-        </p>
-      )}
-      <div className="enterprise-toolbar">
-        <input
-          className="input"
-          aria-label="Search onboarding tasks"
-          placeholder="Search tasks by title, category or status"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <span className="enterprise-heading-actions">{filteredTasks.length} shown</span>
-      </div>
-      {taskLoading ? (
-        <div className="loading-panel" role="status">
-          <span className="spinner" />
-          <p>Loading onboarding tasks…</p>
-        </div>
-      ) : (
-        <div className={`${styles.checklist} enterprise-checklist`}>
-          {filteredTasks.map((t) => {
-            const overdue = Boolean(
-              t.due_date && String(t.due_date).slice(0, 10) < today() && t.status !== 'COMPLETED',
-            );
-            return (
-              <div className={'check-row ' + (overdue ? 'check-row-overdue' : '')} key={t.id}>
-                <span className={'check-circle ' + (t.status === 'COMPLETED' ? 'done' : '')}>
-                  {t.status === 'COMPLETED' ? <Check size={13} /> : null}
-                </span>
-                <div>
-                  <b>{t.title}</b>
-                  <small>
-                    {t.category}
-                    {t.due_date ? ' · Due ' + formatDate(t.due_date) : ''}
-                  </small>
-                  {overdue && <span className="onboarding-overdue-label">Overdue</span>}
-                </div>
-                <select
-                  aria-label={'Status for onboarding task ' + t.title}
-                  className="enterprise-select"
-                  value={t.status}
-                  onChange={async (e) => {
-                    const status = e.target.value;
-                    await runAction(() =>
-                      patch('/enterprise/admin/onboarding/' + t.id, { status }),
-                    );
-                    await load();
-                  }}
-                >
-                  <option value="PENDING">Pending</option>
-                  <option value="IN_PROGRESS">In progress</option>
-                  <option value="COMPLETED">Completed</option>
-                  <option value="BLOCKED">Blocked</option>
-                </select>
+    <div className="fx-split">
+      <section className={`card ${styles.card}`}>
+        <div className="fx-toolbar">
+          <div className="select-wrap">
+            <select
+              aria-label="Whose onboarding"
+              value={employeeId}
+              onChange={(e) => setEmployeeId(e.target.value)}
+            >
+              {people.length ? (
+                people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name}, {p.employee_code}
+                  </option>
+                ))
+              ) : (
+                <option value="">No one to show</option>
+              )}
+            </select>
+          </div>
+          {tasks.length > 0 && (
+            <div className="fx-toolbar-end">
+              <div className="search-box">
+                <Search size={16} />
+                <input
+                  aria-label="Search onboarding tasks"
+                  placeholder="Search tasks"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
               </div>
-            );
-          })}
-          {!filteredTasks.length && (
-            <div className="enterprise-empty-row">
-              {tasks.length
-                ? 'No tasks match your search.'
-                : 'No onboarding tasks yet. Add the first task above.'}
             </div>
           )}
         </div>
-      )}
-    </section>
+        {taskError ? (
+          <div className="admin-empty-recovery" role="alert">
+            <b>{taskError}</b>
+            <button
+              className="button button-soft button-small"
+              type="button"
+              onClick={load}
+              disabled={taskLoading}
+            >
+              {taskLoading ? 'Retrying…' : 'Try again'}
+            </button>
+          </div>
+        ) : taskLoading ? (
+          <div className="loading-panel" role="status">
+            <span className="spinner" /> Loading tasks…
+          </div>
+        ) : filteredTasks.length ? (
+          <ul className={styles.rows}>
+            {filteredTasks.map((t) => {
+              const done = t.status === 'COMPLETED';
+              const overdue = Boolean(
+                t.due_date && String(t.due_date).slice(0, 10) < today() && !done,
+              );
+              return (
+                <li
+                  key={t.id}
+                  className={styles.row}
+                  style={
+                    {
+                      '--columns': '22px minmax(0, 1fr) 160px',
+                      '--columns-phone': '22px minmax(0, 1fr) 132px',
+                    } as React.CSSProperties
+                  }
+                >
+                  <span className={styles.tick} data-done={done} aria-hidden="true">
+                    {done && <Check size={13} />}
+                  </span>
+                  <span>
+                    <b>{t.title}</b>
+                    <small>
+                      {sentence(t.category)}
+                      {t.due_date && (
+                        <span className={overdue ? styles.overdue : ''}>
+                          {overdue ? ', was due ' : ', due '}
+                          {formatDate(t.due_date)}
+                        </span>
+                      )}
+                    </small>
+                  </span>
+                  <select
+                    aria-label={'Status of ' + t.title}
+                    className="input"
+                    value={t.status}
+                    onChange={async (e) => {
+                      const status = e.target.value;
+                      await runAction(() =>
+                        patch('/enterprise/admin/onboarding/' + t.id, { status }),
+                      );
+                      await load();
+                    }}
+                  >
+                    <option value="PENDING">Pending</option>
+                    <option value="IN_PROGRESS">In progress</option>
+                    <option value="COMPLETED">Completed</option>
+                    <option value="BLOCKED">Blocked</option>
+                  </select>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className={styles.empty}>
+            {tasks.length ? 'No tasks match your search.' : 'No tasks yet. Add the first one.'}
+          </p>
+        )}
+        {tasks.length > 0 && !taskLoading && (
+          <p className="fx-foot">
+            <span>
+              {completedCount} of {tasks.length} done
+            </span>
+            {(overdueCount > 0 || blockedCount > 0) && (
+              <span>
+                {[
+                  overdueCount && overdueCount + ' overdue',
+                  blockedCount && blockedCount + ' blocked',
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </span>
+            )}
+          </p>
+        )}
+      </section>
+      <section className="card fx-panel">
+        <div className="card-heading">
+          <div>
+            <h2>Add a task</h2>
+          </div>
+        </div>
+        <ValidatedForm
+          className="form-stack"
+          onSubmit={(e: React.FormEvent) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <label className="form-field">
+            <span>Task</span>
+            <input
+              className="input"
+              placeholder="e.g. Sign the employment contract"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <div className="form-two">
+            <label className="form-field">
+              <span>Category</span>
+              <input
+                className="input"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              />
+            </label>
+            <label className="form-field">
+              <span>Due date</span>
+              <input
+                className="input"
+                type="date"
+                min={today()}
+                value={due}
+                onChange={(e) => setDue(e.target.value)}
+              />
+            </label>
+          </div>
+          <button className="button button-primary" type="submit" disabled={busy}>
+            {busy ? 'Adding…' : 'Add task'}
+          </button>
+        </ValidatedForm>
+      </section>
+    </div>
   );
 }
 

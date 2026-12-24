@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Send, CircleAlert, RefreshCw } from 'lucide-react';
 import { get, post, patch, del, formatDate, initials, assetUrl } from '@/lib/api';
+import { readableIp } from '@/lib/words';
 import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card, CardHeading } from '@/components/ui/Card';
@@ -121,169 +122,160 @@ export default function ProfileClient() {
         : profile.user_type === 'INTERN'
           ? 'Intern'
           : 'Employee';
+  const jobTitle = profile.position || profile.title || 'Team member';
   return (
-    <>
-      <PageTitle eyebrow="YOUR PROFILE" title="My profile" />
+    <div className="fx-stack">
+      <PageTitle title="My profile" />
 
-      {profileLoading && (
-        <div className="profile-loading-strip" role="status">
-          <Spinner />
-          <span>Syncing your work details…</span>
-        </div>
-      )}
       {loadError && (
         <div className="profile-load-error" role="alert">
+          <CircleAlert size={16} />
           <span>
-            <CircleAlert size={17} />
+            <b>We couldn’t refresh your profile.</b> {loadError}
           </span>
-          <div>
-            <b>We couldn’t refresh your profile.</b>
-            <p>{loadError}</p>
-            <Button
-              variant="soft"
-              size="small"
-              icon={RefreshCw}
-              onClick={() => setProfileRetry((v) => v + 1)}
-              disabled={profileLoading}
-            >
-              Retry profile details
-            </Button>
-          </div>
+          <Button
+            variant="soft"
+            size="small"
+            icon={RefreshCw}
+            onClick={() => setProfileRetry((v) => v + 1)}
+            disabled={profileLoading}
+          >
+            Retry profile details
+          </Button>
         </div>
       )}
       {error && <InlineError>{error}</InlineError>}
 
-      <div className={`${styles.profilePage} profile-page`} aria-busy={profileLoading}>
-        <Card className={`${styles.identity} profile-identity-card`}>
-          <div className="profile-identity">
-            <div className={`${styles.avatar} profile-identity-avatar`}>
-              {photoSrc ? (
-                <img src={photoSrc} alt={profile.full_name || 'Profile photo'} decoding="async" />
-              ) : (
-                initials(profile.full_name)
-              )}
-            </div>
-            <div className="profile-identity-copy">
-              <h2>{profile.full_name || 'Your profile'}</h2>
-              <p>
-                {profile.position || profile.title || 'Team member'} · {displayRole}
-              </p>
-              <div
-                className={`${styles.photoActions} profile-photo-actions profile-photo-actions-clean`}
-              >
-                <label className={'photo-button' + (photoBusy ? ' photo-button-busy' : '')}>
-                  {photoBusy
-                    ? 'Updating…'
-                    : profile.profile_photo_available
-                      ? 'Change photo'
-                      : 'Add photo'}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={uploadPhoto}
-                    disabled={photoBusy}
-                  />
-                </label>
-                {profile.profile_photo_available && (
-                  <button
-                    className="photo-remove-button"
-                    type="button"
-                    onClick={removePhoto}
-                    disabled={photoBusy}
-                  >
-                    {photoBusy ? 'Please wait…' : 'Remove photo'}
-                  </button>
-                )}
-                <span className={`${styles.photoHint} profile-photo-hint`}>
-                  JPG, PNG or WebP · Up to 4 MB
-                </span>
-              </div>
-            </div>
-            <StatusPill value={profile.status} />
-          </div>
-        </Card>
-
-        <Card className="profile-info-card">
-          <CardHeading title="Work information" />
-          <div className="profile-info-grid">
-            <div>
-              <span>Employee ID</span>
-              <b>{profile.employee_code || '—'}</b>
-            </div>
-            <div>
-              <span>Work email</span>
-              <b className="profile-value-wrap">{profile.email || '—'}</b>
-            </div>
-            <div>
-              <span>Department</span>
-              <b>{profile.department || 'General'}</b>
-            </div>
-            <div>
-              <span>Branch</span>
-              <b>{profile.branch || 'Pune'}</b>
-            </div>
-            <div>
-              <span>Employment type</span>
-              <b>
-                {profile.worksAs
-                  ? profile.worksAs === 'INTERN'
-                    ? 'Intern'
-                    : 'Employee'
-                  : 'Administrator'}
-              </b>
-            </div>
-            <div>
-              <span>Joining date</span>
-              <b>{formatDate(profile.joined_on)}</b>
-            </div>
-            <div>
-              <span>Probation ends</span>
-              <b>
-                {profile.probation_end_date ? formatDate(profile.probation_end_date) : 'Not set'}
-              </b>
-            </div>
-            <div>
-              <span>Reports to</span>
-              <b>{profile.manager || 'Falchion Xeniaa administrator'}</b>
-            </div>
-            <div>
-              <span>WFH access</span>
-              <b>{profile.wfh_enabled ? 'Enabled' : 'Not enabled'}</b>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="profile-info-card profile-contact-card">
-          <CardHeading title="Personal details" />
-          <form className={`${styles.contact} profile-contact-form`} onSubmit={save}>
-            <label className="form-field">
-              <span>Mobile number</span>
+      <section className={`${styles.identity} fx-hero`} aria-busy={profileLoading}>
+        <div className={styles.photo}>
+          {photoSrc ? (
+            <img src={photoSrc} alt={profile.full_name || 'Profile photo'} decoding="async" />
+          ) : (
+            initials(profile.full_name)
+          )}
+        </div>
+        <div className={styles.who}>
+          <h2>{profile.full_name || 'Your profile'}</h2>
+          <p>{jobTitle === displayRole ? jobTitle : `${jobTitle}, ${displayRole.toLowerCase()}`}</p>
+          <div className={styles.photoActions}>
+            <label
+              className={`${styles.photoButton} button button-soft button-small`}
+              title="JPG, PNG or WebP, up to 4 MB"
+            >
+              {photoBusy
+                ? 'Updating…'
+                : profile.profile_photo_available
+                  ? 'Change photo'
+                  : 'Add photo'}
               <input
-                aria-label="Mobile number"
-                type="tel"
-                value={phone}
-                maxLength={32}
-                autoComplete="tel"
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 …"
-                aria-describedby="profile-phone-help"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={uploadPhoto}
+                disabled={photoBusy}
               />
             </label>
-            <Button type="submit" loading={busy} disabled={!phoneChanged || profileLoading}>
-              Save mobile number
-            </Button>
-            <p id="profile-phone-help" className={styles.help}>
-              Name, work email, role, branch, department and position are managed by administrators.
-            </p>
-          </form>
-        </Card>
-
-        <Card className={`${styles.appearance} profile-preferences-card`}>
-          <div className="preference-row">
-            <b>Appearance</b>
-            <div className="preference-segment" role="group" aria-label="Appearance">
+            {profile.profile_photo_available && (
               <button
-                className={theme === 'light' ? 'active' : ''}
+                className="text-button"
+                type="button"
+                onClick={removePhoto}
+                disabled={photoBusy}
+              >
+                {photoBusy ? 'Please wait…' : 'Remove photo'}
+              </button>
+            )}
+          </div>
+        </div>
+        <StatusPill value={profile.status} />
+      </section>
+
+      <div className="fx-split">
+        <div className="fx-stack">
+          <Card className="fx-panel">
+            <CardHeading title="Work information" />
+            <div className={`${styles.facts} profile-info-grid`}>
+              <div>
+                <span>Employee ID</span>
+                <b>{profile.employee_code || '—'}</b>
+              </div>
+              <div>
+                <span>Work email</span>
+                <b className="profile-value-wrap">{profile.email || '—'}</b>
+              </div>
+              <div>
+                <span>Department</span>
+                <b>{profile.department || 'General'}</b>
+              </div>
+              <div>
+                <span>Branch</span>
+                <b>{profile.branch || 'Pune'}</b>
+              </div>
+              <div>
+                <span>Employment type</span>
+                <b>
+                  {profile.worksAs
+                    ? profile.worksAs === 'INTERN'
+                      ? 'Intern'
+                      : 'Employee'
+                    : 'Administrator'}
+                </b>
+              </div>
+              <div>
+                <span>Joining date</span>
+                <b>{formatDate(profile.joined_on)}</b>
+              </div>
+              <div>
+                <span>Probation ends</span>
+                <b>
+                  {profile.probation_end_date ? formatDate(profile.probation_end_date) : 'Not set'}
+                </b>
+              </div>
+              <div>
+                <span>Reports to</span>
+                <b>{profile.manager || 'Falchion Xeniaa administrator'}</b>
+              </div>
+              <div>
+                <span>WFH access</span>
+                <b>{profile.wfh_enabled ? 'Enabled' : 'Not enabled'}</b>
+              </div>
+            </div>
+          </Card>
+
+          <LearningAllowanceSection notify={notify} />
+        </div>
+
+        <div className="fx-stack">
+          <Card className="fx-panel">
+            <CardHeading title="Personal details" />
+            <form className={styles.contact} onSubmit={save}>
+              <label className="form-field">
+                <span>Mobile number</span>
+                <input
+                  aria-label="Mobile number"
+                  type="tel"
+                  value={phone}
+                  maxLength={32}
+                  autoComplete="tel"
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 …"
+                  aria-describedby="profile-phone-help"
+                />
+              </label>
+              <Button type="submit" loading={busy} disabled={!phoneChanged || profileLoading}>
+                Save mobile number
+              </Button>
+              <p id="profile-phone-help" className={styles.help}>
+                An administrator manages your name, email, role, branch, department and position.
+              </p>
+            </form>
+          </Card>
+
+          <ActiveDevicesCard notify={notify} />
+
+          <Card className={`${styles.appearance} fx-panel`}>
+            <CardHeading title="Appearance" />
+            <div className="fx-segments" role="group" aria-label="Appearance">
+              <button
                 aria-pressed={theme === 'light'}
                 onClick={() => setTheme('light')}
                 type="button"
@@ -291,7 +283,6 @@ export default function ProfileClient() {
                 Light
               </button>
               <button
-                className={theme === 'dark' ? 'active' : ''}
                 aria-pressed={theme === 'dark'}
                 onClick={() => setTheme('dark')}
                 type="button"
@@ -299,19 +290,15 @@ export default function ProfileClient() {
                 Dark
               </button>
             </div>
-          </div>
-        </Card>
+          </Card>
 
-        <LearningAllowanceSection notify={notify} />
-
-        <ActiveDevicesCard notify={notify} />
-
-        <p className={styles.footnote}>
-          Falchion Xeniaa does not use spyware, screen recording, webcam watching or keyboard
-          tracking. Location is requested only when you choose an attendance action.
-        </p>
+          <p className={styles.footnote}>
+            Falchion Xeniaa does not use spyware, screen recording, webcam watching or keyboard
+            tracking. Location is requested only when you choose an attendance action.
+          </p>
+        </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -329,7 +316,7 @@ function ActiveDevicesCard({ notify }: { notify: (message: string, type?: string
       const data = await get('/auth/sessions');
       setSessions(Array.isArray(data.sessions) ? data.sessions : []);
     } catch (e: any) {
-      setError(e.message || 'Could not load active sessions.');
+      setError(e.message || 'Your devices could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -347,10 +334,10 @@ function ActiveDevicesCard({ notify }: { notify: (message: string, type?: string
         window.location.reload();
         return;
       }
-      notify('Device session was disconnected.');
+      notify('That device was signed out.');
       await loadSessions();
     } catch (e: any) {
-      notify(e.message || 'Could not revoke device session.', 'error');
+      notify(e.message || 'That device could not be signed out.', 'error');
     } finally {
       setRevokingId(null);
     }
@@ -360,76 +347,70 @@ function ActiveDevicesCard({ notify }: { notify: (message: string, type?: string
     setRevokingAll(true);
     try {
       const res = await del('/auth/sessions');
-      notify(`Disconnected ${res.revokedCount || 'all'} other device session(s).`);
+      notify('Your other devices were signed out.');
       await loadSessions();
     } catch (e: any) {
-      notify(e.message || 'Could not disconnect other sessions.', 'error');
+      notify(e.message || 'Your other devices could not be signed out.', 'error');
     } finally {
       setRevokingAll(false);
     }
   };
 
+  const [showAll, setShowAll] = useState(false);
   const otherSessions = sessions.filter((s) => !s.isCurrent);
 
   return (
-    <Card className="profile-preferences-card profile-sessions-card">
+    <Card className="fx-panel">
       <CardHeading
-        title="Active devices & sessions"
+        title="Signed-in devices"
         action={
           otherSessions.length > 0 ? (
             <Button variant="soft" size="small" onClick={revokeAllOther} loading={revokingAll}>
-              Sign out other devices
+              Sign out others
             </Button>
           ) : undefined
         }
       />
 
       {loading ? (
-        <div className={`${styles.sessionsLoading} table-message`}>
-          <Spinner /> Loading authorized devices…
+        <div className="loading-panel" role="status">
+          <Spinner /> Loading your devices…
         </div>
       ) : error ? (
-        <div className={`${styles.sessionsError} inline-alert alert-error`}>
-          <CircleAlert size={16} />
-          {error}
-        </div>
+        <InlineError>{error}</InlineError>
       ) : (
-        <div className={`${styles.sessionsList} device-sessions-list`}>
-          {sessions.map((session) => (
-            <div key={session.id} className={`${styles.sessionItem} device-session-item`}>
+        <ul className={styles.devices}>
+          {(showAll ? sessions : sessions.slice(0, 3)).map((session) => (
+            <li key={session.id}>
               <div>
-                <div className={styles.sessionTitleRow}>
-                  <b className={styles.sessionTitle}>{session.deviceName || 'Web Device'}</b>
-                  {session.isCurrent ? (
-                    <span className={`${styles.sessionCurrentPill} status-pill status-pill-active`}>
-                      This device
-                    </span>
-                  ) : (
-                    <span className={styles.sessionSubMeta}>
-                      {session.isRememberMe ? 'Remembered · 30d' : 'Standard session'}
-                    </span>
-                  )}
-                </div>
-                <small className={styles.sessionMetaLine}>
-                  {session.ipAddress ? `IP: ${session.ipAddress} · ` : ''}
+                <b>{session.deviceName || 'Web device'}</b>
+                <small>
                   {session.isCurrent
-                    ? 'Active now'
-                    : `Last active ${formatDate(session.lastActiveAt)}`}
+                    ? 'This device, active now'
+                    : `Last active ${formatDate(session.lastActiveAt)}${session.isRememberMe ? ', remembered for 30 days' : ''}`}
+                  {session.ipAddress ? `, from ${readableIp(session.ipAddress)}` : ''}
                 </small>
               </div>
               {!session.isCurrent && (
                 <button
                   type="button"
-                  className={`${styles.revokeButton} button button-soft button-small`}
+                  className="text-button"
                   onClick={() => revokeSession(session.id)}
                   disabled={revokingId === session.id}
                 >
-                  {revokingId === session.id ? 'Revoking…' : 'Revoke'}
+                  {revokingId === session.id ? 'Signing out…' : 'Sign out'}
                 </button>
               )}
-            </div>
+            </li>
           ))}
-        </div>
+          {!showAll && sessions.length > 3 && (
+            <li>
+              <button type="button" className="text-button" onClick={() => setShowAll(true)}>
+                Show {sessions.length - 3} more
+              </button>
+            </li>
+          )}
+        </ul>
       )}
     </Card>
   );
@@ -455,7 +436,7 @@ function LearningAllowanceSection({
       const res = await get('/enterprise/learning/budget');
       setData(res);
     } catch (e: any) {
-      setError(e.message || 'Could not load Learning & Development allowance.');
+      setError(e.message || 'Your learning allowance could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -490,7 +471,7 @@ function LearningAllowanceSection({
         invoice_attachment_id: attachmentId,
         notes: form.notes.trim() || undefined,
       });
-      notify(`L&D claim for ₹${amountVal} submitted for admin review.`);
+      notify(`Your claim for ₹${amountVal} was sent for review.`);
       setForm({ title: '', provider: '', amount: '', notes: '' });
       setFile(null);
       setShowForm(false);
@@ -502,15 +483,10 @@ function LearningAllowanceSection({
     }
   };
 
-  const spentOrCommitted = (data?.approved_amount || 0) + (data?.pending_amount || 0);
-  const percentUsed = data?.annual_allowance
-    ? Math.min(100, Math.round((spentOrCommitted / data.annual_allowance) * 100))
-    : 0;
-
   return (
-    <Card className="profile-info-card learning-allowance-card">
+    <Card className="fx-panel">
       <CardHeading
-        title="Learning & Development Allowance"
+        title="Learning allowance"
         subtitle="For books, courses, certifications and conferences."
         action={
           !showForm && data && data.remaining_balance > 0 ? (
@@ -528,26 +504,34 @@ function LearningAllowanceSection({
       {error && <InlineError>{error}</InlineError>}
 
       {loading ? (
-        <div className={styles.learningLoading}>
+        <div className="loading-panel">
           <Spinner />
         </div>
       ) : data ? (
         <div>
-          <p className={styles.learningSummary}>
-            <b>₹{data.remaining_balance.toLocaleString('en-IN')}</b> left of ₹
-            {data.annual_allowance.toLocaleString('en-IN')} · ₹
-            {data.approved_amount.toLocaleString('en-IN')} approved · ₹
-            {data.pending_amount.toLocaleString('en-IN')} pending review
-          </p>
-          <div className={`${styles.learningProgress} leave-progress`}>
-            <span style={{ width: `${percentUsed}%` }} />
+          <div className={styles.allowance}>
+            <b>
+              ₹{data.remaining_balance.toLocaleString('en-IN')}{' '}
+              <small>left of ₹{data.annual_allowance.toLocaleString('en-IN')}</small>
+            </b>
+            <span>
+              ₹{data.approved_amount.toLocaleString('en-IN')} approved, ₹
+              {data.pending_amount.toLocaleString('en-IN')} waiting for review
+            </span>
           </div>
+          <span className="fx-meter" aria-hidden="true">
+            <i
+              style={{
+                transform: `scaleX(${data.annual_allowance ? Math.min(1, Math.max(0, data.remaining_balance / data.annual_allowance)) : 0})`,
+              }}
+            />
+          </span>
 
           {showForm && (
             <ValidatedForm onSubmit={handleSubmit} className={`${styles.learningForm} form-stack`}>
               <div className="form-two">
                 <label className="form-field">
-                  <span>Course / Certification Title</span>
+                  <span>Course or certificate</span>
                   <input
                     type="text"
                     required
@@ -558,7 +542,7 @@ function LearningAllowanceSection({
                   />
                 </label>
                 <label className="form-field">
-                  <span>Platform / Provider</span>
+                  <span>Provider</span>
                   <input
                     type="text"
                     required
@@ -571,7 +555,7 @@ function LearningAllowanceSection({
               </div>
               <div className="form-two">
                 <label className="form-field">
-                  <span>Reimbursement Amount (₹)</span>
+                  <span>Amount (₹)</span>
                   <input
                     type="number"
                     required
@@ -583,7 +567,7 @@ function LearningAllowanceSection({
                   />
                 </label>
                 <label className="form-field">
-                  <span>Receipt / Invoice (PDF, JPG, PNG)</span>
+                  <span>Receipt (PDF, JPG or PNG)</span>
                   <input
                     type="file"
                     accept="application/pdf,image/jpeg,image/png"
@@ -592,11 +576,10 @@ function LearningAllowanceSection({
                 </label>
               </div>
               <label className="form-field">
-                <span>Learning context / Relevance</span>
+                <span>How it helps your work</span>
                 <textarea
                   rows={2}
                   maxLength={1000}
-                  placeholder="How does this course enhance your role at Falchion Xeniaa?"
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 />
@@ -617,15 +600,15 @@ function LearningAllowanceSection({
           )}
 
           {data.claims && data.claims.length > 0 ? (
-            <div className="table-scroll">
+            <div className={`${styles.claims} table-scroll`}>
               <table aria-label="Learning allowance claims">
                 <thead>
                   <tr>
-                    <th scope="col">COURSE / CERTIFICATION</th>
-                    <th scope="col">PROVIDER</th>
-                    <th scope="col">AMOUNT</th>
-                    <th scope="col">DATE</th>
-                    <th scope="col">STATUS</th>
+                    <th scope="col">Course or certificate</th>
+                    <th scope="col">Provider</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -659,7 +642,7 @@ function LearningAllowanceSection({
               </table>
             </div>
           ) : (
-            <p className={styles.emptyClaimsText}>No claims submitted for this fiscal year yet.</p>
+            <p className={styles.emptyClaimsText}>No claims this financial year.</p>
           )}
         </div>
       ) : null}

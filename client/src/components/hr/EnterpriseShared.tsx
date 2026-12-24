@@ -1,139 +1,184 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useState } from 'react';
 import { formatDate } from '@/lib/api';
 import ValidatedForm from '@/components/ui/ValidatedForm';
-import styles from './EnterpriseShared.module.css';
+import { Modal } from '@/components/ui/Modal';
+import { sentence } from '@/lib/words';
+import styles from './hr.module.css';
 
-export function EnterpriseModal({
-  title,
-  children,
-  close,
-}: {
-  title: string;
-  children: React.ReactNode;
-  close: () => void;
-}) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const previous = document.activeElement;
-    const scrollY = window.scrollY;
-    document.body.style.overflow = 'hidden';
-    requestAnimationFrame(() => {
-      const focusable = modalRef.current?.querySelectorAll(
-        'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ) as NodeListOf<HTMLElement> | undefined;
-      if (focusable && focusable.length > 1) {
-        focusable[1].focus();
-      } else {
-        closeRef.current?.focus();
-      }
-    });
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        close();
-        return;
-      }
-      if (event.key === 'Tab' && modalRef.current) {
-        const focusable = Array.from(
-          modalRef.current.querySelectorAll(
-            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-          ),
-        ) as HTMLElement[];
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-      if (previous instanceof HTMLElement) previous.focus();
-      window.scrollTo(0, scrollY);
-    };
-  }, [close]);
-
-  // .modal-overlay / .modal-card / .modal-heading are the styled dialog classes shared with App.tsx. The old
-  // .modal-backdrop / .modal markup had no base CSS, so these dialogs rendered in-flow below the page, off-screen (audit T-40).
-  return (
-    <div
-      className={`${styles.modalOverlay} modal-overlay`}
-      onMouseDown={(e) => e.target === e.currentTarget && close()}
-    >
-      <div
-        ref={modalRef}
-        className={`${styles.modalCard} modal-card enterprise-modal`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="modal-heading">
-          <div>
-            <div className="eyebrow">PEOPLE OPERATIONS</div>
-            <h2>{title}</h2>
-          </div>
-          <button ref={closeRef} className="icon-button" onClick={close} aria-label="Close dialog">
-            <X size={18} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// Bar width as a share of the busiest single value across all months, so a small team still gets readable bars
-// (the old fixed multipliers, present x4 % and late/absent x10 %, left every bar a stub). Zero stays empty.
-export function trendWidth(value: any, trend: any[]) {
-  const n = Number(value) || 0;
-  if (n <= 0) return '0%';
-  const peak = Math.max(
-    1,
-    ...trend.map((m) =>
-      Math.max(Number(m.present) || 0, Number(m.late) || 0, Number(m.absent) || 0),
-    ),
-  );
-  return Math.max(4, Math.round((n / peak) * 100)) + '%';
-}
-
+/** One figure in a row of figures (.fx-cluster). */
 export function Metric({
   label,
   value,
   detail,
+  tone,
 }: {
   label: React.ReactNode;
   value: React.ReactNode;
   detail?: React.ReactNode;
+  tone?: string;
 }) {
   return (
-    <div className={`${styles.metric} enterprise-metric`}>
-      <span>{label}</span>
-      <strong>{value}</strong>
+    <div className="fx-reading">
+      <span>
+        {tone && <i style={{ '--tone': tone } as React.CSSProperties} aria-hidden="true" />}
+        {label}
+      </span>
+      <b>{value}</b>
       {detail && <small>{detail}</small>}
     </div>
   );
 }
 
+const GOOD = ['ACTIVE', 'APPROVED', 'COMPLETED', 'PUBLISHED', 'RESOLVED', 'AVAILABLE'];
+const WAITING = ['PENDING', 'IN_PROGRESS', 'UNDER_INVESTIGATION', 'EXPIRING', 'OPEN', 'REPAIR'];
+const BAD = ['REJECTED', 'BLOCKED', 'EXPIRED', 'INACTIVE', 'FAIL', 'DEGRADED'];
+
+/** A stored status in words, with a dot in its colour. */
 export function Status({ value }: { value: any }) {
-  const v = String(value || '—')
-    .toLowerCase()
-    .replaceAll('_', '-');
+  const code = String(value || '').toUpperCase();
+  const tone = GOOD.includes(code)
+    ? ' status-success'
+    : WAITING.includes(code)
+      ? ' status-warning'
+      : BAD.includes(code)
+        ? ' status-danger'
+        : '';
   return (
-    <span className={`${styles.status} mini-status mini-${v}`}>
-      {String(value || '—').replaceAll('_', ' ')}
+    <span className={'status' + tone}>
+      <i className="status-dot" aria-hidden="true" />
+      {code === 'REJECTED' ? 'Declined' : sentence(code) || '—'}
     </span>
+  );
+}
+
+/** The title row of a section: what it is, one line if it needs one, and its one action. */
+export function SectionHead({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <header className={styles.head}>
+      <div>
+        <h2>{title}</h2>
+        {note && <p>{note}</p>}
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/** Says a list could not load, so a failure never looks like an empty list. */
+export function LoadError({ message, retry }: { message: string; retry: () => void }) {
+  return (
+    <div className="admin-empty-recovery" role="alert">
+      <b>{message}</b>
+      <button className="button button-soft button-small" type="button" onClick={retry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+const CHECK_NAMES: Record<string, string> = {
+  database: 'Database',
+  employee_directory: 'Employee list',
+  audit_trail: 'Audit trail',
+  hr_documents: 'HR documents',
+  policy_center: 'Policies',
+  asset_register: 'Assets',
+  private_object_storage: 'File storage',
+};
+
+/** The system checks: one line when all is well, opened by itself when something is not. */
+export function SystemChecks({ readiness }: { readiness: any }) {
+  const checks: any[] = readiness?.checks || [];
+  const failing = checks.filter((c) => c.status !== 'PASS');
+  if (!checks.length) return null;
+  return (
+    <details className={`card ${styles.checks}`} open={failing.length > 0}>
+      <summary>
+        {failing.length
+          ? `${failing.length} of ${checks.length} system checks failed`
+          : `All ${checks.length} system checks passed`}
+      </summary>
+      <ul>
+        {checks.map((c) => {
+          const ok = c.status === 'PASS';
+          return (
+            <li key={c.key}>
+              <i
+                style={
+                  {
+                    '--tone': ok ? 'var(--status-green)' : 'var(--status-red)',
+                  } as React.CSSProperties
+                }
+                aria-hidden="true"
+              />
+              <span>
+                {CHECK_NAMES[c.key] || sentence(c.key)}: {ok ? 'working' : c.detail}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
+/** Asks for a reason before a claim is declined. */
+export function DeclineModal({
+  title,
+  subtitle,
+  placeholder,
+  confirm,
+  close,
+}: {
+  title: string;
+  subtitle: string;
+  placeholder: string;
+  confirm: (reason: string) => Promise<void>;
+  close: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title={title} subtitle={subtitle} close={close}>
+      <form
+        className="form-stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          await confirm(reason);
+          setBusy(false);
+        }}
+      >
+        <label className="form-field">
+          <span>Reason they will see</span>
+          <textarea
+            className="input"
+            placeholder={placeholder}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </label>
+        <div className="form-modal-actions">
+          <button className="button button-soft" type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="button button-danger" type="submit" disabled={busy}>
+            {busy ? 'Declining…' : 'Decline'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -152,35 +197,58 @@ export function documentExpiry(value: any) {
   const days = Math.ceil(
     (Date.parse(date + 'T00:00:00Z') - Date.parse(today() + 'T00:00:00Z')) / 86400000,
   );
-  if (days < 0) return { label: 'Expired ' + Math.abs(days) + 'd ago', state: 'expired' };
+  if (days < 0)
+    return {
+      label: 'Expired ' + Math.abs(days) + (days === -1 ? ' day ago' : ' days ago'),
+      state: 'expired',
+    };
   if (days === 0) return { label: 'Expires today', state: 'urgent' };
-  if (days <= 30) return { label: 'Expires in ' + days + 'd', state: 'urgent' };
-  if (days <= 90) return { label: 'Expires in ' + days + 'd', state: 'soon' };
+  if (days <= 30)
+    return { label: 'Expires in ' + days + (days === 1 ? ' day' : ' days'), state: 'urgent' };
+  if (days <= 90)
+    return { label: 'Expires in ' + days + (days === 1 ? ' day' : ' days'), state: 'soon' };
   return { label: 'Expires ' + formatDate(value), state: 'valid' };
 }
 
+/** One part of a person's file: its entries, and the button that adds one. */
 export function DetailList({
   title,
   rows,
   empty,
+  add,
+  addLabel,
   render,
 }: {
   title: string;
   rows: any[];
   empty: string;
+  add?: () => void;
+  addLabel?: string;
   render: (r: any) => React.ReactNode;
 }) {
   return (
-    <section className={`${styles.detailList} enterprise-detail`}>
-      <h3>{title}</h3>
+    <section className={styles.file}>
+      <header>
+        <h3>{title}</h3>
+        {add && (
+          <button
+            className="button button-soft button-small"
+            type="button"
+            onClick={add}
+            aria-label={addLabel}
+          >
+            Add
+          </button>
+        )}
+      </header>
       {rows.length ? (
-        rows.map((r) => (
-          <div className={`${styles.detailRow} enterprise-detail-row`} key={r.id}>
-            {render(r)}
-          </div>
-        ))
+        <ul>
+          {rows.map((r) => (
+            <li key={r.id}>{render(r)}</li>
+          ))}
+        </ul>
       ) : (
-        <p className="muted-copy">{empty}</p>
+        <span className={styles.muted}>{empty}</span>
       )}
     </section>
   );
@@ -203,10 +271,7 @@ export function HistoryModal({
     [notes, setNotes] = useState('');
 
   return (
-    <EnterpriseModal
-      title={'Lifecycle event · ' + (employee?.full_name || 'Employee')}
-      close={close}
-    >
+    <Modal title="Add to employment history" subtitle={employee?.full_name} close={close}>
       <ValidatedForm
         className="form-stack"
         onSubmit={(e: React.FormEvent) => {
@@ -214,24 +279,24 @@ export function HistoryModal({
           save({ eventType: type, effectiveDate: date, title, department, branch, notes });
         }}
       >
-        <label className="enterprise-field-label">
-          Event type
+        <label className="form-field">
+          <span>Event type</span>
           <select
             aria-label="Lifecycle event type"
             className="input"
             value={type}
             onChange={(e) => setType(e.target.value)}
           >
-            <option>PROMOTED</option>
-            <option>TRANSFERRED</option>
-            <option>ROLE_CHANGED</option>
-            <option>PROBATION_COMPLETED</option>
-            <option>STATUS_CHANGED</option>
-            <option>OTHER</option>
+            <option value="PROMOTED">Promoted</option>
+            <option value="TRANSFERRED">Transferred</option>
+            <option value="ROLE_CHANGED">Role changed</option>
+            <option value="PROBATION_COMPLETED">Probation completed</option>
+            <option value="STATUS_CHANGED">Status changed</option>
+            <option value="OTHER">Other</option>
           </select>
         </label>
-        <label className="enterprise-field-label">
-          Effective date
+        <label className="form-field">
+          <span>Effective date</span>
           <input
             className="input"
             aria-label="Effective date"
@@ -241,51 +306,52 @@ export function HistoryModal({
             onChange={(e) => setDate(e.target.value)}
           />
         </label>
-        <label className="enterprise-field-label">
-          Job title
+        <label className="form-field">
+          <span>Job title</span>
           <input
             className="input"
             aria-label="Job title"
-            placeholder="Title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
-        <label className="enterprise-field-label">
-          Department
+        <label className="form-field">
+          <span>Department</span>
           <input
             className="input"
             aria-label="Department"
-            placeholder="Department"
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
           />
         </label>
-        <label className="enterprise-field-label">
-          Branch
+        <label className="form-field">
+          <span>Branch</span>
           <input
             className="input"
             aria-label="Branch"
-            placeholder="Branch"
             value={branch}
             onChange={(e) => setBranch(e.target.value)}
           />
         </label>
-        <label className="enterprise-field-label">
-          Notes
+        <label className="form-field">
+          <span>Notes</span>
           <textarea
             className="input"
             aria-label="Notes"
-            placeholder="Notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
         </label>
-        <button className="button button-primary" type="submit">
-          Save event
-        </button>
+        <div className="form-modal-actions">
+          <button className="button button-soft" type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="button button-primary" type="submit">
+            Save event
+          </button>
+        </div>
       </ValidatedForm>
-    </EnterpriseModal>
+    </Modal>
   );
 }
 
@@ -297,7 +363,7 @@ export function ContactModal({ save, close }: { save: (body: any) => void; close
     [primary, setPrimary] = useState(false);
 
   return (
-    <EnterpriseModal title="Emergency contact" close={close}>
+    <Modal title="Add an emergency contact" close={close}>
       <ValidatedForm
         className="form-stack"
         onSubmit={(e: React.FormEvent) => {
@@ -311,46 +377,42 @@ export function ContactModal({ save, close }: { save: (body: any) => void; close
           });
         }}
       >
-        <label className="enterprise-field-label">
-          Contact name
+        <label className="form-field">
+          <span>Contact name</span>
           <input
             className="input"
             aria-label="Contact name"
-            placeholder="Contact name"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label className="enterprise-field-label">
-          Relationship
+        <label className="form-field">
+          <span>Relationship</span>
           <input
             className="input"
             aria-label="Relationship"
-            placeholder="Relationship"
             required
             value={relationship}
             onChange={(e) => setRelationship(e.target.value)}
           />
         </label>
-        <label className="enterprise-field-label">
-          Phone
+        <label className="form-field">
+          <span>Phone</span>
           <input
             className="input"
             aria-label="Contact phone"
-            placeholder="Phone"
             type="tel"
             required
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
         </label>
-        <label className="enterprise-field-label">
-          Email (optional)
+        <label className="form-field">
+          <span>Email (optional)</span>
           <input
             className="input"
             aria-label="Contact email (optional)"
-            placeholder="Email (optional)"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -360,11 +422,16 @@ export function ContactModal({ save, close }: { save: (body: any) => void; close
           <input type="checkbox" checked={primary} onChange={(e) => setPrimary(e.target.checked)} />{' '}
           Primary contact
         </label>
-        <button className="button button-primary" type="submit">
-          Save contact
-        </button>
+        <div className="form-modal-actions">
+          <button className="button button-soft" type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="button button-primary" type="submit">
+            Save contact
+          </button>
+        </div>
       </ValidatedForm>
-    </EnterpriseModal>
+    </Modal>
   );
 }
 
@@ -396,10 +463,14 @@ export function DocumentModal({
   };
 
   return (
-    <EnterpriseModal title="Upload HR document" close={close}>
+    <Modal
+      title="Add an HR document"
+      subtitle="Only HR and the employee can open it."
+      close={close}
+    >
       <ValidatedForm className="form-stack" onSubmit={submit}>
-        <label className="enterprise-field-label">
-          Document title
+        <label className="form-field">
+          <span>Document title</span>
           <input
             aria-label="Document title"
             className="input"
@@ -410,8 +481,8 @@ export function DocumentModal({
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
-        <label className="enterprise-field-label">
-          Document type
+        <label className="form-field">
+          <span>Document type</span>
           <select
             aria-label="Document type"
             className="input"
@@ -425,9 +496,9 @@ export function DocumentModal({
             <option value="OTHER">Other</option>
           </select>
         </label>
-        <div className="enterprise-form-pair">
-          <label className="enterprise-field-label">
-            Issue date
+        <div className="form-two">
+          <label className="form-field">
+            <span>Issue date</span>
             <input
               aria-label="Issue date"
               className="input"
@@ -437,8 +508,8 @@ export function DocumentModal({
               onChange={(e) => setIssued(e.target.value)}
             />
           </label>
-          <label className="enterprise-field-label">
-            Expiry date
+          <label className="form-field">
+            <span>Expiry date</span>
             <input
               aria-label="Expiry date"
               className="input"
@@ -454,8 +525,8 @@ export function DocumentModal({
             Expiry date cannot be earlier than the issue date.
           </p>
         )}
-        <label className="enterprise-field-label">
-          File (PDF, JPG, PNG or WebP; max 10 MB)
+        <label className="form-field">
+          <span>File (PDF, JPG, PNG or WebP; max 10 MB)</span>
           <input
             aria-label="File (PDF, JPG, PNG or WebP; max 10 MB)"
             className="input"
@@ -466,7 +537,7 @@ export function DocumentModal({
           />
           {file && (
             <small>
-              {file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB
+              {file.name}, {(file.size / 1024 / 1024).toFixed(2)} MB
             </small>
           )}
           {oversize && (
@@ -475,10 +546,19 @@ export function DocumentModal({
             </small>
           )}
         </label>
-        <button className="button button-primary" type="submit" disabled={invalidDates || oversize}>
-          Upload securely
-        </button>
+        <div className="form-modal-actions">
+          <button className="button button-soft" type="button" onClick={close}>
+            Cancel
+          </button>
+          <button
+            className="button button-primary"
+            type="submit"
+            disabled={invalidDates || oversize}
+          >
+            Upload document
+          </button>
+        </div>
       </ValidatedForm>
-    </EnterpriseModal>
+    </Modal>
   );
 }

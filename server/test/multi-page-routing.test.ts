@@ -84,7 +84,6 @@ test('API 404 guard: unhandled /api/* routes fail closed with structured JSON', 
 
 test('Frontend route persistence and 404 page architecture contracts', () => {
   assert.match(appTsx, /function NotFoundView/);
-  assert.match(appTsx, /404 NOT FOUND/);
   assert.match(appTsx, /We couldn’t find that page/);
   assert.match(appTsx, /function PageSkeletonLoader/);
   assert.match(appTsx, /<Suspense fallback=\{<PageSkeletonLoader/);

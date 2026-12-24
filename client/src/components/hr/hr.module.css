@@ -1,0 +1,400 @@
+/* HR operations. Every section is the same three parts: readings if there are any, one list, one action. */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.head > div {
+  min-width: 0;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
+  line-height: var(--text-subhead-lh);
+}
+
+.head p {
+  margin: 2px 0 0;
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+  color: var(--ui-text-muted);
+}
+
+.card {
+  overflow: hidden;
+}
+
+/* One record per row. The columns line up on a wide screen and stack on a narrow one. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--columns, minmax(0, 1fr) auto);
+  gap: var(--space-2) var(--space-5);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-4) var(--space-6);
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+  background: none;
+  color: var(--ui-text);
+  text-align: left;
+}
+
+.rows > :first-child.row,
+.rows > :first-child > .row {
+  border-top: 0;
+}
+
+button.row {
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+
+button.row:hover {
+  background: var(--ui-row-hover);
+}
+
+button.row:focus-visible {
+  outline-offset: -3px;
+}
+
+button.row[aria-current='true'] {
+  background: var(--accent-subtle);
+  box-shadow: inset 2px 0 0 var(--fx-gold);
+}
+
+.row > * {
+  min-width: 0;
+}
+
+.row b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.row small {
+  display: block;
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+  color: var(--ui-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.end {
+  justify-content: flex-end;
+}
+
+.overdue {
+  color: var(--sem-danger-fg);
+  font-weight: 600;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-8) var(--space-6);
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+  text-align: center;
+}
+
+.more {
+  display: block;
+  width: 100%;
+  padding: var(--space-3) var(--space-6);
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+  background: none;
+  color: var(--accent-text);
+  font-size: var(--text-compact);
+  font-weight: 600;
+  text-align: left;
+}
+
+.more:hover {
+  background: var(--ui-row-hover);
+}
+
+/* Label, thin bar, number. One series, so the title names it and no legend is needed. */
+.bars {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-5) var(--space-6);
+  list-style: none;
+  font-size: var(--text-compact);
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--space-3);
+}
+
+.bars li > span:last-of-type {
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bars i {
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ui-surface-muted);
+}
+
+.bars i::before {
+  content: '';
+  display: block;
+  width: var(--share);
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--ui-text) 62%, transparent);
+}
+
+/* Records: who on the left, their file on the right. */
+.records {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.search {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.people {
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+.people .row {
+  padding: var(--space-3) var(--space-5);
+}
+
+.record {
+  scroll-margin-top: 80px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-5);
+  margin: 0;
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.facts dt {
+  font-size: var(--text-caption);
+  color: var(--ui-text-muted);
+}
+
+.facts dd {
+  margin: 2px 0 0;
+  font-size: var(--text-compact);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.files {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--ui-border);
+}
+
+.file {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  background: var(--ui-surface);
+  font-size: var(--text-compact);
+}
+
+.file > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+
+.file h3 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.file ul {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file li b {
+  font-weight: 600;
+}
+
+.file li small,
+.file li p {
+  display: block;
+  margin: 2px 0 0;
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.file li a {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.tick {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--ui-control-border);
+  border-radius: 50%;
+}
+
+.tick[data-done='true'] {
+  border-color: var(--status-green);
+  background: var(--status-green);
+  color: var(--ui-surface);
+}
+
+.checks summary {
+  padding: var(--space-4) var(--space-6);
+  font-size: var(--text-compact);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.checks ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0 var(--space-6) var(--space-5);
+  list-style: none;
+  font-size: var(--text-compact);
+}
+
+.checks li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.checks li i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.statement {
+  max-height: 220px;
+  margin: 6px 0 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+  border-radius: var(--btn-radius);
+  background: var(--ui-surface-muted);
+  font-size: var(--text-compact);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.policyText.policyText {
+  min-height: 220px;
+}
+
+@media (max-width: 1080px) {
+  .records {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .people {
+    max-height: 300px;
+  }
+}
+
+@media (max-width: 900px) {
+  .row {
+    grid-template-columns: var(--columns-phone, minmax(0, 1fr) auto);
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  .files {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: dense;
+  }
+
+  .facts > :nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .head,
+  .row,
+  .more,
+  .bars,
+  .facts,
+  .file,
+  .checks summary {
+    padding-inline: var(--space-4);
+  }
+
+  .checks ul {
+    padding-inline: var(--space-4);
+  }
+
+  .end {
+    justify-content: flex-start;
+  }
+}

@@ -11,11 +11,11 @@ const api = await readFile(new URL('../../client/src/lib/api.ts', import.meta.ur
 const layout = await readFile(new URL('../../client/src/app/layout.tsx', import.meta.url), 'utf8');
 
 test('navigation exposes expanded state, a labelled navigation region, and a skip link', () => {
-  assert.match(shell, /className="skip-link" href="#main-content"/);
+  assert.match(shell, /<a className=\{`[^`]*\bskip-link`\} href="#main-content">/);
   assert.match(shell, /id="primary-navigation"[^>]*aria-label="Primary navigation"/);
   assert.match(shell, /aria-expanded=\{mobileOpen\}/);
   assert.match(shell, /aria-controls="primary-navigation"/);
-  assert.match(shell, /<nav className="main-nav" aria-label="Workspace">/);
+  assert.match(shell, /<nav[^>]*className=\{`[^`]*\bmain-nav`\} aria-label="Workspace">/);
 });
 test('theme has semantic light/dark tokens and stylesheet loads them before legacy overrides', () => {
   for (const token of [
@@ -46,5 +46,5 @@ test('API wrapper times out and dispatches session expiry on protected 401 respo
 test('navigation uses semantic active state and mobile layout has dedicated navigation', () => {
   assert.match(shell, /aria-current=\{active \? 'page' : undefined\}/);
   assert.match(shell, /nav-active/);
-  assert.match(shell, /className="mobile-bottom-nav" aria-label="Mobile navigation"/);
+  assert.match(shell, /className=\{`[^`]*\bmobile-bottom-nav`\} aria-label="Mobile navigation"/);
 });

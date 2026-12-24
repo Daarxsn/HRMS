@@ -1,24 +1,26 @@
 'use client';
 
 import React, { useState } from 'react';
+import { Plus, Search } from 'lucide-react';
 import { patch, post } from '@/lib/api';
+import { sentence } from '@/lib/words';
+import { Modal } from '@/components/ui/Modal';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import { Status } from './EnterpriseShared';
-import styles from './HrPoliciesTab.module.css';
+import styles from './hr.module.css';
 
 export function Policies({
   policies,
-  reload,
   runAction,
 }: {
   policies: any[];
-  reload?: () => Promise<void>;
   runAction: (fn: () => Promise<any>) => Promise<void>;
 }) {
   const emptyForm = { title: '', category: 'People', version: '1.0', body: '' };
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState('');
   const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const filteredPolicies = policies.filter((p) =>
@@ -36,6 +38,7 @@ export function Policies({
   );
 
   const reset = () => {
+    setOpen(false);
     setForm(emptyForm);
     setEditingId('');
   };
@@ -69,156 +72,175 @@ export function Policies({
       version: p.version || '1.0',
       body: p.body || '',
     });
+    setOpen(true);
   };
 
   return (
-    <div className={`${styles.grid} enterprise-grid`}>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Policy library</h2>
-            <p>Versioned policies with publication and acknowledgement coverage.</p>
-          </div>
-          <span className="enterprise-heading-actions">{filteredPolicies.length} policies</span>
-        </div>
-        <div className="enterprise-toolbar">
-          <input
-            className="input"
-            aria-label="Search policies"
-            placeholder="Search title, category, version or status"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        <div className={`${styles.policyList} policy-list`}>
-          {filteredPolicies.map((p) => (
-            <div className="policy-row" key={p.id}>
-              <div>
-                <b>{p.title}</b>
-                <small>
-                  {p.category} · v{p.version} · {Number(p.acknowledgements || 0)}/
-                  {Number(p.active_people || 0)} acknowledged
-                </small>
-              </div>
-              <Status value={p.status} />
-              <div className="policy-row-actions">
-                <button
-                  className="button button-soft button-small"
-                  type="button"
-                  disabled={p.status === 'PUBLISHED' || Number(p.acknowledgements || 0) > 0}
-                  title={
-                    p.status === 'PUBLISHED' || Number(p.acknowledgements || 0) > 0
-                      ? 'Published or acknowledged policies are immutable; create a new version instead.'
-                      : 'Edit draft policy'
-                  }
-                  onClick={() => edit(p)}
-                >
-                  Edit
-                </button>
-                <button
-                  className="button button-soft button-small"
-                  type="button"
-                  onClick={() =>
-                    runAction(() =>
-                      patch('/enterprise/admin/policies/' + p.id, {
-                        status: p.status === 'PUBLISHED' ? 'ARCHIVED' : 'PUBLISHED',
-                      }),
-                    )
-                  }
-                >
-                  {p.status === 'PUBLISHED'
-                    ? 'Archive'
-                    : p.status === 'ARCHIVED'
-                      ? 'Republish'
-                      : 'Publish'}
-                </button>
-              </div>
-            </div>
-          ))}
-          {!filteredPolicies.length && (
-            <div className="enterprise-empty-row">
-              {policies.length
-                ? 'No policies match your search.'
-                : 'No policies yet. Create a draft to start the policy library.'}
-            </div>
-          )}
-        </div>
-      </section>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>{editingId ? 'Edit policy' : 'Create policy'}</h2>
-            <p>
-              {editingId
-                ? 'Update the selected policy while preserving its publication state.'
-                : 'Create a draft. Publish only after the content has been reviewed.'}
-            </p>
-          </div>
-          {editingId && (
-            <button className="button button-soft button-small" type="button" onClick={reset}>
-              Cancel
-            </button>
-          )}
-        </div>
-        <ValidatedForm
-          className="form-stack"
-          onSubmit={(e: React.FormEvent) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <label className="enterprise-field-label">
-            Policy title
+    <>
+      <section className={`card ${styles.card}`}>
+        <div className="fx-toolbar">
+          <div className="search-box">
+            <Search size={16} />
             <input
-              aria-label="Policy title"
-              className="input"
-              required
-              placeholder="e.g. Information Security Policy"
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              aria-label="Search policies"
+              placeholder="Search title, category or status"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
-          </label>
-          <div className="enterprise-form-pair">
-            <label className="enterprise-field-label">
-              Category
-              <input
-                aria-label="Category"
-                className="input"
-                placeholder="People"
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-              />
-            </label>
-            <label className="enterprise-field-label">
-              Version
-              <input
-                aria-label="Version"
-                className="input"
-                placeholder="1.0"
-                value={form.version}
-                onChange={(e) => setForm({ ...form, version: e.target.value })}
-              />
-            </label>
           </div>
-          <label className="enterprise-field-label">
-            Policy content
-            <textarea
-              aria-label="Policy content"
-              className="input enterprise-textarea"
-              required
-              minLength={20}
-              placeholder="Write clear policy guidance (at least 20 characters)."
-              value={form.body}
-              onChange={(e) => setForm({ ...form, body: e.target.value })}
-            />
-            <small>{form.body.length}/20,000 characters · minimum 20</small>
-          </label>
-          <button className="button button-primary" type="submit" disabled={busy}>
-            {busy ? 'Saving…' : editingId ? 'Save changes' : 'Create draft'}
-          </button>
-        </ValidatedForm>
+          <div className="fx-toolbar-end">
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={() => {
+                setForm(emptyForm);
+                setEditingId('');
+                setOpen(true);
+              }}
+            >
+              <Plus size={16} /> Write a policy
+            </button>
+          </div>
+        </div>
+        {filteredPolicies.length ? (
+          <ul
+            className={styles.rows}
+            style={
+              {
+                '--columns': 'minmax(0, 1.6fr) minmax(0, 1fr) 120px 190px',
+                '--columns-phone': 'minmax(0, 1fr) auto',
+              } as React.CSSProperties
+            }
+          >
+            {filteredPolicies.map((p) => {
+              const read = Number(p.acknowledgements || 0);
+              const locked = p.status === 'PUBLISHED' || read > 0;
+              return (
+                <li key={p.id} className={styles.row}>
+                  <span>
+                    <b>{p.title}</b>
+                    <small>
+                      {sentence(p.category)}, version {p.version}
+                    </small>
+                  </span>
+                  <span className={`${styles.muted} ${styles.wide}`}>
+                    {p.status === 'DRAFT' && !read
+                      ? 'Not published yet'
+                      : `Signed by ${read} of ${Number(p.active_people || 0)}`}
+                  </span>
+                  <span>
+                    <Status value={p.status} />
+                  </span>
+                  <span className={`${styles.actions} ${styles.end} ${styles.wide}`}>
+                    {!locked && (
+                      <button
+                        className="button button-soft button-small"
+                        type="button"
+                        aria-label={'Edit ' + p.title}
+                        onClick={() => edit(p)}
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      className="button button-soft button-small"
+                      type="button"
+                      onClick={() =>
+                        runAction(() =>
+                          patch('/enterprise/admin/policies/' + p.id, {
+                            status: p.status === 'PUBLISHED' ? 'ARCHIVED' : 'PUBLISHED',
+                          }),
+                        )
+                      }
+                    >
+                      {p.status === 'PUBLISHED'
+                        ? 'Archive'
+                        : p.status === 'ARCHIVED'
+                          ? 'Publish again'
+                          : 'Publish'}
+                    </button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className={styles.empty}>
+            {policies.length
+              ? 'No policies match your search.'
+              : 'No policies yet. Write the first one as a draft.'}
+          </p>
+        )}
+        <p className="fx-foot">
+          A published policy cannot be edited. To change it, write a new version and archive the old
+          one.
+        </p>
       </section>
-    </div>
+      {open && (
+        <Modal
+          title={editingId ? 'Edit this draft' : 'Write a policy'}
+          subtitle="Staff see it only after you publish it."
+          close={reset}
+        >
+          <ValidatedForm
+            className="form-stack"
+            onSubmit={(e: React.FormEvent) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            <label className="form-field">
+              <span>Policy title</span>
+              <input
+                className="input"
+                required
+                placeholder="e.g. Information Security Policy"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+              />
+            </label>
+            <div className="form-two">
+              <label className="form-field">
+                <span>Category</span>
+                <input
+                  className="input"
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                />
+              </label>
+              <label className="form-field">
+                <span>Version</span>
+                <input
+                  className="input"
+                  value={form.version}
+                  onChange={(e) => setForm({ ...form, version: e.target.value })}
+                />
+              </label>
+            </div>
+            <label className="form-field">
+              <span>Policy content</span>
+              <textarea
+                className="input"
+                required
+                minLength={20}
+                placeholder="What people need to know, in plain words."
+                value={form.body}
+                onChange={(e) => setForm({ ...form, body: e.target.value })}
+              />
+              <small>{form.body.length} of 20,000 characters. At least 20.</small>
+            </label>
+            <div className="form-modal-actions">
+              <button className="button button-soft" type="button" onClick={reset}>
+                Cancel
+              </button>
+              <button className="button button-primary" type="submit" disabled={busy}>
+                {busy ? 'Saving…' : editingId ? 'Save changes' : 'Save as draft'}
+              </button>
+            </div>
+          </ValidatedForm>
+        </Modal>
+      )}
+    </>
   );
 }
 

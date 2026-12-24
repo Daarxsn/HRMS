@@ -1,174 +1,85 @@
+/* My attendance: today's one action, then the month with the chosen day beside it. */
 .titleActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
-/* Today: one status, one action. Same pattern as the home Today card. */
-.today.today {
+.today {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 18px 28px;
-  padding: 22px 24px;
+  gap: var(--space-5) var(--space-8);
 }
 
 .todayCopy {
-  flex: 1 1 320px;
+  flex: 1 1 340px;
   min-width: 0;
 }
 
 .todayCopy h2 {
-  margin: 10px 0 4px;
-  font-size: 22px;
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-section);
+  font-weight: 700;
+  line-height: var(--text-section-lh);
+}
+
+.todayCopy .todayTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The day drawn to scale: across the card for today, inside the panel for an earlier day. */
+.dayLine {
+  flex: 1 0 100%;
+  padding-top: var(--space-3);
+}
+
+.detail .dayLine {
+  margin-top: var(--space-4);
 }
 
 .todayCopy p {
   margin: 0;
-  font-size: 14px;
-  color: var(--color-text-muted);
+  color: var(--ui-text-muted);
+}
+
+.stage {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.actionError {
+  align-items: center;
+  margin-top: var(--space-3);
+}
+
+.actionError span {
+  flex: 1;
 }
 
 .todayActions {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.status i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.pending {
-  background: var(--badge-pending-bg);
-  color: var(--badge-pending-text);
-}
-
-.active {
-  background: var(--badge-active-bg);
-  color: var(--badge-active-text);
-}
-
-.neutral {
-  background: var(--badge-neutral-bg);
-  color: var(--badge-neutral-text);
+.todayActions > :global(.button) {
+  min-width: 200px;
+  min-height: var(--btn-lg);
 }
 
 .done {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 14px;
+  gap: var(--space-2);
   font-weight: 600;
-  color: var(--color-success);
-}
-
-/* History: month title + nav in one row, calendar below. */
-.history {
-  margin-top: 20px;
-}
-
-.historyHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.historyHead h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.monthNav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-@media (max-width: 640px) {
-  .todayActions {
-    align-items: stretch;
-    width: 100%;
-  }
-}
-
-/* Old dark-card rules paint this text white; the card is light now. */
-.today.today h2 {
-  color: var(--color-text) !important;
-}
-
-.today.today p {
-  color: var(--color-text-muted) !important;
-}
-
-.historyHead {
-  padding: 18px 20px 0;
-}
-
-/* Calendar: same-size plain cells; the dot carries the status. */
-.history :global(.history-day) {
-  height: 52px !important;
-  min-height: 0 !important;
-  background: var(--color-surface) !important;
-  border-color: var(--color-border) !important;
-  color: var(--color-text) !important;
-  box-shadow: none !important;
-  transform: none !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 4px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  outline: none !important;
-}
-
-.history :global(.history-day) span {
-  position: static !important;
-}
-
-.history :global(.history-day:focus-visible) {
-  outline: 2px solid var(--focus-ring) !important;
-  outline-offset: 2px !important;
-}
-
-.history :global(.history-blank) {
-  border-color: transparent !important;
-  background: transparent !important;
-}
-
-.history :global(.history-day.history-selected) {
-  border-color: var(--accent) !important;
-  box-shadow: inset 0 0 0 1px var(--accent) !important;
-}
-
-.history :global(.history-day.history-today) span {
-  font-weight: 700;
-  color: var(--accent-text);
-}
-
-.history :global(.dot-wfh),
-.history :global(.history-wfh) i {
-  background: var(--badge-info-text) !important;
+  color: var(--sem-success-fg);
 }
 
 /* A late arrival HR decides about. */
@@ -176,23 +87,238 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  margin: 10px 0;
-  color: var(--ui-text);
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-compact);
   overflow-wrap: anywhere;
 }
 
-/* Two short actions share one line on phones. */
-@media (max-width: 720px) {
-  .titleActions.titleActions {
-    display: flex;
-    flex-direction: row;
+.lateReview button {
+  margin-top: var(--space-2);
+}
+
+/* ---------- Month ---------- */
+
+.history {
+  overflow: hidden;
+}
+
+.historyHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.historyHead h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
+}
+
+.monthNav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.month {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+}
+
+.calendar {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.weekdays,
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.weekdays {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  text-align: center;
+  color: var(--ui-text-muted);
+}
+
+.loading {
+  grid-column: 1 / -1;
+  padding: var(--space-12);
+  text-align: center;
+}
+
+.day {
+  --tone: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 58px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--btn-radius);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--text-body);
+  font-weight: 500;
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+
+.day i,
+.legend i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.day:hover {
+  background: var(--ui-surface-muted);
+}
+
+.isToday {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.day[aria-pressed='true'] {
+  border-color: var(--accent-text);
+  background: var(--accent-subtle);
+}
+
+.toneDone {
+  --tone: var(--status-green);
+}
+
+.toneLate {
+  --tone: var(--status-yellow);
+}
+
+.toneAbsent {
+  --tone: var(--status-red);
+}
+
+.toneRemote {
+  --tone: var(--sem-info-fg);
+}
+
+.toneLeave {
+  --tone: var(--ui-text-muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ui-border);
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legend b {
+  font-weight: 700;
+  color: var(--ui-text);
+}
+
+.detail {
+  padding: var(--space-6);
+  border-left: 1px solid var(--ui-border);
+  background: var(--ui-row-hover);
+}
+
+.detail h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-subhead);
+  font-weight: 700;
+}
+
+.detail dl {
+  margin-top: var(--space-4);
+}
+
+.none {
+  margin: 0;
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+@media (max-width: 1100px) {
+  .month {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail {
+    border-top: 1px solid var(--ui-border);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .titleActions {
     width: 100%;
   }
 
-  .titleActions.titleActions > button {
+  .titleActions > button {
     flex: 1 1 0;
-    width: auto;
-    min-width: 0;
+    padding: 0 var(--space-2);
+  }
+
+  .todayActions {
+    flex: 1 1 100%;
+    align-items: stretch;
+  }
+
+  .historyHead {
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  }
+
+  .historyHead h2 {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+
+  .calendar {
+    padding: var(--space-4) var(--space-2);
+  }
+
+  .day {
+    height: 50px;
+  }
+
+  .legend {
+    padding: var(--space-4) var(--space-2) 0;
+  }
+
+  .detail {
+    padding: var(--space-5) var(--space-4);
+  }
+}
+
+@media (max-width: 350px) {
+  .historyHead {
+    flex-wrap: wrap;
+  }
+
+  .monthNav {
+    justify-content: space-between;
+    width: 100%;
   }
 }

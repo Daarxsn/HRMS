@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { RefreshCw, CircleAlert, ShieldCheck, Search, ChevronDown, FileClock } from 'lucide-react';
-import { get, formatDate, formatTime, initials } from '@/lib/api';
+import { RefreshCw, CircleAlert, Search, ChevronDown } from 'lucide-react';
+import { get, formatDate, formatTime, indiaDay } from '@/lib/api';
+import { readableIp, sentence } from '@/lib/words';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
@@ -65,9 +66,8 @@ export default function AuditClient() {
   return (
     <div className={styles.auditPage}>
       <PageTitle
-        eyebrow="A CLEAR ACCOUNT OF CHANGES"
         title="Audit trail"
-        description="A searchable, append-only account of important workspace changes."
+        description="Every sign-in, decision and settings change, newest first."
         action={
           <button
             type="button"
@@ -94,133 +94,82 @@ export default function AuditClient() {
           </button>
         </div>
       )}
-      <div className={`${styles.banner} audit-banner`}>
-        <div className="audit-banner-icon">
-          <ShieldCheck size={19} />
-        </div>
-        <div>
-          <b>Trust, with a record.</b>
-          <p>
-            Sign-ins, approvals, attendance and settings changes are recorded. Private attachment
-            contents and exact locations are not copied into this log.
-          </p>
-        </div>
-        <span>
-          {visible.length} of {logs.length} events
-        </span>
-      </div>
       <Card className={`${styles.tableCard} audit-table-card`}>
-        <div className="table-toolbar audit-toolbar">
+        <div className="fx-toolbar">
           <div className="search-box">
-            <Search size={15} />
+            <Search size={16} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search person, event or detail…"
+              placeholder="Search person, event or detail"
               aria-label="Search audit trail"
             />
           </div>
-          <div className="toolbar-right">
-            <div className="select-wrap select-small">
-              <select
-                value={eventFilter}
-                onChange={(e) => setEventFilter(e.target.value)}
-                aria-label="Filter audit logs by event type"
-              >
-                <option value="ALL">All events</option>
-                {events.map((event) => (
-                  <option value={event} key={event}>
-                    {String(event).replaceAll('_', ' ')}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} />
-            </div>
-            <span className="audit-retention">
-              <FileClock size={14} /> Append-only
-            </span>
+          <div className="select-wrap">
+            <select
+              value={eventFilter}
+              onChange={(e) => setEventFilter(e.target.value)}
+              aria-label="Filter audit logs by event type"
+            >
+              <option value="ALL">All events</option>
+              {events.map((event) => (
+                <option value={event} key={event}>
+                  {eventName(event)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
           </div>
+          <span className={`fx-toolbar-end ${styles.count}`}>
+            {visible.length === logs.length
+              ? `${logs.length} events`
+              : `${visible.length} of ${logs.length} events`}
+          </span>
         </div>
         <div className="table-scroll">
-          <table aria-label="System audit logs">
+          <table aria-label="System audit logs" className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">EVENT</th>
-                <th scope="col">WHO</th>
-                <th scope="col">WHAT CHANGED</th>
-                <th scope="col">NETWORK</th>
-                <th scope="col">WHEN</th>
+                <th scope="col">When</th>
+                <th scope="col">Who</th>
+                <th scope="col">What happened</th>
+                <th scope="col">Network</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="table-message">
+                  <td colSpan={4} className="table-message">
                     <Spinner />
                   </td>
                 </tr>
               ) : loadFailed ? (
                 <tr>
-                  <td colSpan={5}>
-                    <div className="admin-empty-recovery">
-                      <CircleAlert size={18} />
-                      <b>Audit trail unavailable</b>
-                      <span>
-                        We could not verify the latest recorded events. Refresh to try again.
-                      </span>
-                    </div>
+                  <td colSpan={4}>
+                    <Unavailable />
                   </td>
                 </tr>
               ) : visible.length ? (
                 visible.map((row) => (
                   <tr key={row.id}>
                     <td>
-                      <span className="audit-event">
-                        <i />
-                        {String(row.action || 'event')
-                          .replaceAll('_', ' ')
-                          .toLowerCase()}
-                      </span>
-                      <small className="table-subline">{row.entity_type}</small>
-                    </td>
-                    <td>
-                      <div className="person-cell">
-                        <span className="avatar avatar-table avatar-audit">
-                          {initials(row.actor_name || 'System')}
-                        </span>
-                        <span>
-                          <b>{row.actor_name || 'System'}</b>
-                          <small>{row.employee_code || 'Automated'}</small>
-                        </span>
-                      </div>
-                    </td>
-                    <td className="audit-details">
-                      {row.details && Object.keys(row.details).length
-                        ? Object.entries(row.details)
-                            .map(
-                              ([key, value]) =>
-                                String(key).replaceAll('_', ' ') +
-                                ': ' +
-                                (typeof value === 'object' ? JSON.stringify(value) : String(value)),
-                            )
-                            .join(' · ')
-                        : row.entity_id || '—'}
-                    </td>
-                    <td className="audit-ip">{row.ip_address || '—'}</td>
-                    <td>
-                      <b>
-                        {formatDate(String(row.created_at).slice(0, 10), {
-                          day: 'numeric',
-                          month: 'short',
-                        })}
-                      </b>
+                      {shortDay(row)}
                       <small className="table-subline">{formatTime(row.created_at)}</small>
                     </td>
+                    <td>
+                      <b>{row.actor_name || 'System'}</b>
+                      <small className="table-subline">{row.employee_code || 'Automatic'}</small>
+                    </td>
+                    <td>
+                      <b>{eventName(row.action)}</b>
+                      <Details row={row} />
+                    </td>
+                    <td className={styles.network}>{readableIp(row.ip_address) || '—'}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5}>
+                  <td colSpan={4}>
                     <div className="table-message">No audit events match this view.</div>
                   </td>
                 </tr>
@@ -228,7 +177,73 @@ export default function AuditClient() {
             </tbody>
           </table>
         </div>
+        <div className="fx-rows">
+          {loading ? (
+            <div className="loading-panel">
+              <Spinner />
+            </div>
+          ) : loadFailed ? (
+            <Unavailable />
+          ) : visible.length ? (
+            visible.map((row) => (
+              <div className="fx-row" key={'mobile-' + row.id}>
+                <b>{eventName(row.action)}</b>
+                <small className={styles.count}>{formatTime(row.created_at)}</small>
+                <p>
+                  {row.actor_name || 'System'}, {shortDay(row)}
+                </p>
+                <div className={styles.wide}>
+                  <Details row={row} />
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="table-message">No audit events match this view.</p>
+          )}
+        </div>
       </Card>
+    </div>
+  );
+}
+
+const eventName = (action: unknown) => sentence(String(action || 'event').replace(/^AUTH_/, ''));
+const shortDay = (row: any) =>
+  formatDate(indiaDay(String(row.created_at)), { day: 'numeric', month: 'short' });
+
+/** The recorded facts in words. Long ones, and record ids, open on request so nothing is left out. */
+function Details({ row }: { row: any }) {
+  const facts = Object.entries(row.details || {}).map(([key, value]): [string, string] => [
+    sentence(key.replace(/([a-z])([A-Z])/g, '$1_$2')),
+    typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '—'),
+  ]);
+  if (row.entity_id) facts.push([`${sentence(row.entity_type || 'record')} id`, row.entity_id]);
+  if (!facts.length) return null;
+  const readable = facts.filter(([key, value]) => !/ id$/i.test(key) && value.length <= 60);
+  return (
+    <details className={styles.details}>
+      <summary>
+        {readable.length
+          ? readable.map(([key, value]) => `${key}: ${value}`).join(', ')
+          : 'Show details'}
+      </summary>
+      <dl>
+        {facts.map(([key, value]) => (
+          <div key={key}>
+            <dt>{key}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+function Unavailable() {
+  return (
+    <div className="admin-empty-recovery">
+      <CircleAlert size={18} />
+      <b>Audit trail unavailable</b>
+      <span>We could not verify the latest recorded events. Refresh to try again.</span>
     </div>
   );
 }

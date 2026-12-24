@@ -1,7 +1,18 @@
 import type { Metadata } from 'next';
+import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import React from 'react';
 import './globals.css';
+import './system.css';
 import { AppProviders } from './providers';
+
+// Built into the site when it is compiled, so staff browsers never call Google for them.
+const sans = Plus_Jakarta_Sans({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
+const mono = JetBrains_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-figures',
+  preload: false,
+});
 
 export const metadata: Metadata = {
   title: 'Falchion Xeniaa · People Portal',
@@ -10,7 +21,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <meta name="theme-color" content="#931314" />

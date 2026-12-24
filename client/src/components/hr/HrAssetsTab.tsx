@@ -1,20 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
+import { Plus, Search } from 'lucide-react';
 import { patch, post } from '@/lib/api';
+import { Modal } from '@/components/ui/Modal';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import { Metric } from './EnterpriseShared';
-import styles from './HrAssetsTab.module.css';
+import styles from './hr.module.css';
 
 export function Assets({
   assets,
   people,
-  reload,
   runAction,
 }: {
   assets: any[];
   people: any[];
-  reload?: () => Promise<void>;
   runAction: (fn: () => Promise<any>) => Promise<void>;
 }) {
   const [form, setForm] = useState({
@@ -26,6 +26,7 @@ export function Assets({
   });
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
 
   const filteredAssets = assets.filter((a) =>
     (
@@ -56,140 +57,67 @@ export function Assets({
           notes: form.notes.trim(),
         });
         setForm({ tag: '', name: '', category: 'Laptop', serial: '', notes: '' });
+        setAdding(false);
       });
     } finally {
       setBusy(false);
     }
   };
 
+  const count = (status: string) => assets.filter((a) => a.status === status).length;
+
   return (
-    <div className={`${styles.grid} enterprise-grid`}>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Asset register</h2>
-            <p>Track equipment from available → assigned → repair → retired.</p>
-          </div>
-        </div>
-        <div className="enterprise-metrics">
-          <Metric label="Available" value={assets.filter((a) => a.status === 'AVAILABLE').length} />
-          <Metric label="Assigned" value={assets.filter((a) => a.status === 'ASSIGNED').length} />
-          <Metric label="Repair" value={assets.filter((a) => a.status === 'REPAIR').length} />
-          <Metric label="Retired" value={assets.filter((a) => a.status === 'RETIRED').length} />
-        </div>
+    <>
+      <section
+        className="fx-cluster"
+        aria-label="Assets by status"
+        style={{ '--cols': 4, '--cols-phone': 2 } as React.CSSProperties}
+      >
+        <Metric label="Available" tone="var(--status-green)" value={count('AVAILABLE')} />
+        <Metric label="Assigned" value={count('ASSIGNED')} />
+        <Metric label="In repair" tone="var(--status-yellow)" value={count('REPAIR')} />
+        <Metric label="Retired" value={count('RETIRED')} />
       </section>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>Register asset</h2>
-            <p>Create the asset before handing it over.</p>
+      <section className={`card ${styles.card}`}>
+        <div className="fx-toolbar">
+          <div className="search-box">
+            <Search size={16} />
+            <input
+              aria-label="Search assets"
+              placeholder="Search name, tag, serial or status"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <div className="fx-toolbar-end">
+            <button className="button button-primary" type="button" onClick={() => setAdding(true)}>
+              <Plus size={16} /> Add an asset
+            </button>
           </div>
         </div>
-        <ValidatedForm
-          className="form-stack"
-          onSubmit={(e: React.FormEvent) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <label className="enterprise-field-label">
-            Asset tag
-            <input
-              className="input"
-              aria-label="Asset tag"
-              placeholder="Asset tag"
-              required
-              value={form.tag}
-              onChange={(e) => setForm({ ...form, tag: e.target.value })}
-            />
-          </label>
-          <label className="enterprise-field-label">
-            Name
-            <input
-              className="input"
-              aria-label="Asset name"
-              placeholder="Name"
-              required
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </label>
-          <label className="enterprise-field-label">
-            Category
-            <input
-              className="input"
-              aria-label="Asset category"
-              placeholder="Category"
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-            />
-          </label>
-          <label className="enterprise-field-label">
-            Serial number (optional)
-            <input
-              className="input"
-              aria-label="Serial number"
-              placeholder="Serial number (optional)"
-              value={form.serial}
-              onChange={(e) => setForm({ ...form, serial: e.target.value })}
-            />
-          </label>
-          <label className="enterprise-field-label">
-            Notes (optional)
-            <textarea
-              className="input enterprise-textarea"
-              aria-label="Asset notes"
-              placeholder="Notes (optional: condition, accessories, warranty)"
-              maxLength={1000}
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            />
-          </label>
-          <button className="button button-primary" type="submit" disabled={busy}>
-            {busy ? 'Registering…' : 'Register asset'}
-          </button>
-        </ValidatedForm>
-      </section>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Inventory</h2>
-            <p>
-              {filteredAssets.length} of {assets.length} registered assets · assignment and
-              condition are tracked separately.
-            </p>
-          </div>
-          <span className="enterprise-heading-actions">Asset register</span>
-        </div>
-        <div className="enterprise-toolbar">
-          <input
-            className="input"
-            aria-label="Search assets"
-            placeholder="Search asset tag, name, serial or status"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        <div className={`${styles.table} enterprise-table`}>
-          <div className="enterprise-tr enterprise-th">
-            <span>Asset</span>
-            <span>Category</span>
-            <span>Assignee</span>
-            <span>Status</span>
-          </div>
-          {filteredAssets.map((a) => (
-            <div className="enterprise-tr enterprise-row" key={a.id}>
-              <span>
-                <b>{a.name}</b>
-                <small>
-                  {a.asset_tag} · {a.serial_number || 'No serial'}
-                </small>
-              </span>
-              <span>{a.category}</span>
-              <span>
+        {filteredAssets.length ? (
+          <ul
+            className={styles.rows}
+            style={
+              {
+                '--columns': 'minmax(0, 1.6fr) minmax(0, 1fr) 220px 160px',
+                '--columns-phone': '1fr 1fr',
+              } as React.CSSProperties
+            }
+          >
+            {filteredAssets.map((a) => (
+              <li key={a.id} className={styles.row}>
+                <span className={styles.wide}>
+                  <b>{a.name}</b>
+                  <small>
+                    {a.asset_tag}
+                    {a.serial_number && ', serial ' + a.serial_number}
+                  </small>
+                </span>
+                <span className={`${styles.muted} ${styles.wide}`}>{a.category}</span>
                 <select
-                  aria-label={'Assignee for ' + a.name}
-                  className="enterprise-select"
+                  aria-label={'Who has ' + a.name}
+                  className="input"
                   value={a.assigned_employee_id || ''}
                   onChange={async (e) => {
                     const assignedEmployeeId = e.target.value || null;
@@ -198,7 +126,7 @@ export function Assets({
                     );
                   }}
                 >
-                  <option value="">Unassigned</option>
+                  <option value="">No one</option>
                   {people
                     .filter((p) => p.status === 'ACTIVE' && p.role === 'EMPLOYEE')
                     .map((p) => (
@@ -207,11 +135,9 @@ export function Assets({
                       </option>
                     ))}
                 </select>
-              </span>
-              <span>
                 <select
-                  aria-label={'Status for ' + a.name}
-                  className="enterprise-select"
+                  aria-label={'Status of ' + a.name}
+                  className="input"
                   value={a.status}
                   onChange={async (e) => {
                     const status = e.target.value;
@@ -244,19 +170,84 @@ export function Assets({
                   <option value="REPAIR">In repair</option>
                   <option value="RETIRED">Retired</option>
                 </select>
-              </span>
-            </div>
-          ))}
-          {!filteredAssets.length && (
-            <div className="enterprise-empty-row">
-              {assets.length
-                ? 'No assets match your search.'
-                : 'No assets have been registered yet.'}
-            </div>
-          )}
-        </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.empty}>
+            {assets.length ? 'No assets match your search.' : 'No assets yet. Add the first one.'}
+          </p>
+        )}
       </section>
-    </div>
+      {adding && (
+        <Modal
+          title="Add an asset"
+          subtitle="Add it here first, then choose who has it."
+          close={() => setAdding(false)}
+        >
+          <ValidatedForm
+            className="form-stack"
+            onSubmit={(e: React.FormEvent) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            <label className="form-field">
+              <span>Asset tag</span>
+              <input
+                className="input"
+                required
+                value={form.tag}
+                onChange={(e) => setForm({ ...form, tag: e.target.value })}
+              />
+            </label>
+            <label className="form-field">
+              <span>Name</span>
+              <input
+                className="input"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </label>
+            <label className="form-field">
+              <span>Category</span>
+              <input
+                className="input"
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+              />
+            </label>
+            <label className="form-field">
+              <span>Serial number (optional)</span>
+              <input
+                className="input"
+                value={form.serial}
+                onChange={(e) => setForm({ ...form, serial: e.target.value })}
+              />
+            </label>
+            <label className="form-field">
+              <span>Notes (optional)</span>
+              <textarea
+                className="input"
+                placeholder="Condition, accessories, warranty"
+                maxLength={1000}
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              />
+            </label>
+            <div className="form-modal-actions">
+              <button className="button button-soft" type="button" onClick={() => setAdding(false)}>
+                Cancel
+              </button>
+              <button className="button button-primary" type="submit" disabled={busy}>
+                {busy ? 'Adding…' : 'Add asset'}
+              </button>
+            </div>
+          </ValidatedForm>
+        </Modal>
+      )}
+    </>
   );
 }
 

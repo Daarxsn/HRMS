@@ -51,7 +51,7 @@ export function CompleteDetails({ onSkip }: { onSkip?: () => void }) {
         <h1 id="complete-details-title">
           Welcome, {String(user.full_name || '').split(' ')[0] || 'there'}
         </h1>
-        <p>Please complete your details to continue.</p>
+        <p>Add these details to finish setting up your account.</p>
         <ValidatedForm className="form-stack" onSubmit={save}>
           <label className="form-field">
             <span>Phone number</span>

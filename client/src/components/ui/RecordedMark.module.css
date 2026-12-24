@@ -1,0 +1,46 @@
+.mark {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark circle,
+.mark path {
+  stroke-dasharray: 1;
+  animation: draw 420ms var(--ease-standard) both;
+}
+
+.mark circle {
+  stroke: var(--fx-gold);
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.mark path {
+  stroke: var(--sem-success-fg);
+  stroke-width: 3;
+  animation-duration: 240ms;
+  animation-delay: 180ms;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* The mark is feedback, so it still appears; only the drawing is skipped. */
+@media (prefers-reduced-motion: reduce) {
+  .mark circle,
+  .mark path {
+    animation: none;
+  }
+}

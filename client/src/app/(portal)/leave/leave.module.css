@@ -1,129 +1,131 @@
-.leaveBalanceGrid {
-  width: 100%;
+/* Leave: what you have left, then one form, then what you asked for. */
+
+.formCard form {
+  margin-top: var(--space-5);
 }
 
-.leaveUpcomingStrip {
-  width: 100%;
+.formCard form > button {
+  align-self: flex-start;
+  min-width: 200px;
 }
 
-.leaveLayout {
-  width: 100%;
+.note {
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
 }
 
-.leaveEncashmentCard.leaveEncashmentCard {
-  margin-top: 24px;
-  padding: 20px;
+.upcoming {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-feature);
+  background: var(--ui-surface);
 }
 
-.leaveEncashmentCard :global(.card-heading) {
-  margin-bottom: 16px;
+.upcoming h2 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.upcoming ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-compact);
+}
+
+.upcoming b {
+  margin-right: 6px;
+  font-weight: 600;
+}
+
+.upcoming span {
+  color: var(--ui-text-muted);
+}
+
+.leaveEncashmentCard {
+  margin-top: var(--space-8);
+  padding: var(--space-6);
 }
 
 .encashmentSpinnerWrap {
-  padding: 24px;
+  padding: var(--space-6);
   text-align: center;
-}
-
-.encashmentEligibleBox {
-  padding: 16px;
-  background: rgba(218, 175, 81, 0.08);
-  border-radius: 10px;
-  border: 1px solid var(--brand-gold, #daaf51);
 }
 
 .encashmentEligibleHead {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
   flex-wrap: wrap;
-  gap: 8px;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-5);
+  margin-bottom: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ui-border);
+  font-size: var(--text-compact);
 }
 
 .encashmentTenureLabel {
-  font-weight: 700;
-  color: var(--ui-text);
+  font-weight: 600;
 }
 
 .encashmentBalanceMeta {
-  font-size: 14px;
   color: var(--ui-text-muted);
+}
+
+.encashmentBalanceMeta b {
+  color: var(--ui-text);
 }
 
 .encashmentForm {
   display: grid;
-  grid-template-columns: 130px 1fr auto;
-  gap: 12px;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  gap: var(--space-3);
   align-items: end;
 }
 
-@media (max-width: 720px) {
-  .leaveEncashmentCard :global(.card-heading) {
-    flex-direction: column;
-    gap: 8px;
+.encashmentForm > button {
+  min-height: 42px;
+}
+
+.encashmentIneligibleBox {
+  padding: var(--space-4);
+  border-radius: var(--btn-radius);
+  background: var(--ui-surface-muted);
+}
+
+.encashmentIneligibleText {
+  margin: 0;
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.encashmentIneligibleText b {
+  color: var(--ui-text);
+}
+
+.encashmentHistoryTitle {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .formCard form > button {
+    align-self: stretch;
+  }
+
+  .leaveEncashmentCard {
+    padding: var(--space-5) var(--space-4);
   }
 
   .encashmentForm {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.encashmentIneligibleBox {
-  padding: 16px;
-  background: var(--ui-surface-muted);
-  border-radius: 10px;
-  border: 1px solid var(--ui-border);
-}
-
-.encashmentIneligibleText {
-  margin: 0;
-  color: var(--ui-text-muted);
-  font-size: 14px;
-}
-
-.encashmentHistoryWrap {
-  margin-top: 16px;
-}
-
-.encashmentHistoryTitle {
-  font-size: 14px;
-  font-weight: 700;
-  margin-bottom: 8px;
-}
-
-/* Leave rules: one plain list instead of a numbered policy card and a help card. */
-.rules {
-  align-self: start;
-  padding: 18px 20px;
-}
-
-.rules {
-  border-top: 3px solid var(--accent) !important;
-}
-
-.rules h3 {
-  margin: 0 0 10px;
-  font-size: 16px;
-}
-
-.rules ul {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--color-text-muted);
-}
-
-.rules b {
-  display: block;
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-/* Full day / first half / second half: the casual-sick switch, three columns wide. */
-div.halfSwitch {
-  grid-template-columns: repeat(3, 1fr);
 }

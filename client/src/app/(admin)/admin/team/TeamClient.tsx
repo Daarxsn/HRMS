@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ChevronDown, CircleAlert, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, CircleAlert, Plus, RefreshCw, Search, Lock, X } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { get, post, patch, put, formatDate, initials, assetUrl } from '@/lib/api';
 import { useApp, today, getToday } from '@/lib/app-context';
@@ -17,6 +17,12 @@ import { Drawer } from '@/components/ui/Drawer';
 import { StatusPill } from '@/components/ui/StatusPill';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './team.module.css';
+
+/** Their job in one line. "Employee" and "General" are only the form's defaults, so they add nothing. */
+const jobLine = (p: any) =>
+  [p.position || p.title, p.department]
+    .filter((part) => part && !['Employee', 'General'].includes(part))
+    .join(', ') || p.employee_code;
 
 export default function TeamClient() {
   const { user, notify } = useApp();
@@ -255,7 +261,6 @@ export default function TeamClient() {
   return (
     <div className={styles.teamPage}>
       <PageTitle
-        eyebrow="DIRECTORY"
         title="People"
         action={
           <Button icon={Plus} onClick={() => setAddOpen(true)}>
@@ -279,116 +284,105 @@ export default function TeamClient() {
         </div>
       )}
       <Card className={`${styles.tableCard} people-table-card`} aria-busy={loading}>
-        <div className="table-toolbar people-toolbar">
+        <div className="fx-toolbar">
           <div className="search-box">
             <Search size={16} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, ID, department…"
+              placeholder="Search name, ID or department"
               aria-label="Search people"
             />
           </div>
-          <div className="toolbar-right">
-            <div className="view-toggle">
+          <div className="select-wrap">
+            <select
+              aria-label="Filter people by status"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="ACTIVE">Working here</option>
+              <option value="INACTIVE">Inactive or left</option>
+              <option value="ALL">Everyone</option>
+            </select>
+            <ChevronDown size={14} />
+          </div>
+          <div className="fx-toolbar-end">
+            <span className={styles.count}>
+              {filtered.length} of {people.length}
+            </span>
+            <div className="fx-segments" role="group" aria-label="Layout">
               <button
-                className={view === 'cards' ? 'active' : ''}
+                type="button"
+                aria-pressed={view === 'cards'}
                 onClick={() => setViewMode('cards')}
                 aria-label="Cards view"
               >
                 Cards
               </button>
               <button
-                className={view === 'table' ? 'active' : ''}
+                type="button"
+                aria-pressed={view === 'table'}
                 onClick={() => setViewMode('table')}
                 aria-label="Table view"
               >
                 Table
               </button>
             </div>
-            <div className="select-wrap select-small">
-              <select
-                aria-label="Filter people by status"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              >
-                <option value="ALL">All people</option>
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive / left</option>
-              </select>
-              <ChevronDown size={14} />
-            </div>
           </div>
         </div>
         {view === 'cards' ? (
-          <div className={styles.cardGrid}>
-            {loading ? (
-              <div className="people-loading-grid">
-                <Spinner />
-              </div>
-            ) : filtered.length ? (
-              filtered.map((p) => {
+          loading ? (
+            <div className="loading-panel">
+              <Spinner />
+            </div>
+          ) : filtered.length ? (
+            <div className={styles.cardGrid}>
+              {filtered.map((p) => {
                 const photo = p.profile_photo_key
                   ? assetUrl('/admin/users/' + p.id + '/photo') + '?v=' + photoVersion
                   : null;
                 const info = roleInfo(p);
-                const isLocked = getRoleOptionsFor(p).length === 0;
-                const active = p.status === 'ACTIVE';
                 return (
                   <button
                     type="button"
-                    className={`${styles.person} ${active ? '' : styles.inactive}`}
+                    className={styles.person}
                     key={p.id}
                     onClick={() => selectPerson(p)}
                   >
-                    <span
-                      className={
-                        `avatar ${styles.personAvatar} ` +
-                        (info.avatarClass || (p.role === 'ADMIN' ? 'avatar-admin' : ''))
-                      }
-                    >
+                    <span className="avatar">
                       {photo ? <img src={photo} alt="" /> : initials(p.full_name)}
                     </span>
                     <span className={styles.personText}>
                       <b>{p.full_name}</b>
-                      <small>
-                        {p.position || p.title || 'Employee'} · {p.department || 'General'}
-                      </small>
+                      <small>{jobLine(p)}</small>
                     </span>
-                    {info.role !== 'EMPLOYEE' && (
-                      <span
-                        className={
-                          'role-chip ' +
-                          (info.className || '') +
-                          (isLocked ? ' role-locked-badge' : '')
-                        }
-                      >
-                        {info.label}
-                      </span>
+                    {p.status !== 'ACTIVE' ? (
+                      <StatusPill value={p.status} />
+                    ) : (
+                      info.role !== 'EMPLOYEE' && (
+                        <span className={styles.role}>
+                          {info.role === 'ADMIN' ? 'Admin' : info.label}
+                        </span>
+                      )
                     )}
-                    <span
-                      className={`${styles.dot} ${active ? styles.on : ''}`}
-                      role="img"
-                      aria-label={active ? 'Active' : 'Inactive'}
-                    />
                   </button>
                 );
-              })
-            ) : (
-              <div className="table-message">No people match your search.</div>
-            )}
-          </div>
+              })}
+            </div>
+          ) : (
+            <div className="table-message">No people match your search.</div>
+          )
         ) : (
           <div className="table-scroll">
             <table aria-label="Company employee directory">
               <thead>
                 <tr>
-                  <th scope="col">PERSON</th>
-                  <th scope="col">ROLE</th>
-                  <th scope="col">DEPARTMENT</th>
+                  <th scope="col">Person</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Department</th>
                   <th scope="col">WFH</th>
-                  <th scope="col">STATUS</th>
-                  <th scope="col">ACTIONS</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -415,24 +409,21 @@ export default function TeamClient() {
                             ? 'INTERN'
                             : 'EMPLOYEE';
                     return (
-                      <tr key={p.id} onClick={() => selectPerson(p)} className="table-row-click">
+                      <tr key={p.id} onClick={() => selectPerson(p)}>
                         <td>
                           <div className="person-cell">
                             <label
-                              className="table-avatar-photo"
+                              className={styles.photo}
+                              title="Change photo"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <span
-                                className={
-                                  'avatar avatar-table ' +
-                                  (info.avatarClass || (p.role === 'ADMIN' ? 'avatar-admin' : ''))
-                                }
-                              >
+                              <span className="avatar">
                                 {photo ? <img src={photo} alt="" /> : initials(p.full_name)}
                               </span>
                               <input
                                 type="file"
                                 accept="image/jpeg,image/png,image/webp"
+                                aria-label={'Change photo of ' + p.full_name}
                                 onChange={(e) => {
                                   const f = e.target.files?.[0];
                                   e.target.value = '';
@@ -442,7 +433,9 @@ export default function TeamClient() {
                               />
                             </label>
                             <span>
-                              <b>{p.full_name}</b>
+                              <button type="button" className="fx-row-open">
+                                {p.full_name}
+                              </button>
                               <small>{p.employee_code}</small>
                             </span>
                           </div>
@@ -450,19 +443,17 @@ export default function TeamClient() {
                         <td onClick={(e) => e.stopPropagation()}>
                           {isLocked ? (
                             <span
-                              className={
-                                'role-chip ' + (info.className || '') + ' role-locked-badge'
-                              }
+                              className={`${styles.role} role-locked-badge`}
                               title={
                                 p.role === 'SUPER_ADMIN' || p.user_type === 'SUPER_ADMIN'
-                                  ? 'Super Administrator accounts can only be modified by Super Administrators.'
-                                  : 'You cannot change your own administrative account role.'
+                                  ? 'Only a Super Admin can change this account.'
+                                  : 'You cannot change your own role.'
                               }
                             >
-                              <ShieldCheck size={12} /> {info.label}
+                              <Lock size={12} /> {info.label}
                             </span>
                           ) : (
-                            <div className="role-select-inline">
+                            <div className={`select-wrap ${styles.roleSelect}`}>
                               <select
                                 value={currentVal}
                                 onChange={(e) => {
@@ -480,7 +471,7 @@ export default function TeamClient() {
                                   </option>
                                 ))}
                               </select>
-                              <ChevronDown size={12} />
+                              <ChevronDown size={14} />
                             </div>
                           )}
                         </td>
@@ -533,11 +524,6 @@ export default function TeamClient() {
             </table>
           </div>
         )}
-        <div className="table-bottom">
-          <span>
-            Showing {filtered.length} of {people.length} people
-          </span>
-        </div>
       </Card>
       {selected && (
         <PersonDrawer
@@ -593,15 +579,15 @@ function RoleChangeConfirmModal({ person, targetRole, close, onConfirm, busy }: 
   const getImpactDescription = (newRole: string) => {
     switch (newRole) {
       case 'SUPER_ADMIN':
-        return 'Grants full root authority: company settings, geofence configuration, audit trails, and authority to promote or demote any administrative account.';
+        return 'A Super Admin can change office settings, read the audit trail and change anyone’s role, including other administrators.';
       case 'ADMIN':
-        return 'Grants standard administrative permissions: workforce management, attendance reviews, leave and WFH approvals, HR operations, and reporting.';
+        return 'An administrator can manage people, review attendance, decide leave and WFH requests, and use HR operations and reports.';
       case 'EMPLOYEE':
-        return 'Grants standard workforce workspace access: attendance check-in, leave requests, WFH requests, profile, and policy center access.';
+        return 'An employee can check in, ask for leave and WFH, and see their own profile and policies.';
       case 'INTERN':
-        return 'Grants intern workspace access: attendance check-in, policy center, and intern leave policy (max 1 day/month accrual; 0 Earned Leave).';
+        return 'An intern can check in and see policies. Intern leave rules apply: 1 day a month at most, and no earned leave.';
       default:
-        return 'Updates organizational permissions.';
+        return 'This changes what they can open.';
     }
   };
 
@@ -616,20 +602,16 @@ function RoleChangeConfirmModal({ person, targetRole, close, onConfirm, busy }: 
 
   return (
     <Modal
-      title="Confirm Role Change"
-      subtitle={'Updating organizational tier for ' + (person?.full_name || 'employee')}
+      title="Change this role?"
+      subtitle={`${person?.full_name}: ${current.label} to ${next.label}`}
       close={close}
     >
       <div className="form-stack">
         <div className="inline-alert alert-warning" role="alert">
           <div>
-            <strong>Privilege & Session Impact:</strong>
+            <strong>They will be signed out on every device.</strong>
             <p className={styles.modalNote}>
-              Changing <b>{person?.full_name}</b> from{' '}
-              <span className={'role-chip ' + (current.className || '')}>{current.label}</span> to{' '}
-              <span className={'role-chip ' + (next.className || '')}>{next.label}</span> will
-              immediately invalidate all active login sessions for this account. The user will be
-              required to sign in again to receive updated permissions.
+              {person?.full_name} has to sign in again to get the new access.
             </p>
           </div>
         </div>
@@ -643,7 +625,7 @@ function RoleChangeConfirmModal({ person, targetRole, close, onConfirm, busy }: 
             Cancel
           </Button>
           <Button type="button" onClick={handleConfirm} loading={busy}>
-            Confirm & update role
+            Change role
           </Button>
         </div>
       </div>
@@ -671,26 +653,20 @@ function DeactivateConfirmModal({ person, close, onConfirm, busy }: any) {
   };
 
   return (
-    <Modal
-      title="Deactivate employee account"
-      subtitle={'Revoking access for ' + (person?.full_name || 'employee')}
-      close={close}
-    >
+    <Modal title="Deactivate this account?" subtitle={person?.email} close={close}>
       <ValidatedForm className="form-stack" onSubmit={handleSubmit}>
         <div className="inline-alert alert-warning" role="alert">
           <div>
-            <strong>Important safeguard:</strong>
+            <strong>{person?.full_name} will be signed out now.</strong>
             <p className={styles.modalNote}>
-              Deactivating this account will immediately revoke all active sessions for{' '}
-              <b>{person?.full_name}</b> ({person?.email}). They will no longer be able to log in or
-              submit attendance and leave requests.
+              They cannot sign in, check in or ask for leave until you reactivate the account.
             </p>
           </div>
         </div>
         {error && <InlineError>{error}</InlineError>}
         <label className="form-field">
           <span>
-            To confirm, please type <strong>{person?.full_name}</strong> below:
+            Type <strong>{person?.full_name}</strong> to confirm
           </span>
           <input
             aria-label="Confirm employee full name"
@@ -803,9 +779,7 @@ function PersonDrawer({
         isOpen
         onClose={close}
         title={person.full_name}
-        subtitle={
-          (person.position || person.title || 'Employee') + ' · ' + (person.department || 'General')
-        }
+        subtitle={jobLine(person)}
         badge={<StatusPill value={person.status} />}
         footer={
           <>
@@ -839,25 +813,25 @@ function PersonDrawer({
         }
       >
         <div className={styles.profileTop}>
-          <span className={`avatar ${styles.drawerAvatar} ${info.avatarClass}`}>
+          <span className={`avatar ${styles.drawerAvatar}`}>
             {photo ? <img src={photo} alt="" /> : initials(person.full_name)}
           </span>
           <div>
-            <b>{person.employee_code}</b>
-            <small>{person.email}</small>
+            <b>{person.email}</b>
+            <small>{person.employee_code}</small>
           </div>
         </div>
 
         {left && (
           <p className={styles.leftNote} role="note">
-            <b>Left on {formatDate(left.last_working_date)}</b> ·{' '}
+            <b>Left on {formatDate(left.last_working_date)}.</b>{' '}
             {separationLabel(left.separation_type)}
-            {left.reason ? ' — ' + left.reason : ''}
+            {left.reason ? ': ' + left.reason : ''}
           </p>
         )}
         {openCase && (
           <p className={styles.muted}>
-            Exit in progress · last working day {formatDate(openCase.last_working_date)}
+            Exit in progress. Last working day: {formatDate(openCase.last_working_date)}.
           </p>
         )}
 
@@ -906,7 +880,7 @@ function PersonDrawer({
               <dd>{person.phone || '—'}</dd>
             </div>
             <div>
-              <dt>Late entries · 30d</dt>
+              <dt>Late in the last 30 days</dt>
               <dd>{person.late_count ?? 0}</dd>
             </div>
           </dl>
@@ -935,7 +909,7 @@ function PersonDrawer({
                   <div>
                     <b>{HISTORY_LABELS[h.event_type] || 'Update'}</b>
                     {(h.title || h.department) && (
-                      <span>{[h.title, h.department].filter(Boolean).join(' · ')}</span>
+                      <span>{[h.title, h.department].filter(Boolean).join(', ')}</span>
                     )}
                     {h.notes && <small>{h.notes}</small>}
                   </div>
@@ -1011,10 +985,10 @@ function PersonDrawer({
           </label>
         ) : (
           <p className={styles.muted}>
-            <span className={'role-chip ' + (info.className || '')}>{info.fullLabel}</span>{' '}
+            {info.fullLabel}.{' '}
             {isSelf
-              ? 'Self-privilege alteration is restricted.'
-              : 'Super Administrator accounts are protected.'}
+              ? 'You cannot change your own role.'
+              : 'Only a Super Admin can change this account.'}
           </p>
         )}
       </Drawer>
@@ -1062,7 +1036,7 @@ function JoiningDateField({ joined, busy, onSave }: any) {
       >
         Save date
       </Button>
-      <small>This changes their leave, so check the Earned Leave opening balance afterwards.</small>
+      <small>This changes their leave, so check the earned leave opening balance afterwards.</small>
     </div>
   );
 }
@@ -1141,7 +1115,7 @@ function RemoveEmployeeModal({ person, openCase, close, onDone }: any) {
   return (
     <Modal
       title="Remove employee"
-      subtitle={person.full_name + ' · ' + person.employee_code}
+      subtitle={`${person.full_name}, ${person.employee_code}`}
       close={close}
     >
       <ValidatedForm className="form-stack" onSubmit={submit}>
@@ -1261,7 +1235,7 @@ function LeaveSummary({ personId, personName, canEdit }: any) {
       await put('/admin/employees/' + encodeURIComponent(personId) + '/el-opening-balance', {
         days,
       });
-      notify(personName + '’s opening EL balance was updated.');
+      notify(personName + '’s opening earned leave balance was updated.');
       await load();
     } catch (err: any) {
       setSaveError(err.message || 'The opening balance could not be saved.');
@@ -1277,7 +1251,7 @@ function LeaveSummary({ personId, personName, canEdit }: any) {
 
   return (
     <section className={styles.leave} aria-label="Leave and attendance" aria-busy={loading}>
-      <h3>Leave &amp; attendance (this year)</h3>
+      <h3>Leave and attendance this year</h3>
       {error && (
         <>
           <InlineError>{error}</InlineError>
@@ -1291,11 +1265,11 @@ function LeaveSummary({ personId, personName, canEdit }: any) {
         <>
           <dl className={styles.stats}>
             <div>
-              <dt>EL left</dt>
+              <dt>Earned leave left</dt>
               <dd>{num(el.remaining)}</dd>
             </div>
             <div>
-              <dt>CL + SL left</dt>
+              <dt>Casual and sick left</dt>
               <dd>
                 {num(cs.remaining)} <small>of {num(cs.entitlement)}</small>
               </dd>
@@ -1308,8 +1282,8 @@ function LeaveSummary({ personId, personName, canEdit }: any) {
             </div>
           </dl>
           <p className={styles.muted}>
-            Opening {num(el.opening)} · Earned {num(el.accrued)} · Used {num(el.used)} · Encashed{' '}
-            {num(el.encashed)} · Pending {num(el.pending)}
+            Earned leave: opening {num(el.opening)}, earned {num(el.accrued)}, used {num(el.used)},
+            encashed {num(el.encashed)}, pending {num(el.pending)}.
           </p>
           <dl className={styles.stats}>
             <div>
@@ -1335,11 +1309,11 @@ function LeaveSummary({ personId, personName, canEdit }: any) {
           </dl>
           {canEdit && (
             <form className={styles.opening} onSubmit={saveOpening}>
-              <label htmlFor="el-opening-balance">Opening EL balance</label>
+              <label htmlFor="el-opening-balance">Opening earned leave balance</label>
               <div className={styles.openingRow}>
                 <input
                   id="el-opening-balance"
-                  className={`text-input ${styles.openingInput}`}
+                  className={`input ${styles.openingInput}`}
                   type="number"
                   inputMode="decimal"
                   min={0}
@@ -1554,7 +1528,7 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
             checked={values.wfhEnabled}
             onChange={(e) => set('wfhEnabled', e.target.checked)}
           />
-          <span>Enable WFH request access</span>
+          <span>Can ask to work from home</span>
         </label>
         <div className="form-modal-actions">
           <Button type="button" variant="soft" onClick={close}>

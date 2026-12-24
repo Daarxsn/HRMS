@@ -1,12 +1,119 @@
-.page {
-  display: grid;
+/* Deliberately plain: no decoration and no celebration on this page. */
+.form {
+  margin-top: var(--space-5);
 }
 
-.layout {
-  display: grid;
+.form > button {
+  align-self: flex-start;
+  min-width: 180px;
+}
+
+.anonymous {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--btn-radius);
+  background: var(--ui-surface-muted);
+  cursor: pointer;
+}
+
+.anonymous input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+
+.anonymous b {
+  display: block;
+  font-size: var(--text-compact);
+  font-weight: 600;
+}
+
+.anonymous small {
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+  color: var(--ui-text-muted);
 }
 
 .trackRow {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.trackRow input {
+  flex: 1;
+  min-width: 0;
+}
+
+.trackRow button {
+  min-height: 42px;
+}
+
+.trackRow + :global(.inline-alert) {
+  margin-top: var(--space-4);
+}
+
+.tracked {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--ui-border);
+}
+
+.tracked h3 {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-body);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tracked h4 {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: var(--text-compact);
+  font-weight: 600;
+}
+
+.tracked p {
+  margin: 0;
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+  color: var(--ui-text-muted);
+  white-space: pre-wrap;
+}
+
+.filed h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
+}
+
+.filed p {
+  max-width: 60ch;
+  margin: var(--space-2) 0 0;
+  color: var(--ui-text-muted);
+}
+
+.filed code {
+  display: block;
+  margin: var(--space-5) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--btn-radius);
+  background: var(--ui-surface-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.filed button {
+  margin-top: var(--space-5);
+}
+
+@media (max-width: 760px) {
+  .form > button {
+    align-self: stretch;
+  }
 }

@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -16,11 +15,14 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { get, post, formatTime } from '@/lib/api';
+import { get, post, formatDate, formatTime } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
 import { dayShare, isRemoteDay, lateArrivalNotice, lateDecisionLabels } from '@/lib/attendance-day';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { locationFailureMessage } from '@/lib/location';
+import { spanLabel, useNow } from '@/lib/day-time';
+import { DayLine } from '@/components/ui/DayLine';
+import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -46,6 +48,9 @@ export default function AttendanceClient() {
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionStage, setActionStage] = useState('');
+  // True only after the server has saved the action.
+  const [recorded, setRecorded] = useState(false);
+  const now = useNow();
   const [wfhData, setWfhData] = useState<{
     enabled: boolean;
     approvedToday: boolean;
@@ -196,6 +201,7 @@ export default function AttendanceClient() {
 
   const punch = async (type: 'check-in' | 'check-out', workLocation?: string) => {
     setActionBusy(true);
+    setRecorded(false);
     setActionError('');
     let method =
       type === 'check-out' && current?.check_in_method === 'WFH'
@@ -228,6 +234,7 @@ export default function AttendanceClient() {
         ...geo,
       });
       await load();
+      setRecorded(true);
       const successMessage =
         method === 'WIFI'
           ? 'Attendance recorded using approved office Wi-Fi.'
@@ -267,21 +274,19 @@ export default function AttendanceClient() {
         : 'Not checked in';
   const tone =
     statusLabel === 'In progress'
-      ? styles.active
+      ? 'status-success'
       : statusLabel === 'Not checked in'
-        ? styles.pending
-        : styles.neutral;
+        ? 'status-warning'
+        : '';
 
   return (
-    <>
+    <div className="fx-stack">
       <PageTitle
         eyebrow={new Intl.DateTimeFormat('en-IN', {
           weekday: 'long',
           day: 'numeric',
           month: 'long',
-        })
-          .format(new Date(today + 'T12:00:00'))
-          .toUpperCase()}
+        }).format(new Date(today + 'T12:00:00'))}
         title="Attendance"
         action={
           <div className={styles.titleActions}>
@@ -299,16 +304,17 @@ export default function AttendanceClient() {
         }
       />
       {error && <InlineError>{error}</InlineError>}
-      <Card className={`${styles.today} attendance-overview-card`}>
+      <section className={`${styles.today} fx-hero attendance-overview-card`}>
         <div className={styles.todayCopy}>
-          <span className={`${styles.status} ${tone}`}>
-            <i aria-hidden="true" /> {statusLabel}
+          <span className={`status ${tone}`}>
+            <i className="status-dot" aria-hidden="true" /> {statusLabel}
           </span>
-          <h2>
+          <h2 className={styles.todayTitle}>
+            {recorded && <RecordedMark />}
             {todayHoliday
               ? todayHoliday.name
               : statusLabel === 'Complete'
-                ? `Checked in ${formatTime(current.check_in_at)} · out ${formatTime(current.check_out_at)}`
+                ? `In at ${formatTime(current.check_in_at)}, out at ${formatTime(current.check_out_at)}`
                 : statusLabel === 'In progress'
                   ? `Checked in at ${formatTime(current.check_in_at)}`
                   : 'Not checked in yet'}
@@ -328,15 +334,20 @@ export default function AttendanceClient() {
             <LateReview row={current} intro={lateArrivalNotice} onExplain={setExplaining} />
           )}
           {actionStage && (
-            <small className="attendance-progress" role="status" aria-live="polite">
+            <small className={styles.stage} role="status" aria-live="polite">
               {actionStage}
             </small>
           )}
           {actionError && (
-            <div className="attendance-action-error" role="alert">
-              <CircleAlert size={15} />
+            <div className={`${styles.actionError} inline-alert alert-error`} role="alert">
+              <CircleAlert size={16} />
               <span>{actionError}</span>
-              <button type="button" onClick={() => setActionError('')} aria-label="Dismiss">
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setActionError('')}
+                aria-label="Dismiss"
+              >
                 <X size={14} />
               </button>
             </div>
@@ -375,7 +386,12 @@ export default function AttendanceClient() {
             </button>
           )}
         </div>
-      </Card>
+        {!todayHoliday && attendanceAvailable && (
+          <div className={styles.dayLine}>
+            <DayLine row={current} now={now} />
+          </div>
+        )}
+      </section>
       <AttendanceHistoryExplorer rows={rows} loading={loading} onExplain={setExplaining} />
       {correctionOpen && (
         <CorrectionModal
@@ -408,7 +424,7 @@ export default function AttendanceClient() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -558,137 +574,148 @@ function AttendanceHistoryExplorer({
     setMonth(new Date(year, monthNo + delta, 1));
     setSelected(new Date(year, monthNo + delta, 1).toISOString().slice(0, 10));
   };
-  const statusClass = (row: any) =>
-    row?.status ? String(row.status).toLowerCase().replaceAll('_', '-') : 'empty';
+  const dayTone = (row: any) =>
+    ({
+      ON_TIME: styles.toneDone,
+      LATE_ENTRY: styles.toneLate,
+      ABSENT: styles.toneAbsent,
+      WFH: styles.toneRemote,
+      ON_LEAVE: styles.toneLeave,
+    })[String(row?.status)] || '';
   const legend = [
-    { key: 'present', label: 'Present', count: counts.present },
-    { key: 'absent', label: 'Absent', count: counts.absent },
-    { key: 'wfh', label: 'Remote', count: counts.wfh },
-    { key: 'leave', label: 'Leave', count: counts.leave },
+    { key: 'present', label: 'Present', tone: styles.toneDone, count: counts.present },
+    { key: 'absent', label: 'Absent', tone: styles.toneAbsent, count: counts.absent },
+    { key: 'wfh', label: 'Remote', tone: styles.toneRemote, count: counts.wfh },
+    { key: 'leave', label: 'Leave', tone: styles.toneLeave, count: counts.leave },
   ];
   return (
-    <section className={`${styles.history} attendance-history-explorer`}>
-      <Card className="attendance-history-card">
-        <div className={styles.historyHead}>
-          <h2>
-            {new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(month)}
-          </h2>
-          <div className={styles.monthNav}>
-            <button className="icon-button" onClick={() => move(-1)} aria-label="Previous month">
-              <ChevronLeft size={18} />
-            </button>
-            <button
-              className="button button-soft button-small"
-              onClick={() => {
-                setMonth(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 1));
-                setSelected(today);
-              }}
-            >
-              This month
-            </button>
-            <button className="icon-button" onClick={() => move(1)} aria-label="Next month">
-              <ChevronRight size={18} />
-            </button>
-          </div>
+    <Card className={styles.history}>
+      <div className={styles.historyHead}>
+        <h2>
+          {new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(month)}
+        </h2>
+        <div className={styles.monthNav}>
+          <button className="icon-button" onClick={() => move(-1)} aria-label="Previous month">
+            <ChevronLeft size={18} />
+          </button>
+          <button
+            className="button button-soft button-small"
+            onClick={() => {
+              setMonth(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 1));
+              setSelected(today);
+            }}
+          >
+            This month
+          </button>
+          <button className="icon-button" onClick={() => move(1)} aria-label="Next month">
+            <ChevronRight size={18} />
+          </button>
         </div>
-        <div className="history-workspace">
-          <div className="history-calendar">
-            <div className="history-weekdays">
-              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
-                <span key={i}>{d}</span>
-              ))}
-            </div>
-            <div className="history-days">
-              {loading ? (
-                <div className="history-loading">
-                  <Spinner />
-                </div>
-              ) : (
-                cells.map((cell, i) =>
-                  cell ? (
-                    <button
-                      key={cell.date}
-                      type="button"
-                      className={`history-day history-${statusClass(cell.row)}${cell.date === selected ? ' history-selected' : ''}${cell.date === today ? ' history-today' : ''}`}
-                      onClick={() => setSelected(cell.date)}
-                      title={
-                        cell.row?.status ? StatusPillLabel(cell.row.status) : 'No attendance record'
-                      }
-                    >
-                      <span>{cell.day}</span>
-                      <i />
-                    </button>
-                  ) : (
-                    <span key={'empty-' + i} className="history-day history-blank" />
-                  ),
-                )
-              )}
-            </div>
-            <div className="history-legend">
-              {legend.map((item) => (
-                <span key={item.key}>
-                  <i className={`dot-${item.key}`} />
-                  <small>
-                    {item.label} <b>{item.count}</b>
-                  </small>
-                </span>
-              ))}
-            </div>
+      </div>
+      <div className={styles.month}>
+        <div className={styles.calendar}>
+          <div className={styles.weekdays} aria-hidden="true">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <span key={d}>{d}</span>
+            ))}
           </div>
-          <div className="history-detail">
-            <h3>
-              {new Intl.DateTimeFormat('en-IN', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-              }).format(selectedDate)}
-            </h3>
-            {selectedRow ? (
-              <>
-                <StatusPill value={selectedRow.status} />
-                {selectedRow.late_review && (
-                  // The card at the top of the page already asks about today.
-                  <LateReview
-                    row={selectedRow}
-                    onExplain={selected === today ? undefined : onExplain}
-                  />
-                )}
-                <div className="history-detail-list">
-                  <div>
-                    <small>Day type</small>
-                    <b>
-                      {selectedRow.check_in_method === 'WFH' || selectedRow.status === 'WFH'
-                        ? 'Remote'
-                        : 'Office'}
-                    </b>
-                  </div>
-                  <div>
-                    <small>Check-in</small>
-                    <b>{selectedRow.check_in_at ? formatTime(selectedRow.check_in_at) : '—'}</b>
-                  </div>
-                  <div>
-                    <small>Check-out</small>
-                    <b>
-                      {selectedRow.check_out_at
-                        ? formatTime(selectedRow.check_out_at)
-                        : selectedRow.check_in_at
-                          ? 'In progress'
-                          : '—'}
-                    </b>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="history-empty">
-                <CalendarDays size={18} />
-                <b>No attendance entry</b>
-                <small>Nothing was recorded on this day.</small>
+          <div className={styles.days}>
+            {loading ? (
+              <div className={styles.loading}>
+                <Spinner />
               </div>
+            ) : (
+              cells.map((cell, i) =>
+                cell ? (
+                  <button
+                    key={cell.date}
+                    type="button"
+                    className={`${styles.day} ${dayTone(cell.row)}${cell.date === today ? ` ${styles.isToday}` : ''}`}
+                    aria-pressed={cell.date === selected}
+                    aria-label={`${formatDate(cell.date, { day: 'numeric', month: 'long' })}, ${cell.row?.status ? StatusPillLabel(cell.row.status) : 'no record'}`}
+                    onClick={() => setSelected(cell.date)}
+                    title={
+                      cell.row?.status ? StatusPillLabel(cell.row.status) : 'No attendance record'
+                    }
+                  >
+                    <span>{cell.day}</span>
+                    <i />
+                  </button>
+                ) : (
+                  <span key={'empty-' + i} />
+                ),
+              )
             )}
           </div>
+          <div className={styles.legend}>
+            {legend.map((item) => (
+              <span key={item.key}>
+                <i className={item.tone} />
+                {item.label} <b>{item.count}</b>
+              </span>
+            ))}
+          </div>
         </div>
-      </Card>
-    </section>
+        <div className={styles.detail}>
+          <h3>
+            {new Intl.DateTimeFormat('en-IN', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+            }).format(selectedDate)}
+          </h3>
+          {selectedRow ? (
+            <>
+              <StatusPill value={selectedRow.status} />
+              {selectedRow.late_review && (
+                // The card at the top of the page already asks about today.
+                <LateReview
+                  row={selectedRow}
+                  onExplain={selected === today ? undefined : onExplain}
+                />
+              )}
+              {selectedRow.check_in_at && selected !== today && (
+                <div className={styles.dayLine}>
+                  <DayLine row={selectedRow} />
+                </div>
+              )}
+              <dl className="fx-facts">
+                <div>
+                  <dt>Day type</dt>
+                  <dd>
+                    {selectedRow.check_in_method === 'WFH' || selectedRow.status === 'WFH'
+                      ? 'Remote'
+                      : 'Office'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Check-in</dt>
+                  <dd>{selectedRow.check_in_at ? formatTime(selectedRow.check_in_at) : '—'}</dd>
+                </div>
+                <div>
+                  <dt>Check-out</dt>
+                  <dd>
+                    {selectedRow.check_out_at
+                      ? formatTime(selectedRow.check_out_at)
+                      : selectedRow.check_in_at
+                        ? 'In progress'
+                        : '—'}
+                  </dd>
+                </div>
+                {selectedRow.worked_minutes != null && (
+                  <div>
+                    <dt>Worked, after lunch</dt>
+                    <dd>{spanLabel(selectedRow.worked_minutes)}</dd>
+                  </div>
+                )}
+              </dl>
+            </>
+          ) : (
+            <p className={styles.none}>Nothing was recorded on this day.</p>
+          )}
+        </div>
+      </div>
+    </Card>
   );
 }
 

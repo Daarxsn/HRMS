@@ -1,3 +1,39 @@
-.loadingScreen {
-  min-height: 100vh;
+.line {
+  display: block;
+  width: 160px;
+  height: 2px;
+  margin: var(--space-4) 0 var(--space-2);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ui-border);
+}
+
+.line i {
+  display: block;
+  width: 45%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fx-gold);
+  animation: sweep 1.2s var(--ease-standard) infinite alternate;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-20%);
+  }
+  to {
+    transform: translateX(145%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line i {
+    width: 100%;
+    animation: none;
+  }
+}
+
+.loadingScreen b {
+  font-size: var(--text-subhead);
+  font-weight: 700;
 }

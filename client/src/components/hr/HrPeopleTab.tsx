@@ -1,10 +1,13 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { FileText, Plus, UserPlus } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { assetUrl, formatDate } from '@/lib/api';
-import { DetailList, Metric, Status, documentExpiry } from './EnterpriseShared';
-import styles from './HrPeopleTab.module.css';
+import { sentence } from '@/lib/words';
+import { DetailList, SectionHead, Status, documentExpiry } from './EnterpriseShared';
+import styles from './hr.module.css';
+
+const list = (...parts: any[]) => parts.filter(Boolean).join(', ');
 
 export function People({
   people,
@@ -24,6 +27,7 @@ export function People({
   openDocument: () => void;
 }) {
   const [q, setQ] = useState('');
+  const record = useRef<HTMLElement>(null);
   const filtered = useMemo(
     () =>
       people.filter((p) =>
@@ -35,173 +39,177 @@ export function People({
   );
   const employee = lifecycle?.employee;
 
+  const open = (id: string) => {
+    setSelectedId(id);
+    // On a narrow screen the record sits below the list, so bring it into view.
+    if (window.matchMedia('(max-width: 1080px)').matches)
+      record.current?.scrollIntoView({ block: 'start' });
+  };
+
   return (
-    <div className={`${styles.grid} enterprise-grid`}>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Employee lifecycle</h2>
-            <p>Durable people records beyond the basic directory.</p>
-          </div>
-          <div className="enterprise-heading-actions">
-            <span>{filtered.length} people</span>
+    <div className={styles.records}>
+      <section className={`card ${styles.card}`} aria-label="Choose a person">
+        <div className={styles.search}>
+          <div className="search-box">
+            <Search size={16} />
+            <input
+              aria-label="Search people by name, ID or email"
+              placeholder="Search name, ID or email"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
           </div>
         </div>
-        <div className="enterprise-toolbar">
-          <input
-            className="input"
-            aria-label="Search people by name, ID or email"
-            placeholder="Search name, ID or email"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
-        <div className={`${styles.table} enterprise-table`}>
-          <div className="enterprise-tr enterprise-th">
-            <span>Person</span>
-            <span>Position</span>
-            <span>Status</span>
-            <span>Joined</span>
-          </div>
-          {filtered.map((p) => (
-            <button
-              key={p.id}
-              className={'enterprise-tr enterprise-row ' + (selectedId === p.id ? 'selected' : '')}
-              onClick={() => setSelectedId(p.id)}
-            >
-              <span>
-                <b>{p.full_name}</b>
-                <small>
-                  {p.employee_code} · {p.email}
-                </small>
-              </span>
-              <span>{p.position || p.title || 'Employee'}</span>
-              <span>
-                <Status value={p.status} />
-              </span>
-              <span>{formatDate(p.joined_on)}</span>
-            </button>
-          ))}
-        </div>
+        {filtered.length ? (
+          <ul className={`${styles.rows} ${styles.people}`}>
+            {filtered.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className={styles.row}
+                  aria-current={selectedId === p.id}
+                  onClick={() => open(p.id)}
+                >
+                  <span>
+                    <b>{p.full_name}</b>
+                    <small>{p.employee_code}</small>
+                  </span>
+                  {p.status !== 'ACTIVE' && <Status value={p.status} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.empty}>No one matches your search.</p>
+        )}
       </section>
-      {employee && (
-        <section className="card enterprise-wide">
-          <div className="lifecycle-profile-head">
-            <div>
-              <div className="eyebrow">EMPLOYEE RECORD · {employee.employee_code}</div>
-              <h2>{employee.full_name}</h2>
-              <p>
-                {employee.position || employee.title || 'Employee'} ·{' '}
-                {employee.department || 'Unassigned'} · {employee.branch || 'Unassigned'}
-              </p>
-            </div>
-            <Status value={employee.status} />
+      <section className={`card ${styles.card} ${styles.record}`} ref={record} aria-live="polite">
+        {!employee ? (
+          <div className="loading-panel">
+            <span className="spinner" /> Opening the record…
           </div>
-          <div className="enterprise-metrics lifecycle-metrics">
-            <Metric label="Email" value={employee.email} />
-            <Metric label="Joined" value={formatDate(employee.joined_on)} />
-            <Metric
-              label="Probation"
-              value={employee.probation_end_date ? formatDate(employee.probation_end_date) : '—'}
-            />
-            <Metric label="Onboarding" value={(lifecycle.onboardingProgress?.percent || 0) + '%'} />
-          </div>
-          <div className="enterprise-action-grid">
-            <button className="button button-soft" onClick={openHistory}>
-              <Plus size={16} /> Lifecycle event
-            </button>
-            <button className="button button-soft" onClick={openContact}>
-              <UserPlus size={16} /> Emergency contact
-            </button>
-            <button className="button button-soft" onClick={openDocument}>
-              <FileText size={16} /> HR document
-            </button>
-          </div>
-          <div className={`${styles.detailGrid} enterprise-detail-grid`}>
-            <DetailList
-              title="Employment history"
-              rows={lifecycle.history || []}
-              empty="No lifecycle events recorded."
-              render={(r) => (
-                <>
-                  <b>{r.event_type.replaceAll('_', ' ')}</b>
-                  <small>
-                    {formatDate(r.effective_date)} · {r.title || '—'}{' '}
-                    {r.department ? '· ' + r.department : ''}
-                  </small>
-                  {r.notes && <p>{r.notes}</p>}
-                </>
+        ) : (
+          <>
+            <SectionHead
+              title={employee.full_name}
+              note={list(
+                employee.position || employee.title || 'Employee',
+                employee.department,
+                employee.branch,
               )}
-            />
-            <DetailList
-              title="Emergency contacts"
-              rows={lifecycle.contacts || []}
-              empty="No emergency contacts."
-              render={(r) => (
-                <>
-                  <b>
-                    {r.contact_name} · {r.relationship}
-                  </b>
-                  <small>
-                    {r.phone}
-                    {r.email ? ' · ' + r.email : ''}
-                    {r.is_primary ? ' · Primary' : ''}
-                  </small>
-                </>
-              )}
-            />
-            <DetailList
-              title="HR documents"
-              rows={lifecycle.documents || []}
-              empty="No HR documents uploaded."
-              render={(r) => {
-                const expiry = documentExpiry(r.expires_on);
-                return (
+            >
+              <Status value={employee.status} />
+            </SectionHead>
+            <dl className={styles.facts}>
+              <div>
+                <dt>Employee ID</dt>
+                <dd>{employee.employee_code}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd>{employee.email}</dd>
+              </div>
+              <div>
+                <dt>Joined</dt>
+                <dd>{employee.joined_on ? formatDate(employee.joined_on) : 'Not set'}</dd>
+              </div>
+              <div>
+                <dt>Probation ends</dt>
+                <dd>
+                  {employee.probation_end_date
+                    ? formatDate(employee.probation_end_date)
+                    : 'Not set'}
+                </dd>
+              </div>
+              <div>
+                <dt>Onboarding</dt>
+                <dd>{lifecycle.onboardingProgress?.percent || 0}% done</dd>
+              </div>
+            </dl>
+            <div className={styles.files}>
+              <DetailList
+                title="Employment history"
+                rows={lifecycle.history || []}
+                empty="Nothing recorded yet."
+                add={openHistory}
+                addLabel="Add to employment history"
+                render={(r) => (
                   <>
-                    <b>{r.title}</b>
-                    <small>
-                      {r.document_type} · {expiry.label}
-                    </small>
-                    {expiry.state !== 'none' && (
-                      <span className={'document-expiry document-expiry-' + expiry.state}>
-                        {expiry.state === 'expired'
-                          ? 'Expired'
-                          : expiry.state === 'urgent'
-                            ? 'Action needed'
-                            : expiry.state === 'soon'
-                              ? 'Expiring soon'
-                              : 'In date'}
-                      </span>
-                    )}
-                    {r.original_filename && (
-                      <a
-                        href={assetUrl('/enterprise/admin/documents/' + r.id)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Open document
-                      </a>
-                    )}
+                    <b>{sentence(r.event_type)}</b>
+                    <small>{list(formatDate(r.effective_date), r.title, r.department)}</small>
+                    {r.notes && <p>{r.notes}</p>}
                   </>
-                );
-              }}
-            />
-            <DetailList
-              title="Assigned assets"
-              rows={lifecycle.assets || []}
-              empty="No assigned assets."
-              render={(r) => (
-                <>
-                  <b>{r.name}</b>
-                  <small>
-                    {r.asset_tag} · {r.category} · {r.serial_number || 'No serial'}
-                  </small>
-                </>
-              )}
-            />
-          </div>
-        </section>
-      )}
+                )}
+              />
+              <DetailList
+                title="Emergency contacts"
+                rows={lifecycle.contacts || []}
+                empty="No contact yet."
+                add={openContact}
+                addLabel="Add an emergency contact"
+                render={(r) => (
+                  <>
+                    <b>{r.contact_name}</b>
+                    <small>{list(r.relationship, r.is_primary && 'primary contact')}</small>
+                    <small>{list(r.phone, r.email)}</small>
+                  </>
+                )}
+              />
+              <DetailList
+                title="HR documents"
+                rows={lifecycle.documents || []}
+                empty="No documents yet."
+                add={openDocument}
+                addLabel="Add an HR document"
+                render={(r) => {
+                  const expiry = documentExpiry(r.expires_on);
+                  return (
+                    <>
+                      <b>{r.title}</b>
+                      <small>
+                        {sentence(r.document_type)}.{' '}
+                        <span
+                          className={
+                            ['expired', 'urgent'].includes(expiry.state) ? styles.overdue : ''
+                          }
+                        >
+                          {expiry.label}
+                        </span>
+                      </small>
+                      {r.original_filename && (
+                        <a
+                          href={assetUrl('/enterprise/admin/documents/' + r.id)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open document
+                        </a>
+                      )}
+                    </>
+                  );
+                }}
+              />
+              <DetailList
+                title="Assigned assets"
+                rows={lifecycle.assets || []}
+                empty="Nothing assigned."
+                render={(r) => (
+                  <>
+                    <b>{r.name}</b>
+                    <small>
+                      {list(
+                        r.asset_tag,
+                        r.category,
+                        r.serial_number && 'serial ' + r.serial_number,
+                      )}
+                    </small>
+                  </>
+                )}
+              />
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }

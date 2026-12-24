@@ -1,19 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  MapPin,
-  CircleAlert,
-  RefreshCw,
-  Sun,
-  Check,
-  ArrowUpRight,
-  ShieldCheck,
-} from 'lucide-react';
+import { CircleAlert, RefreshCw, Check, ArrowUpRight } from 'lucide-react';
 import { get, post, patch, formatTime } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
-import { Card } from '@/components/ui/Card';
+import { Card, CardHeading } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { InlineError } from '@/components/ui/InlineError';
@@ -97,16 +89,10 @@ export default function OutClient() {
   };
 
   return (
-    <>
+    <div className="fx-stack">
       <PageTitle
-        eyebrow="A LIGHTWEIGHT RECORD"
         title="Out of office"
         description="Let your team know when you step out and when you’re back."
-        action={
-          <span className="policy-chip">
-            <MapPin size={14} /> No location tracking
-          </span>
-        }
       />
       {error && <InlineError>{error}</InlineError>}
       {loadError && (
@@ -124,120 +110,88 @@ export default function OutClient() {
           </button>
         </div>
       )}
-      <div className={`${styles.outLayout} out-layout`} aria-busy={loading}>
-        <Card className={`${styles.outMainCard} out-main-card`}>
-          <div className={`out-state-illustration${exit ? ' out-state-active' : ''}`}>
-            <div className="out-sun">
-              <Sun size={25} />
+      <div className="fx-split out-layout" aria-busy={loading}>
+        <section className={`${styles.main} fx-hero`}>
+          {loading ? (
+            <div className="employee-page-loading" role="status">
+              <Spinner />
+              <span>Checking today’s attendance and exit status…</span>
             </div>
-            <div className="out-path path-one" />
-            <div className="out-path path-two" />
-            <div className="out-person">
-              <span />
-              <i />
-            </div>
-          </div>
-          <div className="out-card-content">
-            {loading && (
-              <div className="employee-page-loading" role="status">
-                <Spinner />
-                <span>Checking today’s attendance and exit status…</span>
-              </div>
-            )}
-            <span className={`out-state-label${exit ? ' is-out' : ''}`}>
-              <i className="pulse-dot" />
-              {exit ? 'CURRENTLY AWAY' : 'ON YOUR WORKDAY'}
+          ) : (
+            <span className={`status ${exit ? 'status-warning' : 'status-success'}`}>
+              <i className="status-dot" aria-hidden="true" />
+              {exit ? 'Away' : 'At work'}
             </span>
-            <h2>{exit ? 'We’ll see you back soon.' : 'Stepping out for a bit?'}</h2>
-            <p>
-              {exit
-                ? `You stepped out at ${formatTime(exit.left_at)}. When you return, close this record so your day stays clear.`
-                : 'Record a short exit for appointments or errands. This does not pause attendance or collect your location.'}
-            </p>
-            {exit ? (
-              <Button
-                onClick={back}
-                loading={busy}
-                disabled={loading || Boolean(loadError)}
-                icon={Check}
-              >
-                I’m back
-              </Button>
-            ) : (
-              <>
-                <label className="form-field out-reason">
-                  <span>Optional note for your team</span>
-                  <input
-                    type="text"
-                    maxLength={500}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder="For example: appointment, lunch, quick errand"
-                  />
-                </label>
-                <Button
-                  onClick={start}
-                  loading={busy}
-                  disabled={
-                    loading ||
-                    Boolean(loadError) ||
-                    !attendance?.check_in_at ||
-                    Boolean(attendance?.check_out_at) ||
-                    Boolean(exit)
-                  }
-                  icon={ArrowUpRight}
-                >
-                  Record a temporary exit
-                </Button>
-                {!attendance?.check_in_at && (
-                  <small className="out-hint">
-                    Check in for today before creating an out record.
-                  </small>
-                )}
-              </>
-            )}
-          </div>
-        </Card>
-        <Card className={`${styles.outExplainer} out-explainer`}>
-          <span className="side-card-icon">
-            <ShieldCheck size={18} />
-          </span>
-          <h3>A record, not a tracker.</h3>
+          )}
+          <h2>
+            {exit ? `You stepped out at ${formatTime(exit.left_at)}` : 'Stepping out for a bit?'}
+          </h2>
           <p>
-            We keep just the time you left and returned. No continuous location checks, no
-            background monitoring, and no effect on your attendance totals.
+            {exit
+              ? 'Tap “I’m back” when you return, so your day stays clear.'
+              : 'Record a short exit for an appointment or errand. Your attendance keeps running.'}
           </p>
-          <div className="exit-timeline">
-            {exit ? (
-              <>
-                <div className="exit-time-row">
-                  <i className="exit-timeline-dot dot-exit" />
-                  <span>Stepped out</span>
-                  <b>{formatTime(exit.left_at)}</b>
-                </div>
-                <div className="exit-time-row">
-                  <i className="exit-timeline-dot dot-return" />
-                  <span>Return</span>
-                  <b>Waiting for you</b>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="exit-time-row">
-                  <i className="exit-timeline-dot dot-exit" />
-                  <span>Temporary exit</span>
-                  <b>Not started</b>
-                </div>
-                <div className="exit-time-row">
-                  <i className="exit-timeline-dot dot-return" />
-                  <span>Return</span>
-                  <b>Recorded when you’re back</b>
-                </div>
-              </>
-            )}
-          </div>
+          {exit ? (
+            <Button
+              onClick={back}
+              loading={busy}
+              disabled={loading || Boolean(loadError)}
+              icon={Check}
+            >
+              I’m back
+            </Button>
+          ) : (
+            <>
+              <label className="form-field">
+                <span>
+                  Note for your team <small>(optional)</small>
+                </span>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="For example: appointment, lunch, quick errand"
+                />
+              </label>
+              <Button
+                onClick={start}
+                loading={busy}
+                disabled={
+                  loading ||
+                  Boolean(loadError) ||
+                  !attendance?.check_in_at ||
+                  Boolean(attendance?.check_out_at) ||
+                  Boolean(exit)
+                }
+                icon={ArrowUpRight}
+              >
+                Record a temporary exit
+              </Button>
+              {!loading && !attendance?.check_in_at && (
+                <small>Check in for today before you record an exit.</small>
+              )}
+            </>
+          )}
+        </section>
+        <Card className="fx-panel">
+          <CardHeading title="What is recorded" />
+          <dl className="fx-rules">
+            <div>
+              <dt>Two times</dt>
+              <dd>When you left and when you came back. Nothing else.</dd>
+            </div>
+            <div>
+              <dt>No location tracking</dt>
+              <dd>Your location is not checked while you are out.</dd>
+            </div>
+            <div>
+              <dt>No effect on your hours</dt>
+              <dd>An exit does not change your attendance totals.</dd>
+            </div>
+          </dl>
         </Card>
       </div>
-    </>
+    </div>
   );
 }

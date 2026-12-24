@@ -2,8 +2,15 @@
 
 import React, { useEffect, useState } from 'react';
 import { assetUrl, formatDate, get, post } from '@/lib/api';
-import { EnterpriseModal, Status } from './EnterpriseShared';
-import styles from './HrLearningTab.module.css';
+import { DeclineModal, LoadError, SectionHead, Status } from './EnterpriseShared';
+import styles from './hr.module.css';
+
+const FILTERS = [
+  ['ALL', 'All'],
+  ['PENDING', 'Waiting'],
+  ['APPROVED', 'Approved'],
+  ['REJECTED', 'Declined'],
+];
 
 export function AdminLearningClaimsTab({
   runAction,
@@ -12,18 +19,20 @@ export function AdminLearningClaimsTab({
 }) {
   const [claims, setClaims] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [filter, setFilter] = useState('ALL');
   const [rejectionModal, setRejectionModal] = useState<any>(null);
-  const [rejectionReason, setRejectionReason] = useState('');
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await get(
         '/enterprise/admin/learning/claims' + (filter !== 'ALL' ? `?status=${filter}` : ''),
       );
       setClaims(res.claims || []);
-    } catch {
+    } catch (e: any) {
+      setError(e.message || 'The claims could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -41,173 +50,120 @@ export function AdminLearningClaimsTab({
       });
       await load();
       setRejectionModal(null);
-      setRejectionReason('');
     });
   };
 
   return (
-    <div className={`${styles.grid} enterprise-grid`}>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Learning & Development Reimbursement Claims</h2>
-            <p>
-              Review course, certification, and workshop claims against the ₹24,000/yr annual
-              allowance.
-            </p>
-          </div>
-          <div
-            className={`${styles.chips} enterprise-toolbar-chips`}
-            style={{ display: 'flex', gap: '8px' }}
-          >
-            {['ALL', 'PENDING', 'APPROVED', 'REJECTED'].map((s) => (
+    <>
+      <section className={`card ${styles.card}`}>
+        <SectionHead
+          title="Learning claims"
+          note="Courses, certificates and workshops, up to ₹24,000 a person each year."
+        >
+          <div className="fx-segments" role="group" aria-label="Show claims">
+            {FILTERS.map(([value, label]) => (
               <button
-                key={s}
+                key={value}
                 type="button"
-                className={`button button-small ${filter === s ? 'button-primary' : 'button-soft'}`}
-                onClick={() => setFilter(s)}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
               >
-                {s}
+                {label}
               </button>
             ))}
           </div>
-        </div>
+        </SectionHead>
         {loading ? (
           <div className="loading-panel">
             <span className="spinner" /> Loading claims…
           </div>
+        ) : error ? (
+          <LoadError message={error} retry={() => void load()} />
         ) : claims.length === 0 ? (
-          <div className="enterprise-empty-row">No learning reimbursement claims found.</div>
+          <p className={styles.empty}>
+            {filter === 'ALL' ? 'No one has sent a claim yet.' : 'No claims here.'}
+          </p>
         ) : (
-          <div className="table-scroll">
-            <table aria-label="Learning reimbursement claims queue">
-              <thead>
-                <tr>
-                  <th scope="col">Employee</th>
-                  <th scope="col">Title & Provider</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Invoice</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Submitted</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {claims.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <b>{c.full_name}</b>
-                      <div className="table-subline">
-                        {c.employee_code} · {c.department || 'General'}
-                      </div>
-                    </td>
-                    <td>
-                      <b>{c.title}</b>
-                      <div className="table-subline">
-                        {c.provider}
-                        {c.notes ? ` · Note: ${c.notes}` : ''}
-                      </div>
-                    </td>
-                    <td>
-                      <b style={{ color: 'var(--ui-accent-text)' }}>
-                        ₹{Number(c.amount_inr).toLocaleString('en-IN')}
-                      </b>
-                    </td>
-                    <td>
-                      {c.invoice_attachment_id ? (
-                        <a
-                          className="button button-soft button-small"
-                          href={assetUrl(`/files/${c.invoice_attachment_id}`)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          View receipt
-                        </a>
-                      ) : (
-                        <span className="table-subline">None attached</span>
-                      )}
-                    </td>
-                    <td>
-                      <Status value={c.status} />
-                    </td>
-                    <td>{formatDate(c.created_at)}</td>
-                    <td>
-                      {c.status === 'PENDING' ? (
-                        <div className={styles.actionRow} style={{ display: 'flex', gap: '6px' }}>
-                          <button
-                            className="button button-primary button-small"
-                            type="button"
-                            onClick={() => void review(c.id, 'APPROVED')}
-                          >
-                            Approve
-                          </button>
-                          <button
-                            className="button button-danger button-small"
-                            type="button"
-                            onClick={() => {
-                              setRejectionModal(c);
-                              setRejectionReason('');
-                            }}
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="table-subline">
-                          {c.status === 'APPROVED'
-                            ? `Reviewed ${formatDate(c.reviewed_at)}`
-                            : c.rejection_reason || 'Rejected'}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul
+            className={styles.rows}
+            style={
+              {
+                '--columns': 'minmax(0, 1fr) minmax(0, 1.6fr) 100px 190px',
+                '--columns-phone': 'minmax(0, 1fr) auto',
+              } as React.CSSProperties
+            }
+          >
+            {claims.map((c) => (
+              <li key={c.id} className={styles.row}>
+                <span>
+                  <b>{c.full_name}</b>
+                  <small>Sent {formatDate(c.created_at)}</small>
+                </span>
+                <span className={styles.wide}>
+                  {c.title}
+                  <small>
+                    {c.provider}
+                    {c.notes && `. ${c.notes}`}
+                  </small>
+                  {c.invoice_attachment_id ? (
+                    <a
+                      className="table-action"
+                      href={assetUrl(`/files/${c.invoice_attachment_id}`)}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Open the receipt for ${c.title}`}
+                    >
+                      Open receipt
+                    </a>
+                  ) : (
+                    <small>No receipt attached</small>
+                  )}
+                </span>
+                <span className={styles.amount}>
+                  ₹{Number(c.amount_inr).toLocaleString('en-IN')}
+                </span>
+                {c.status === 'PENDING' ? (
+                  <span className={`${styles.actions} ${styles.end} ${styles.wide}`}>
+                    <button
+                      className="button button-soft button-small"
+                      type="button"
+                      aria-label={`Decline ${c.full_name}’s claim`}
+                      onClick={() => setRejectionModal(c)}
+                    >
+                      Decline
+                    </button>
+                    <button
+                      className="button button-primary button-small"
+                      type="button"
+                      aria-label={`Approve ${c.full_name}’s claim`}
+                      onClick={() => void review(c.id, 'APPROVED')}
+                    >
+                      Approve
+                    </button>
+                  </span>
+                ) : (
+                  <span className={styles.wide}>
+                    <Status value={c.status} />
+                    <small>
+                      {c.status === 'APPROVED' ? formatDate(c.reviewed_at) : c.rejection_reason}
+                    </small>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
-
       {rejectionModal && (
-        <EnterpriseModal
-          title={`Reject L&D Claim · ${rejectionModal.title}`}
+        <DeclineModal
+          title="Decline this claim?"
+          subtitle={`${rejectionModal.title}, from ${rejectionModal.full_name}`}
+          placeholder="e.g. The receipt cannot be read."
           close={() => setRejectionModal(null)}
-        >
-          <div className="form-stack">
-            <p>
-              Provide a rejection reason so <b>{rejectionModal.full_name}</b> understands why the
-              claim could not be processed:
-            </p>
-            <textarea
-              className="input"
-              aria-label="Rejection reason"
-              placeholder="e.g. Receipt unreadable, non-accredited provider, or beyond eligible scope."
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-            />
-            <div
-              className={styles.modalFooter}
-              style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}
-            >
-              <button
-                className="button button-soft"
-                type="button"
-                onClick={() => setRejectionModal(null)}
-              >
-                Cancel
-              </button>
-              <button
-                className="button button-danger"
-                type="button"
-                onClick={() => void review(rejectionModal.id, 'REJECTED', rejectionReason)}
-              >
-                Confirm rejection
-              </button>
-            </div>
-          </div>
-        </EnterpriseModal>
+          confirm={(reason) => review(rejectionModal.id, 'REJECTED', reason)}
+        />
       )}
-    </div>
+    </>
   );
 }
 

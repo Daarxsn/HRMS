@@ -1,8 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { FileText, RefreshCw } from 'lucide-react';
+import { CircleAlert, FileText, RefreshCw } from 'lucide-react';
 import { assetUrl, formatDate, get } from '@/lib/api';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { PageTitle } from '@/components/ui/PageTitle';
+import { Spinner } from '@/components/ui/Spinner';
+import { sentence } from '@/lib/words';
 import { Status } from '@/components/hr/EnterpriseShared';
 import styles from './documents.module.css';
 
@@ -29,55 +33,43 @@ export function EmployeeDocumentsPage() {
   }, []);
 
   return (
-    <div className={`${styles.page} enterprise-page`}>
-      <div className="page-title">
-        <div>
-          <div className="eyebrow">YOUR HR RECORDS</div>
-          <h1>My documents</h1>
-          <p>View and download employment documents HR has shared with your profile.</p>
-        </div>
-        <div className="page-title-action">
+    <div className="fx-stack">
+      <PageTitle title="My documents" description="Employment documents HR has shared with you." />
+      {error && (
+        <div className="employee-page-error" role="alert">
+          <CircleAlert size={16} />
+          <span>{error}</span>
           <button
-            className="button button-soft"
+            className="button button-soft button-small"
             type="button"
             onClick={() => void load()}
             disabled={loading}
           >
-            <RefreshCw size={16} />
-            {loading ? ' Refreshing…' : ' Refresh'}
+            <RefreshCw size={14} />
+            {loading ? 'Refreshing…' : 'Retry documents'}
           </button>
         </div>
-      </div>
-      {error && (
-        <div className="inline-error" role="alert">
-          {error}
-        </div>
       )}
-      <section className={`${styles.card} card`}>
-        <div className="card-heading">
-          <div>
-            <h2>Personal documents</h2>
-            <p>Only documents assigned to your employee profile are shown here.</p>
-          </div>
-          <span className="mini-status">
-            {documents.length} document{documents.length === 1 ? '' : 's'}
-          </span>
+      <section className="card table-card" aria-busy={loading}>
+        <div className={styles.head}>
+          <h2>Personal documents</h2>
+          {!loading && documents.length > 0 && (
+            <span className="fx-count">
+              {documents.length} document{documents.length === 1 ? '' : 's'}
+            </span>
+          )}
         </div>
         {loading ? (
-          <div className="empty-state">
-            <p>Loading your documents…</p>
+          <div className="loading-panel" role="status">
+            <Spinner />
+            <span>Loading your documents…</span>
           </div>
         ) : documents.length === 0 ? (
-          <div className="empty-state">
-            <span className="empty-icon">
-              <FileText size={21} />
-            </span>
-            <h3>No documents available yet</h3>
-            <p>
-              Documents shared by HR will appear here. Contact HR if you need a copy of a contract
-              or payslip.
-            </p>
-          </div>
+          <EmptyState
+            icon={FileText}
+            title="No documents available yet"
+            body="Documents shared by HR will appear here. Contact HR if you need a copy of a contract or payslip."
+          />
         ) : (
           <div className="table-scroll">
             <table aria-label="Employee documents library">
@@ -88,7 +80,7 @@ export function EmployeeDocumentsPage() {
                   <th scope="col">Status</th>
                   <th scope="col">Issued</th>
                   <th scope="col">Expires</th>
-                  <th scope="col">Access</th>
+                  <th scope="col">File</th>
                 </tr>
               </thead>
               <tbody>
@@ -98,7 +90,7 @@ export function EmployeeDocumentsPage() {
                       <b>{doc.title}</b>
                       {doc.description && <div className="table-subline">{doc.description}</div>}
                     </td>
-                    <td>{String(doc.document_type || 'OTHER').replaceAll('_', ' ')}</td>
+                    <td>{sentence(doc.document_type || 'OTHER')}</td>
                     <td>
                       <Status value={doc.status} />
                     </td>
@@ -106,7 +98,7 @@ export function EmployeeDocumentsPage() {
                     <td>{doc.expires_on ? formatDate(doc.expires_on) : '—'}</td>
                     <td>
                       <a
-                        className="button button-soft"
+                        className="button button-soft button-small"
                         href={assetUrl(
                           '/enterprise/employee/documents/' + encodeURIComponent(doc.id),
                         )}

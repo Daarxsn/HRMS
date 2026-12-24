@@ -1,3 +1,22 @@
 .noAccess {
-  position: relative;
+  display: grid;
+  justify-items: center;
+  max-width: 480px;
+  margin: 12vh auto 0;
+  text-align: center;
+}
+
+.noAccess svg {
+  color: var(--ui-text-muted);
+}
+
+.noAccess h2 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+}
+
+.noAccess p {
+  margin: 0 0 var(--space-6);
+  color: var(--ui-text-muted);
 }

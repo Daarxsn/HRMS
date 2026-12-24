@@ -8,8 +8,6 @@ import {
   Check,
   CalendarDays,
   CircleAlert,
-  ClipboardCheck,
-  Clock3,
   Fingerprint,
   House,
   LogIn,
@@ -17,7 +15,6 @@ import {
   Megaphone,
   Plus,
   RefreshCw,
-  Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { get, post, formatDate, formatTime, initials } from '@/lib/api';
@@ -30,6 +27,10 @@ import { PageTitle } from '@/components/ui/PageTitle';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import ValidatedForm from '@/components/ui/ValidatedForm';
+import { useNow } from '@/lib/day-time';
+import { DayLine } from '@/components/ui/DayLine';
+import { RecordedMark } from '@/components/ui/RecordedMark';
+import { PresenceCurve } from './PresenceCurve';
 import styles from './admin-home.module.css';
 
 // The Overview's entrance plays once per session, not on every return to the page.
@@ -77,7 +78,7 @@ function requestTypeLabel(item: any): string {
   if (item.type === 'leave') {
     const days = Number(item.days);
     const span = item.half_day ? 'half day' : days > 0 ? `${days} day${days === 1 ? '' : 's'}` : '';
-    return span ? `Leave · ${span}` : 'Leave';
+    return span ? `Leave, ${span}` : 'Leave';
   }
   if (item.type === 'wfh') return 'WFH';
   if (item.type === 'correction') return 'Attendance correction';
@@ -100,6 +101,8 @@ function AdminSelfAttendanceCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attendanceProgress, setAttendanceProgress] = useState('');
+  const [recorded, setRecorded] = useState(false);
+  const now = useNow();
   const calendarLoaded = useRef(false);
   const remoteCheckInAvailable = Boolean(user?.wfh_enabled);
 
@@ -149,6 +152,7 @@ function AdminSelfAttendanceCard() {
 
   const punch = async (type: 'check-in' | 'check-out', workLocationOverride?: string) => {
     setBusy(true);
+    setRecorded(false);
     setError('');
     try {
       let geo: any = {};
@@ -183,6 +187,7 @@ function AdminSelfAttendanceCard() {
         ...geo,
       });
       await load();
+      setRecorded(true);
       const message =
         method === 'WIFI'
           ? 'Attendance recorded using approved office Wi-Fi.'
@@ -214,19 +219,23 @@ function AdminSelfAttendanceCard() {
   const checkedOut = Boolean(row?.check_out_at);
   const tone = holiday || checkedOut ? styles.neutral : checkedIn ? styles.active : styles.pending;
   const summary = holiday
-    ? `${holiday.name || 'Office holiday'} · attendance not expected`
+    ? `${holiday.name || 'Office holiday'}, attendance not expected`
     : checkedOut
-      ? `Checked in ${formatTime(row.check_in_at)} · out ${formatTime(row.check_out_at)}`
+      ? `Checked in at ${formatTime(row.check_in_at)}, out at ${formatTime(row.check_out_at)}`
       : checkedIn
-        ? `Checked in ${formatTime(row.check_in_at)}${row.check_in_method === 'WFH' ? ' · WFH' : ''}`
+        ? `Checked in at ${formatTime(row.check_in_at)}${row.check_in_method === 'WFH' ? ' from home' : ''}`
         : loading
           ? 'Loading…'
-          : 'Not checked in yet · report 9:00–9:30 AM';
+          : 'Not checked in yet. Report 9:00–9:30 AM';
 
   // One line: who you are today, and the single action that fits.
   return (
     <section className={styles.duty} aria-label="Your attendance">
-      <span className={`${styles.selfDot} ${tone}`} aria-hidden="true" />
+      {recorded ? (
+        <RecordedMark />
+      ) : (
+        <span className={`${styles.selfDot} ${tone}`} aria-hidden="true" />
+      )}
       <div className={styles.selfText}>
         <b>Your attendance</b>
         <span>{summary}</span>
@@ -285,12 +294,18 @@ function AdminSelfAttendanceCard() {
           )}
         </div>
       )}
+      {!holiday && checkedIn && (
+        <div className={styles.selfDay}>
+          <DayLine row={row} now={now} />
+        </div>
+      )}
     </section>
   );
 }
 
 export default function AdminHomeClient() {
   const { user, notify } = useApp();
+  const now = useNow();
   const [data, setData] = useState<any>(null);
   const [approvals, setApprovals] = useState<any[]>([]);
   const [activity, setActivity] = useState<any[]>([]);
@@ -402,7 +417,9 @@ export default function AdminHomeClient() {
   const presentCount = stats.present || 0;
   const onTimeCount = stats.onTime ?? 0;
   const lateCount = stats.late ?? 0;
-  const otherPresent = Math.max(0, presentCount - onTimeCount - lateCount);
+  const atWork = (data?.recent || []).filter(
+    (row: any) => row.check_in_at && !row.check_out_at,
+  ).length;
   const awayCount = data?.officeHoliday ? 0 : Math.max(0, headcount - presentCount);
   const statsReady = !loading && adminSections.dashboard;
   const share = (value: unknown) =>
@@ -449,7 +466,7 @@ export default function AdminHomeClient() {
             day: 'numeric',
             month: 'long',
             year: 'numeric',
-          }).toUpperCase()}
+          })}
           title={`${adminGreeting}, ${user?.full_name?.split(' ')[0] || ''}.`}
           action={
             <div className={styles.titleActions}>
@@ -464,31 +481,20 @@ export default function AdminHomeClient() {
         />
         <AdminSelfAttendanceCard />
       </section>
-      <div className="admin-mobile-command-strip" aria-label="Admin quick actions">
-        <Link href="/admin/attendance">
-          <Fingerprint size={17} />
-          <span>Attendance</span>
+      {/* On phones: the pages the bottom bar has no room for. */}
+      <nav className={`${styles.shortcuts} admin-mobile-command-strip`} aria-label="More pages">
+        <Link href="/admin/reports">Reports</Link>
+        <Link href="/admin/hr" aria-label="HR operations">
+          HR
         </Link>
-        <Link href="/admin/approvals">
-          <ClipboardCheck size={17} />
-          <span>
-            Requests{stats.pending > 0 ? <i>{stats.pending > 9 ? '9+' : stats.pending}</i> : null}
-          </span>
-        </Link>
-        <Link href="/admin/team">
-          <Users size={17} />
-          <span>People</span>
-        </Link>
-        <Link href="/admin/reports">
-          <Activity size={17} />
-          <span>Reports</span>
-        </Link>
-      </div>
+        <Link href="/admin/calendar">Holidays</Link>
+        {canOpenSettings && <Link href="/admin/settings">Settings</Link>}
+      </nav>
       {healthIssues.length > 0 && (
         <div className={styles.healthWarning} role="status">
           <CircleAlert size={16} />
           <span>
-            <b>System health:</b> {healthIssues.join(' · ')}.
+            <b>System health:</b> {healthIssues.join(' and ')}.
           </span>
           {canOpenSettings && (
             <Link className="text-link" href="/admin/settings">
@@ -503,7 +509,7 @@ export default function AdminHomeClient() {
             <h2 id="workplace-pulse-heading">Workplace pulse</h2>
             <p className={styles.updated}>
               {data?.officeHoliday
-                ? `${data.holidayName || 'Office holiday'} · attendance not expected`
+                ? `${data.holidayName || 'Office holiday'}, attendance not expected`
                 : lastUpdated
                   ? 'Updated ' +
                     new Intl.DateTimeFormat('en-IN', {
@@ -578,24 +584,20 @@ export default function AdminHomeClient() {
             <h3>Today at Pune HQ</h3>
             <p>
               {data?.officeHoliday
-                ? `${data.holidayName || 'Office closed'} · attendance not expected.`
-                : 'Standard hours 9:00 AM — 6:00 PM'}
+                ? `${data.holidayName || 'Office closed'}, attendance not expected.`
+                : 'Standard hours 9 am to 6 pm'}
             </p>
-          </div>
-          <div
-            className={`${styles.presenceBar}${statsReady ? ' ' + styles.barReady : ''}`}
-            role="img"
-            aria-label={`${presentCount} of ${headcount} checked in: ${onTimeCount} on time, ${lateCount} late, ${awayCount} not checked in`}
-          >
-            {onTimeCount > 0 && (
-              <i className={styles.segOnTime} style={{ flexGrow: onTimeCount }} />
+            {statsReady && !data?.officeHoliday && (
+              <p className={styles.atWork}>
+                <b>{atWork}</b> at work now
+              </p>
             )}
-            {lateCount > 0 && <i className={styles.segLate} style={{ flexGrow: lateCount }} />}
-            {otherPresent > 0 && (
-              <i className={styles.segOther} style={{ flexGrow: otherPresent }} />
-            )}
-            {awayCount > 0 && <i className={styles.segAway} style={{ flexGrow: awayCount }} />}
           </div>
+          {statsReady && !data?.officeHoliday && (
+            <div className={styles.presenceChart}>
+              <PresenceCurve rows={data?.recent || []} headcount={headcount} now={now} />
+            </div>
+          )}
           <dl className={styles.legend}>
             <div>
               <dt>
@@ -635,7 +637,7 @@ export default function AdminHomeClient() {
                     <b>{row.full_name}</b>
                     <small>
                       Out since {formatTime(row.left_at)}
-                      {row.reason ? ` · ${row.reason}` : ''}
+                      {row.reason ? `, ${row.reason}` : ''}
                     </small>
                   </span>
                 </li>
@@ -682,21 +684,13 @@ export default function AdminHomeClient() {
                     className={`${styles.queueRow} ${styles[urgency.level]}`}
                     href="/admin/approvals"
                   >
-                    <span className={styles.queueIcon} aria-hidden="true">
-                      {item.type === 'leave' ? (
-                        <CalendarDays size={16} />
-                      ) : item.type === 'wfh' ? (
-                        <House size={16} />
-                      ) : item.type === 'correction' ? (
-                        <Fingerprint size={16} />
-                      ) : (
-                        <Clock3 size={16} />
-                      )}
+                    <span className="avatar" aria-hidden="true">
+                      {initials(item.full_name)}
                     </span>
                     <span className={styles.queueText}>
                       <b>{item.full_name}</b>
                       <small>
-                        {requestTypeLabel(item)} ·{' '}
+                        {requestTypeLabel(item)},{' '}
                         {formatDate(item.date, { day: 'numeric', month: 'short' })}
                       </small>
                     </span>
@@ -754,7 +748,7 @@ export default function AdminHomeClient() {
                   <span>
                     <b>{sentenceCase(item.action)}</b>
                     <small>
-                      {item.actor_name || 'System'} ·{' '}
+                      {item.actor_name || 'System'},{' '}
                       {formatDate(String(item.created_at).slice(0, 10), {
                         day: 'numeric',
                         month: 'short',

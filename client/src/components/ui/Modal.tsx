@@ -17,6 +17,11 @@ export function Modal({
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  // The latest close, so a parent that redraws while someone types does not move their cursor.
+  const closeNow = useRef(close);
+  useEffect(() => {
+    closeNow.current = close;
+  });
 
   useEffect(() => {
     const previous = document.activeElement;
@@ -35,7 +40,7 @@ export function Modal({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        close();
+        closeNow.current();
         return;
       }
       if (event.key === 'Tab' && modalRef.current) {
@@ -63,7 +68,7 @@ export function Modal({
       if (previous instanceof HTMLElement) previous.focus();
       window.scrollTo(0, scrollY);
     };
-  }, [close]);
+  }, []);
 
   return (
     <div

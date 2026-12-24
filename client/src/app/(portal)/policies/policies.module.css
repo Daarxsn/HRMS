@@ -1,29 +1,127 @@
-.page {
-  display: grid;
-}
-
-.filterBar {
+.head {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
-  margin: 16px 0 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--ui-border);
 }
 
-.policyList {
-  display: grid;
+.progress {
+  flex: 1 1 260px;
+  max-width: 420px;
 }
 
-/* One swipeable row on phones, so the first policy is not a screen further down. */
-@media (max-width: 720px) {
-  .filterBar {
-    flex-wrap: nowrap;
-    margin-inline: -16px;
-    padding-inline: 16px;
-    overflow-x: auto;
-    scrollbar-width: none;
+.head h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
+}
+
+.head p {
+  margin: 2px 0 0;
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.filter {
+  width: 220px;
+}
+
+.policy + .policy {
+  border-top: 1px solid var(--ui-border);
+}
+
+.policy summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 72px;
+  padding: var(--space-3) var(--space-6);
+  list-style: none;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+
+.policy summary::-webkit-details-marker {
+  display: none;
+}
+
+.policy summary:hover {
+  background: var(--ui-row-hover);
+}
+
+.policy summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.policy summary > svg {
+  flex: 0 0 auto;
+  color: var(--ui-text-muted);
+  transition: transform var(--dur-micro) var(--ease-standard);
+}
+
+.policy[open] summary > svg {
+  transform: rotate(90deg);
+}
+
+.policy summary > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.policy summary b {
+  display: block;
+  font-weight: 600;
+}
+
+.policy summary small,
+.body small {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  color: var(--ui-text-muted);
+}
+
+.body {
+  padding: 0 var(--space-6) var(--space-6) calc(var(--space-6) + 18px + var(--space-4));
+}
+
+.body p {
+  max-width: 72ch;
+  margin: 0;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.body > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  margin-top: var(--space-5);
+}
+
+@media (max-width: 760px) {
+  .head,
+  .policy summary {
+    padding-inline: var(--space-4);
   }
 
-  .filterBar > button {
-    flex: none;
+  .policy summary {
+    gap: var(--space-3);
+  }
+
+  .filter {
+    width: 100%;
+  }
+
+  .body {
+    padding: 0 var(--space-4) var(--space-5);
+  }
+
+  .body button {
+    width: 100%;
   }
 }

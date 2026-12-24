@@ -1,34 +1,293 @@
-.mainStage.mainStage {
-  width: 100%;
-  background: transparent;
+/* Holidays: the month on the left, the whole year as a list on the right. */
+.month,
+.list {
+  overflow: hidden;
 }
 
-.holidaySection {
-  width: 100%;
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 68px;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.head h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
+}
+
+.head > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.head > :global(.fx-count) {
+  padding-right: var(--space-2);
+}
+
+.updating {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-size: var(--text-caption);
+  color: var(--ui-text-muted);
+}
+
+.fixed {
+  --tone: var(--accent-text);
+  --wash: var(--accent-subtle);
+}
+
+.floating {
+  --tone: var(--fx-gold);
+  --wash: rgba(218, 175, 81, 0.13);
+}
+
+.weekdays,
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.weekdays {
+  padding: var(--space-3) 0;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.weekdays span {
+  padding-left: var(--space-3);
+}
+
+/* Hairlines are the border colour showing through the 1px gaps. */
+.days {
+  gap: 1px;
+  border-block: 1px solid var(--ui-border);
+  background: var(--ui-border);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 92px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--ui-surface);
+}
+
+.day b {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -6px;
+  border-radius: 50%;
+  font-size: var(--text-compact);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text);
+}
+
+.day.sunday b {
+  color: var(--ui-text-muted);
+}
+
+.day.today b {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.day.fixed,
+.day.floating {
+  background: linear-gradient(var(--wash), var(--wash)), var(--ui-surface);
+  box-shadow: inset 0 2px 0 var(--tone);
+}
+
+.day small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ui-text);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  color: var(--ui-text-muted);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legend i {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--tone);
+}
+
+.list ul {
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
+}
+
+.list time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 34px;
+  padding-bottom: 3px;
+  border-bottom: 2px solid var(--tone);
+  line-height: 1.2;
+}
+
+.list time b {
+  font-size: var(--text-subhead);
+  font-variant-numeric: tabular-nums;
+}
+
+.list li small {
+  font-size: var(--text-caption);
+  color: var(--ui-text-muted);
+}
+
+.list li > div:not(.rowActions) {
+  flex: 1;
+  min-width: 0;
+}
+
+.list li > div > b {
+  display: block;
+  font-size: var(--text-compact);
+  font-weight: 600;
+}
+
+.past b,
+.past time b {
+  color: var(--ui-text-muted);
+}
+
+.past time {
+  border-bottom-color: var(--ui-border);
+}
+
+.earlier {
+  border-top: 1px solid var(--ui-border);
+}
+
+.earlier:first-child {
+  border-top: 0;
+}
+
+.earlier summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-6);
+  font-size: var(--text-compact);
+  font-weight: 600;
+  color: var(--ui-text-muted);
+  list-style: none;
+  cursor: pointer;
+}
+
+.earlier summary::-webkit-details-marker {
+  display: none;
+}
+
+.earlier summary:hover {
+  color: var(--ui-text);
+}
+
+.earlier summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.earlier summary svg {
+  transition: transform var(--dur-micro) var(--ease-standard);
+}
+
+.earlier[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.next {
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  font-size: var(--text-caption);
+  font-weight: 600;
 }
 
 .rowActions {
   display: flex;
-  gap: 6px;
-  align-items: center;
 }
 
-.deleteButton {
-  color: var(--red, #e53e3e);
-}
+@media (max-width: 760px) {
+  .head,
+  .legend {
+    padding-left: var(--space-4);
+  }
 
-.deleteAlert {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
+  .list li {
+    padding-inline: var(--space-4) var(--space-3);
+  }
 
-.deleteAlertIcon {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
+  .weekdays {
+    text-align: center;
+  }
 
-.deleteAlertCopy {
-  margin: 4px 0 0;
-  font-size: 14px;
+  .weekdays span {
+    padding: 0;
+  }
+
+  /* No room for names in the squares; the list under the month has them. */
+  .day {
+    align-items: center;
+    min-height: 52px;
+    padding: var(--space-2) 0;
+  }
+
+  .day b {
+    margin: 0;
+  }
+
+  .day small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
 }

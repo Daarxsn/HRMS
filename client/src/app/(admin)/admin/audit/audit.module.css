@@ -1,11 +1,77 @@
 .auditPage {
-  display: block;
-}
-
-.banner {
-  display: flex;
+  display: grid;
+  gap: var(--space-5);
 }
 
 .tableCard {
   overflow: hidden;
+}
+
+.count {
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.table td {
+  vertical-align: top;
+}
+
+.table td:nth-child(3) {
+  width: 52%;
+}
+
+.network {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+}
+
+.details summary {
+  max-width: 64ch;
+  color: var(--ui-text-muted);
+  font-size: var(--text-compact);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.details summary:hover {
+  color: var(--ui-text);
+}
+
+.details dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--btn-radius);
+  background: var(--ui-surface-muted);
+}
+
+.details dl > div {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--space-3);
+  font-size: var(--text-caption);
+}
+
+.details dt {
+  color: var(--ui-text-muted);
+}
+
+.details dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .details dl > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }

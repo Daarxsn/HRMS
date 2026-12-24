@@ -1,34 +1,39 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  RefreshCw,
-  ClipboardCheck,
-  CircleAlert,
-  Search,
-  CheckCheck,
-  CalendarDays,
-  House,
-  Timer,
-  Clock3,
-  Calendar,
-  FileText,
-  Download,
-  Check,
-  X,
-} from 'lucide-react';
+import { RefreshCw, CircleAlert, Search, CheckCheck, Paperclip, Check, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { get, post, formatDate, formatTime, toTimeInputValue } from '@/lib/api';
+import { get, post, formatDate, formatTime, initials, toTimeInputValue } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { InlineError } from '@/components/ui/InlineError';
+import { leaveLabel } from '@/lib/words';
 import { Modal } from '@/components/ui/Modal';
 import { LateDecisionModal } from '@/components/hr/LateDecisionModal';
 import { lateDecisionLabels } from '@/lib/attendance-day';
 import styles from './approvals.module.css';
+
+const TYPES = [
+  ['all', 'All'],
+  ['leave', 'Leave'],
+  ['wfh', 'Work from home'],
+  ['correction', 'Corrections'],
+  ['flex', 'Flexible start'],
+  ['late', 'Late arrival'],
+] as const;
+
+/** What was asked for, in the words the employee chose. */
+const requestLabel = (item: any) => {
+  if (item.type === 'leave') return leaveLabel(item.category);
+  if (item.type === 'wfh')
+    return item.category === 'EMERGENCY' ? 'Unexpected work from home' : 'Work from home';
+  if (item.type === 'late') return 'Late arrival';
+  return String(item.category || '').replace('Flex start · ', 'Start at ');
+};
 
 export default function ApprovalsClient() {
   const { notify, refresh } = useApp();
@@ -199,9 +204,14 @@ export default function ApprovalsClient() {
   return (
     <div className={styles.approvalsPage}>
       <PageTitle
-        eyebrow="YOUR REVIEW MAKES A DIFFERENCE"
         title="Requests"
-        description="Review leave, WFH, attendance corrections, flexible starts and late arrivals with context."
+        description={
+          loading || loadFailed
+            ? undefined
+            : counts.all
+              ? `${counts.all} ${counts.all === 1 ? 'request is' : 'requests are'} waiting for a decision.`
+              : 'Nothing is waiting for a decision.'
+        }
         action={
           <Button variant="soft" icon={RefreshCw} onClick={() => void load()} disabled={loading}>
             {loading ? 'Refreshing…' : 'Refresh'}
@@ -222,70 +232,36 @@ export default function ApprovalsClient() {
           </button>
         </div>
       )}
-      <div className={`${styles.commandBar} approval-command-bar`}>
-        <div className="approval-command-intro">
-          <span className="approval-command-icon">
-            <ClipboardCheck size={19} />
-          </span>
-          <div>
-            <span className="eyebrow">REVIEW QUEUE</span>
-            <b>
-              {counts.all
-                ? counts.all + ' request' + (counts.all === 1 ? '' : 's') + ' need your attention'
-                : 'Queue is clear'}
-            </b>
-            <small>
-              {counts.all
-                ? 'Decide after considering the employee’s context.'
-                : 'Nothing is waiting for a decision right now.'}
-            </small>
-          </div>
-        </div>
-        <div className="approval-command-metrics">
-          <button onClick={() => setFilter('ALL')} className={filter === 'ALL' ? 'active' : ''}>
-            <b>{counts.all}</b>
-            <small>All</small>
-          </button>
-          <button onClick={() => setFilter('LEAVE')} className={filter === 'LEAVE' ? 'active' : ''}>
-            <b>{counts.leave}</b>
-            <small>Leave</small>
-          </button>
-          <button onClick={() => setFilter('WFH')} className={filter === 'WFH' ? 'active' : ''}>
-            <b>{counts.wfh}</b>
-            <small>WFH</small>
-          </button>
-          <button
-            onClick={() => setFilter('CORRECTION')}
-            className={filter === 'CORRECTION' ? 'active' : ''}
-          >
-            <b>{counts.correction}</b>
-            <small>Attendance</small>
-          </button>
-          <button onClick={() => setFilter('FLEX')} className={filter === 'FLEX' ? 'active' : ''}>
-            <b>{counts.flex}</b>
-            <small>Flex</small>
-          </button>
-          <button onClick={() => setFilter('LATE')} className={filter === 'LATE' ? 'active' : ''}>
-            <b>{counts.late}</b>
-            <small>Late</small>
-          </button>
-        </div>
-      </div>
       <Card className={`${styles.workspace} approval-workspace`}>
-        <div className="approval-workspace-toolbar">
-          <div className="search-box">
-            <Search size={15} />
+        <div className="fx-toolbar">
+          <div className="fx-segments" role="group" aria-label="Type of request">
+            {TYPES.map(([key, label]) => {
+              const count = counts[key];
+              return (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={filter === key.toUpperCase()}
+                  onClick={() => setFilter(key.toUpperCase())}
+                >
+                  {label}
+                  {count > 0 && <small>{count}</small>}
+                </button>
+              );
+            })}
+          </div>
+          <div className={`search-box ${styles.search}`}>
+            <Search size={16} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search people or request context…"
+              placeholder="Search name or reason"
               aria-label="Search requests"
             />
           </div>
-          <span>{visible.length} visible</span>
         </div>
         {loading ? (
-          <div className="approval-skeleton">
+          <div className="loading-panel">
             <Spinner />
           </div>
         ) : loadFailed ? (
@@ -298,7 +274,7 @@ export default function ApprovalsClient() {
             </Button>
           </div>
         ) : visible.length ? (
-          <div className={`${styles.list} approval-list`}>
+          <div>
             {visible.map((item) => (
               <ApprovalCard
                 key={item.type + '-' + item.id}
@@ -312,11 +288,11 @@ export default function ApprovalsClient() {
             level={2}
             icon={CheckCheck}
             title={
-              filter === 'ALL' && !search ? 'You’re all caught up.' : 'Nothing matches this view.'
+              filter === 'ALL' && !search ? 'You’re all caught up' : 'Nothing matches this view.'
             }
             body={
               filter === 'ALL' && !search
-                ? 'Every request has been reviewed. Your team will see you when something needs attention.'
+                ? 'New requests will appear here.'
                 : 'Try another request type or search term.'
             }
           />
@@ -359,15 +335,6 @@ export default function ApprovalsClient() {
 }
 
 function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: string) => void }) {
-  const icon =
-    item.type === 'leave'
-      ? CalendarDays
-      : item.type === 'wfh'
-        ? House
-        : item.type === 'flex'
-          ? Timer
-          : Clock3;
-  const Icon = icon;
   const [downloading, setDownloading] = useState(false);
   const { notify } = useApp();
 
@@ -394,93 +361,69 @@ function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: stri
   };
 
   return (
-    <Card className="approval-request">
-      <div className="approval-request-icon">
-        <Icon size={19} />
-      </div>
-      <div className="approval-request-main">
-        <div className="approval-request-top">
-          <span className="approval-category">{item.category}</span>
-          <span className="approval-request-date">
-            Received{' '}
-            {formatDate(String(item.created_at).slice(0, 10), { day: 'numeric', month: 'short' })}
-          </span>
-        </div>
-        {/* No h2 sits between the page h1 and the cards, so announce them as level 2 (same as the EmptyState). */}
-        <h3 aria-level={2}>
-          {item.full_name}
-          <small>{item.employee_code}</small>
-        </h3>
-        <div className="approval-request-meta">
+    <article className={`${styles.request} approval-request`}>
+      <span className="avatar" aria-hidden="true">
+        {initials(item.full_name)}
+      </span>
+      <div className={styles.main}>
+        <h2>{item.full_name}</h2>
+        <p className={styles.what}>
+          <b>{requestLabel(item)}</b>
           {item.date && (
             <span>
-              <Calendar size={14} />
-              {formatDate(item.date, { day: 'numeric', month: 'short', year: 'numeric' })}
+              {formatDate(item.date, { weekday: 'short', day: 'numeric', month: 'short' })}
               {item.end_date && item.end_date !== item.date
-                ? ' – ' + formatDate(item.end_date, { day: 'numeric', month: 'short' })
+                ? ' to ' +
+                  formatDate(item.end_date, { weekday: 'short', day: 'numeric', month: 'short' })
                 : ''}
-            </span>
-          )}
-          {item.days != null && (
-            <span>
-              <Timer size={14} />
-              {item.days} day{Number(item.days) === 1 ? '' : 's'}
+              {item.days != null &&
+                ` (${Number(item.days)} day${Number(item.days) === 1 ? '' : 's'})`}
             </span>
           )}
           {item.type === 'late' && (
-            <span>
-              <Clock3 size={14} />
-              Checked in at {formatTime(item.current_check_in_at)}
-            </span>
+            <span>Checked in at {formatTime(item.current_check_in_at)}</span>
           )}
           {item.type === 'correction' &&
             (item.requested_check_in_at || item.requested_check_out_at) && (
               <span>
-                <Clock3 size={14} />
-                Requested:{' '}
-                {item.requested_check_in_at ? formatTime(item.requested_check_in_at) : '—'} –{' '}
-                {item.requested_check_out_at ? formatTime(item.requested_check_out_at) : '—'}
+                Asks for {item.requested_check_in_at ? formatTime(item.requested_check_in_at) : '—'}{' '}
+                to {item.requested_check_out_at ? formatTime(item.requested_check_out_at) : '—'}
               </span>
             )}
-        </div>
-        <p className="approval-reason">
-          {item.reason ||
-            (item.type === 'late' ? 'No reason given yet.' : 'No additional context provided.')}
         </p>
-        {item.attachment_name && (
-          <button className="attachment-link" onClick={attachment} disabled={downloading}>
-            <FileText size={14} />
-            {downloading ? 'Opening…' : item.attachment_name}
-            <Download size={13} />
-          </button>
-        )}
+        <p className={styles.reason}>
+          {item.reason || (item.type === 'late' ? 'No reason given yet.' : 'No reason given.')}
+        </p>
+        <p className={styles.meta}>
+          <span>
+            Sent{' '}
+            {formatDate(String(item.created_at).slice(0, 10), { day: 'numeric', month: 'short' })}
+          </span>
+          {item.attachment_name && (
+            <button className="text-button" onClick={attachment} disabled={downloading}>
+              <Paperclip size={14} />
+              {downloading ? 'Opening…' : item.attachment_name}
+            </button>
+          )}
+        </p>
       </div>
-      <div className="approval-actions">
+      <div className={styles.actions}>
         {item.type === 'late' ? (
-          <button
-            className="button button-primary button-small"
-            onClick={() => onReview('APPROVED')}
-          >
+          <Button size="small" onClick={() => onReview('APPROVED')}>
             Decide
-          </button>
+          </Button>
         ) : (
           <>
-            <button
-              className="button button-soft button-small"
-              onClick={() => onReview('REJECTED')}
-            >
+            <Button size="small" variant="soft" onClick={() => onReview('REJECTED')}>
               Decline
-            </button>
-            <button
-              className="button button-primary button-small"
-              onClick={() => onReview('APPROVED')}
-            >
-              <Check size={15} /> Approve
-            </button>
+            </Button>
+            <Button size="small" onClick={() => onReview('APPROVED')}>
+              Approve
+            </Button>
           </>
         )}
       </div>
-    </Card>
+    </article>
   );
 }
 
@@ -510,127 +453,94 @@ function ReviewModal({ item, initialDecision, busy, modalError, close, onReview 
   return (
     <Modal
       title={decision === 'APPROVED' ? 'Approve this request?' : 'Decline this request?'}
-      subtitle={item.full_name + ' · ' + item.category}
+      subtitle={`${item.full_name}, ${requestLabel(item).toLowerCase()}`}
       close={close}
     >
-      {modalError && (
-        <div className="admin-page-error" role="alert" style={{ marginBottom: '16px' }}>
-          <CircleAlert size={16} />
-          <span>{modalError}</span>
-        </div>
-      )}
-      <div className="review-summary">
-        <span className="review-summary-icon">
-          {item.type === 'wfh' ? (
-            <House size={17} />
-          ) : item.type === 'flex' ? (
-            <Timer size={17} />
-          ) : item.type === 'correction' ? (
-            <Clock3 size={17} />
-          ) : (
-            <CalendarDays size={17} />
-          )}
-        </span>
-        <div>
+      <form className="form-stack" onSubmit={handleSubmit}>
+        {modalError && <InlineError>{modalError}</InlineError>}
+        <div className={styles.summary}>
           <b>
             {item.date
               ? formatDate(item.date, {
-                  weekday: 'short',
+                  weekday: 'long',
                   day: 'numeric',
                   month: 'long',
                   year: 'numeric',
                 })
               : 'Attendance correction'}
+            {item.end_date &&
+              item.end_date !== item.date &&
+              ' to ' +
+                formatDate(item.end_date, { weekday: 'long', day: 'numeric', month: 'long' })}
           </b>
-          <p>{item.reason || 'No additional context provided.'}</p>
+          <p>{item.reason || 'No reason given.'}</p>
         </div>
-      </div>
-      {item.type === 'correction' && decision === 'APPROVED' && (
-        <div
-          className="correction-fields-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '12px',
-            marginTop: '12px',
-            marginBottom: '12px',
-          }}
-        >
-          <label className="form-field">
-            <span>Approved Check-in time</span>
-            <input
-              type="time"
-              value={checkInTime}
-              onChange={(e) => setCheckInTime(e.target.value)}
-              required
-              aria-label="Approved Check-in time"
-            />
-            {item.current_check_in_at && (
-              <small style={{ color: 'var(--muted, #71717a)' }}>
-                Original: {formatTime(item.current_check_in_at)}
-              </small>
-            )}
-          </label>
-          <label className="form-field">
-            <span>Approved Check-out time</span>
-            <input
-              type="time"
-              value={checkOutTime}
-              onChange={(e) => setCheckOutTime(e.target.value)}
-              required
-              aria-label="Approved Check-out time"
-            />
-            {item.current_check_out_at && (
-              <small style={{ color: 'var(--muted, #71717a)' }}>
-                Original: {formatTime(item.current_check_out_at)}
-              </small>
-            )}
-          </label>
+        <div className="fx-segments" role="group" aria-label="Decision">
+          <button
+            type="button"
+            aria-pressed={decision === 'APPROVED'}
+            onClick={() => setDecision('APPROVED')}
+          >
+            <Check size={16} /> Approve
+          </button>
+          <button
+            type="button"
+            aria-pressed={decision === 'REJECTED'}
+            onClick={() => setDecision('REJECTED')}
+          >
+            <X size={16} /> Decline
+          </button>
         </div>
-      )}
-      <label className="form-field">
-        <span>
-          Note for the employee <small>(optional)</small>
-        </span>
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder={
-            decision === 'APPROVED'
-              ? 'Add helpful context if useful.'
-              : 'A short explanation will help them understand.'
-          }
-          maxLength={1000}
-        />
-      </label>
-      <div className="decision-toggle">
-        <button
-          type="button"
-          className={decision === 'APPROVED' ? 'decision-current' : ''}
-          onClick={() => setDecision('APPROVED')}
-        >
-          <Check size={14} /> Approve
-        </button>
-        <button
-          type="button"
-          className={decision === 'REJECTED' ? 'decision-current decision-no' : ''}
-          onClick={() => setDecision('REJECTED')}
-        >
-          <X size={14} /> Decline
-        </button>
-      </div>
-      <div className="form-modal-actions">
-        <Button variant="soft" type="button" onClick={close}>
-          Cancel
-        </Button>
-        <Button
-          variant={decision === 'APPROVED' ? 'primary' : 'danger'}
-          loading={busy}
-          onClick={handleSubmit}
-        >
-          {decision === 'APPROVED' ? 'Confirm approval' : 'Confirm decline'}
-        </Button>
-      </div>
+        {item.type === 'correction' && decision === 'APPROVED' && (
+          <div className="form-two">
+            <label className="form-field">
+              <span>Approved check-in</span>
+              <input
+                type="time"
+                value={checkInTime}
+                onChange={(e) => setCheckInTime(e.target.value)}
+                required
+              />
+              {item.current_check_in_at && (
+                <small>Recorded as {formatTime(item.current_check_in_at)}</small>
+              )}
+            </label>
+            <label className="form-field">
+              <span>Approved check-out</span>
+              <input
+                type="time"
+                value={checkOutTime}
+                onChange={(e) => setCheckOutTime(e.target.value)}
+                required
+              />
+              {item.current_check_out_at && (
+                <small>Recorded as {formatTime(item.current_check_out_at)}</small>
+              )}
+            </label>
+          </div>
+        )}
+        <label className="form-field">
+          <span>
+            Note for the employee <small>(optional)</small>
+          </span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={
+              decision === 'APPROVED' ? '' : 'A short explanation will help them understand.'
+            }
+            maxLength={1000}
+          />
+        </label>
+        <div className="form-modal-actions">
+          <Button variant="soft" type="button" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={busy}>
+            {decision === 'APPROVED' ? 'Confirm approval' : 'Confirm decline'}
+          </Button>
+        </div>
+      </form>
     </Modal>
   );
 }

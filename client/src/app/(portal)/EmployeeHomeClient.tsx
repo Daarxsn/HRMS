@@ -3,28 +3,32 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight,
+  Cake,
+  ChevronRight,
   Bell,
   CalendarDays,
   Check,
   CircleAlert,
-  Clock3,
-  FileText,
   House,
   LogIn,
   LogOut,
   Megaphone,
   RefreshCw,
-  ShieldCheck,
   Sun,
   X,
 } from 'lucide-react';
-import { get, post, formatDate, formatTime } from '@/lib/api';
+import { get, post, formatDate, formatTime, toInstant } from '@/lib/api';
 import { lateArrivalNotice } from '@/lib/attendance-day';
 import { useApp, today } from '@/lib/app-context';
 import { locationFailureMessage } from '@/lib/location';
+import { Drawer } from '@/components/ui/Drawer';
+import { methodLabel } from '@/lib/words';
+import { spanLabel } from '@/lib/day-time';
+import { DayLine } from '@/components/ui/DayLine';
+import { Gauge } from '@/components/ui/Gauge';
+import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PageTitle } from '@/components/ui/PageTitle';
-import { Card, CardHeading } from '@/components/ui/Card';
+import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import styles from './home.module.css';
 
@@ -219,6 +223,8 @@ export default function EmployeeHomeClient() {
   const [punchBusy, setPunchBusy] = useState(false);
   const [punchError, setPunchError] = useState('');
   const [punchStage, setPunchStage] = useState('');
+  // True only after the server has saved the action, so the mark is never shown early.
+  const [recorded, setRecorded] = useState(false);
   const remoteCheckInAvailable =
     wfhData.enabled ||
     wfhData.approvedToday === true ||
@@ -299,6 +305,7 @@ export default function EmployeeHomeClient() {
   const quickPunch = async (type: 'check-in' | 'check-out', workLocation?: string) => {
     if (punchBusy || holiday) return;
     setPunchBusy(true);
+    setRecorded(false);
     setPunchError('');
     const method =
       type === 'check-out' && todayRow?.check_in_method === 'WFH'
@@ -359,6 +366,7 @@ export default function EmployeeHomeClient() {
       try {
         const a = await get(`/attendance?from=${today}&to=${today}`);
         setTodayRow(a.records?.[0] || null);
+        setRecorded(true);
         setWeekRecords((prev) => [
           ...prev.filter((row) => row.attendance_date !== today),
           ...(a.records || []),
@@ -379,12 +387,16 @@ export default function EmployeeHomeClient() {
   const checkedIn = Boolean(todayRow?.check_in_at);
   const checkedOut = Boolean(todayRow?.check_out_at);
   const status = holiday
-    ? { label: 'Holiday', tone: styles.neutral }
+    ? { label: 'Holiday', tone: '' }
     : checkedOut
-      ? { label: 'Day complete', tone: styles.neutral }
+      ? { label: 'Day complete', tone: '' }
       : checkedIn
-        ? { label: 'Checked in', tone: styles.active }
-        : { label: 'Not checked in', tone: styles.pending };
+        ? { label: 'Checked in', tone: 'status-success' }
+        : { label: 'Not checked in', tone: 'status-warning' };
+  const checkedInAt = toInstant(todayRow?.check_in_at);
+  const minutesSoFar = checkedInAt
+    ? Math.max(0, Math.floor((time.getTime() - checkedInAt.getTime()) / 60000))
+    : 0;
   const workingDays = weekProgress.filter((day) => day.working).length;
   const plural = (n: number) => (n === 1 ? '' : 's');
   const attention: { href: string; icon: typeof Bell; title: string; detail: string }[] = [];
@@ -428,24 +440,24 @@ export default function EmployeeHomeClient() {
         </div>
       )}
       <section
-        className={`${styles.hero} employee-attendance-hero`}
+        className={`${styles.hero} fx-hero employee-attendance-hero`}
         aria-label="Today’s attendance"
       >
         <PageTitle
           eyebrow={formatDate(today, {
             weekday: 'long',
-            day: '2-digit',
+            day: 'numeric',
             month: 'long',
-            year: 'numeric',
-          }).toUpperCase()}
+          })}
           title={`${greeting}, ${name}.`}
         />
         <div className={styles.duty}>
           <div className={styles.dutyCopy}>
-            <span className={`${styles.status} ${status.tone}`}>
-              <i aria-hidden="true" /> {status.label}
+            <span className={`status ${status.tone}`}>
+              <i className="status-dot" aria-hidden="true" /> {status.label}
             </span>
-            <h2>
+            <h2 className={styles.dutyTitle}>
+              {recorded && <RecordedMark />}
               {holiday
                 ? `Enjoy ${holiday.name}.`
                 : checkedIn
@@ -521,6 +533,25 @@ export default function EmployeeHomeClient() {
             </div>
           </div>
         </div>
+        {!holiday && (
+          <div className={styles.instrument}>
+            <p className={styles.worked}>
+              <b>
+                {checkedOut && todayRow.worked_minutes != null
+                  ? spanLabel(todayRow.worked_minutes)
+                  : spanLabel(minutesSoFar)}
+              </b>
+              <span>
+                {checkedOut
+                  ? `worked, after ${todayRow.lunch_minutes ?? 30} min for lunch`
+                  : checkedIn
+                    ? 'since you checked in'
+                    : 'so far today'}
+              </span>
+            </p>
+            <DayLine row={todayRow} now={time.getTime()} />
+          </div>
+        )}
       </section>
       <section className={styles.cluster} aria-label="Your week and balances">
         <div className={styles.week}>
@@ -551,24 +582,28 @@ export default function EmployeeHomeClient() {
           </ol>
         </div>
         <div className={styles.readings}>
-          <Link className={styles.cell} href="/leave">
-            <span>Casual + sick</span>
-            <b>{shared?.remaining ?? '—'}</b>
-            <small>days left</small>
-          </Link>
-          <Link className={styles.cell} href="/leave">
-            <span>Earned leave</span>
-            <b>{earned?.remaining ?? '—'}</b>
-            <small>days left</small>
-          </Link>
+          {[
+            { label: 'Casual + sick', row: shared },
+            { label: 'Earned leave', row: earned },
+          ].map(({ label, row }) => (
+            <Link className={styles.cell} href="/leave" key={label}>
+              <span>{label}</span>
+              <Gauge value={Number(row?.remaining || 0)} of={Number(row?.accrued || 0)}>
+                {row?.remaining ?? '—'}
+              </Gauge>
+              <small>days left</small>
+            </Link>
+          ))}
           {wfhData.enabled && (
             <Link className={styles.cell} href="/wfh">
-              <span>WFH used</span>
-              <b>
-                {approvedWfhThisMonth}
-                <em>/{wfhData.monthlyCap}</em>
-              </b>
-              <small>this month</small>
+              <span>Remote days</span>
+              <Gauge
+                value={Math.max(0, wfhData.monthlyCap - approvedWfhThisMonth)}
+                of={wfhData.monthlyCap}
+              >
+                {Math.max(0, wfhData.monthlyCap - approvedWfhThisMonth)}
+              </Gauge>
+              <small>left this month</small>
             </Link>
           )}
         </div>
@@ -577,107 +612,103 @@ export default function EmployeeHomeClient() {
         <TodayDrawer row={todayRow} holiday={holiday} close={() => setTodayOpen(false)} />
       )}
       {birthdayPass?.isBirthday && (
-        <Card className={styles.birthdayCard}>
-          <div className={styles.birthdayHeader}>
-            <div className={styles.birthdayInfo}>
-              <span className={styles.birthdayEmoji}>🎂</span>
-              <div>
-                <b className={styles.birthdayTitle}>Happy Birthday, {name}! 🎉</b>
-                <p className={styles.birthdayCopy}>
-                  Because it’s your day, enjoy your <b>2-Hour Early Sign-Off Pass</b> today. No
-                  early exit penalty will be recorded upon checking out.
-                </p>
-              </div>
-            </div>
-            <div>
-              {birthdayPass.pass?.status === 'CLAIMED' ? (
-                <span className={styles.birthdayBadge}>
-                  <Check size={16} /> Pass Active (2h early exit enabled)
-                </span>
-              ) : (
-                <button className="button button-primary" type="button" onClick={claimBirthdayPass}>
-                  Claim 2-Hour Pass
-                </button>
-              )}
-            </div>
+        <Card className={styles.birthday}>
+          <Cake size={22} aria-hidden="true" />
+          <div>
+            <h2>Happy birthday, {name}</h2>
+            <p>You can leave 2 hours early today without it counting as an early exit.</p>
           </div>
+          {birthdayPass.pass?.status === 'CLAIMED' ? (
+            <span className="status status-success">
+              <Check size={14} /> Early exit is on
+            </span>
+          ) : (
+            <Button onClick={claimBirthdayPass}>Leave 2 hours early</Button>
+          )}
         </Card>
       )}
-      <section className={`${styles.actionCenter} employee-action-center`}>
-        <Card className="action-center-card">
-          <CardHeading
-            title="What needs your attention"
-            subtitle={attention.length ? undefined : 'You’re all caught up.'}
-          />
-          {attention.length > 0 && (
-            <ul className={styles.attentionList}>
+      <section className="fx-split">
+        <Card className={styles.attention}>
+          <h2>What needs your attention</h2>
+          {attention.length > 0 ? (
+            <ul>
               {attention.map(({ href, icon: Icon, title, detail }) => (
                 <li key={href}>
-                  <Link className={styles.attentionItem} href={href}>
-                    <Icon size={17} />
+                  <Link className={styles.row} href={href}>
+                    <i className={styles.tile} aria-hidden="true">
+                      <Icon size={18} />
+                    </i>
                     <span>
                       <b>{title}</b>
                       <small>{detail}</small>
                     </span>
-                    <ArrowRight size={15} />
+                    <ChevronRight size={16} />
                   </Link>
                 </li>
               ))}
             </ul>
+          ) : (
+            <p>You’re all caught up.</p>
           )}
           <nav className={styles.quickLinks} aria-label="Quick actions">
-            <Link href="/attendance">
-              <Clock3 size={15} /> Attendance
-            </Link>
-            <Link href="/leave">
-              <CalendarDays size={15} /> Leave
-            </Link>
-            {wfhData.enabled && (
-              <Link href="/wfh">
-                <House size={15} /> WFH
-              </Link>
-            )}
-            <Link href="/calendar">
-              <Sun size={15} /> Calendar
-            </Link>
-            <Link href="/documents">
-              <FileText size={15} /> Documents
-            </Link>
+            {wfhData.enabled && <Link href="/wfh">Work from home</Link>}
+            <Link href="/out">Out of office</Link>
+            <Link href="/calendar">Holidays</Link>
+            <Link href="/documents">Documents</Link>
+            <Link href="/policies">Policies</Link>
           </nav>
         </Card>
-        <Card className={styles.upcoming}>
-          <h2 className={styles.sideTitle}>Coming up</h2>
-          <Link className={styles.upcomingRow} href="/calendar">
-            <Sun size={16} />
-            <span>
-              <small>NEXT COMPANY HOLIDAY</small>
-              <b>
-                {nextHoliday
-                  ? formatDate(nextHoliday.date, {
-                      weekday: 'short',
-                      day: 'numeric',
-                      month: 'long',
-                    })
-                  : 'No upcoming holiday'}
-              </b>
-              <em>{nextHoliday?.name || 'Your calendar is clear.'}</em>
-            </span>
-          </Link>
-          {latestAnnouncement && (
-            <Link className={styles.upcomingRow} href="/notifications">
-              <Megaphone size={16} />
-              <span>
-                <small>ANNOUNCEMENT</small>
-                <b>{latestAnnouncement.title}</b>
-                <em>
-                  {formatDate(String(latestAnnouncement.created_at).slice(0, 10), {
-                    day: 'numeric',
-                    month: 'short',
-                  })}
-                </em>
-              </span>
-            </Link>
-          )}
+        <Card className={styles.attention}>
+          <h2>Coming up</h2>
+          <ul>
+            <li>
+              <Link className={styles.row} href="/calendar">
+                {nextHoliday ? (
+                  <time className={styles.dateTile} dateTime={nextHoliday.date}>
+                    <b>{Number(nextHoliday.date.slice(8))}</b>
+                    {formatDate(nextHoliday.date, { month: 'short' })}
+                  </time>
+                ) : (
+                  <i className={styles.tile} aria-hidden="true">
+                    <CalendarDays size={18} />
+                  </i>
+                )}
+                <span>
+                  <b>{nextHoliday?.name || 'No upcoming holiday'}</b>
+                  <small>
+                    {nextHoliday
+                      ? `Next company holiday, ${formatDate(nextHoliday.date, {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                        })}`
+                      : 'Your calendar is clear.'}
+                  </small>
+                </span>
+                <ChevronRight size={16} />
+              </Link>
+            </li>
+            {latestAnnouncement && (
+              <li>
+                <Link className={styles.row} href="/notifications">
+                  <i className={styles.tile} aria-hidden="true">
+                    <Megaphone size={18} />
+                  </i>
+                  <span>
+                    <b>{latestAnnouncement.title}</b>
+                    <small>
+                      Announcement,{' '}
+                      {formatDate(String(latestAnnouncement.created_at).slice(0, 10), {
+                        day: 'numeric',
+                        month: 'long',
+                      })}
+                    </small>
+                  </span>
+                  <ChevronRight size={16} />
+                </Link>
+              </li>
+            )}
+          </ul>
         </Card>
       </section>
     </div>
@@ -694,96 +725,56 @@ function TodayDrawer({ row, holiday, close }: { row: any; holiday: any; close: (
       : 'Not started';
   const dayType = row?.check_in_method === 'WFH' ? 'Remote' : holiday ? 'Holiday' : 'Office';
   return (
-    <div className="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <aside
-        className="person-drawer today-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Today attendance details"
-      >
-        <div className="drawer-cover">
-          <button className="icon-button drawer-close" onClick={close} aria-label="Close">
-            <X size={18} />
-          </button>
-          <div className="drawer-attendance-mark">
-            <CalendarDays size={23} />
-          </div>
+    <Drawer
+      isOpen
+      onClose={close}
+      title={formatDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}
+      badge={
+        <span
+          className={`status ${status === 'Not started' ? '' : status === 'Holiday' ? 'status-warning' : 'status-success'}`}
+        >
+          {status}
+        </span>
+      }
+      width="min(100vw, 440px)"
+    >
+      <dl className="fx-facts">
+        <div>
+          <dt>Day type</dt>
+          <dd>{dayType}</dd>
         </div>
-        <div className="drawer-body">
-          <div className="drawer-heading">
-            <div>
-              <span className="eyebrow">TODAY</span>
-              <h2>
-                {new Intl.DateTimeFormat('en-IN', { weekday: 'long' }).format(
-                  new Date(today + 'T12:00:00'),
-                )}
-              </h2>
-              <p>{formatDate(today, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
-            </div>
-            <span className="today-status-badge">{status}</span>
-          </div>
-          <div className="today-drawer-status">
-            <span className="pulse-dot" />
-            <b>
-              {status === 'Complete'
-                ? 'Your attendance is complete.'
-                : status === 'In progress'
-                  ? 'Your workday is underway.'
-                  : status === 'Holiday'
-                    ? 'No attendance action is expected today.'
-                    : 'Your attendance has not started yet.'}
-            </b>
-          </div>
-          <div className="drawer-section">
-            <span className="eyebrow">DAY DETAIL</span>
-            <div className="drawer-facts">
-              <div>
-                <small>Day type</small>
-                <b>{dayType}</b>
-              </div>
-              <div>
-                <small>Check-in</small>
-                <b>{row?.check_in_at ? formatTime(row.check_in_at) : '—'}</b>
-              </div>
-              <div>
-                <small>Check-out</small>
-                <b>
-                  {row?.check_out_at
-                    ? formatTime(row.check_out_at)
-                    : row?.check_in_at
-                      ? 'In progress'
-                      : '—'}
-                </b>
-              </div>
-              <div>
-                <small>Verification</small>
-                <b>{row?.check_in_method || '—'}</b>
-              </div>
-              <div>
-                <small>Office</small>
-                <b>Falchion Xeniaa · Pune HQ</b>
-              </div>
-              <div>
-                <small>Location record</small>
-                <b>
-                  {row?.check_in_distance_m != null
-                    ? Math.round(row.check_in_distance_m) + ' m from HQ'
-                    : row?.check_in_method === 'WFH'
-                      ? 'Not required'
-                      : 'Not recorded'}
-                </b>
-              </div>
-            </div>
-          </div>
-          <div className="today-drawer-note">
-            <ShieldCheck size={16} />
-            <span>
-              Location is checked only when you choose an attendance action. This view does not run
-              background tracking.
-            </span>
-          </div>
+        <div>
+          <dt>Check-in</dt>
+          <dd>{row?.check_in_at ? formatTime(row.check_in_at) : '—'}</dd>
         </div>
-      </aside>
-    </div>
+        <div>
+          <dt>Check-out</dt>
+          <dd>
+            {row?.check_out_at
+              ? formatTime(row.check_out_at)
+              : row?.check_in_at
+                ? 'In progress'
+                : '—'}
+          </dd>
+        </div>
+        <div>
+          <dt>Checked by</dt>
+          <dd>{methodLabel(row?.check_in_method)}</dd>
+        </div>
+        <div>
+          <dt>Distance from office</dt>
+          <dd>
+            {row?.check_in_distance_m != null
+              ? Math.round(row.check_in_distance_m) + ' m'
+              : row?.check_in_method === 'WFH'
+                ? 'Not required'
+                : 'Not recorded'}
+          </dd>
+        </div>
+      </dl>
+      <p className={styles.drawerNote}>
+        Your location is checked only when you check in or out. Nothing runs in the background.
+      </p>
+    </Drawer>
   );
 }

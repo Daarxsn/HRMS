@@ -1,4 +1,140 @@
 .popover {
   position: absolute;
   z-index: 40;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 24px));
+  max-height: min(560px, calc(100dvh - 96px));
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-feature);
+  background: var(--ui-surface);
+  box-shadow: var(--elev-3);
+  transform-origin: top right;
+  animation: open var(--dur-micro) var(--ease-standard);
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.head b {
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.list {
+  overflow-y: auto;
+}
+
+.list button {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-5);
+  border: 0;
+  background: none;
+  color: var(--ui-text);
+  text-align: left;
+}
+
+.list button + button {
+  border-top: 1px solid var(--ui-border);
+}
+
+.list button:hover {
+  background: var(--ui-row-hover);
+}
+
+.list button:focus-visible {
+  outline-offset: -3px;
+}
+
+.list i {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+
+.list b,
+.list small,
+.list em {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.list b {
+  font-size: var(--text-compact);
+  font-weight: 500;
+}
+
+.list small {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  color: var(--ui-text-muted);
+}
+
+.list em {
+  margin-top: 2px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--ui-text-muted);
+}
+
+.unread i {
+  background: var(--accent-text);
+}
+
+.unread b {
+  font-weight: 700;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-8) var(--space-5);
+  font-size: var(--text-compact);
+  text-align: center;
+  color: var(--ui-text-muted);
+}
+
+.all {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-top: 1px solid var(--ui-border);
+  color: var(--accent-text);
+  font-size: var(--text-compact);
+  font-weight: 600;
+}
+
+.all:hover {
+  background: var(--ui-row-hover);
+}
+
+.all:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (max-width: 760px) {
+  .popover {
+    position: fixed;
+    top: 64px;
+    right: 12px;
+  }
 }

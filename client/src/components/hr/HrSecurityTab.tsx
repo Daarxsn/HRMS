@@ -1,22 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { formatDate, post } from '@/lib/api';
 import ValidatedForm from '@/components/ui/ValidatedForm';
-import { Metric, Status } from './EnterpriseShared';
-import styles from './HrSecurityTab.module.css';
+import { sentence } from '@/lib/words';
+import { Metric, SectionHead, SystemChecks } from './EnterpriseShared';
+import styles from './hr.module.css';
 
 export function Security({
   security,
   people,
   readiness,
-  reload,
   runAction,
 }: {
   security: any;
   people: any[];
   readiness: any;
-  reload?: () => Promise<void>;
   runAction: (fn: () => Promise<any>) => Promise<void>;
 }) {
   const [employeeId, setEmployeeId] = useState('');
@@ -26,100 +26,101 @@ export function Security({
     if (!target || target.status !== 'ACTIVE') return;
     if (
       window.confirm(
-        'Revoke the active session for ' +
+        'Sign ' +
           target.full_name +
-          '? They will need to sign in again. This does not deactivate the account.',
+          ' out on every device? They can sign in again. The account stays active.',
       )
     )
       void runAction(() => post('/enterprise/admin/security/revoke/' + target.id));
   };
 
+  const accounts = security?.accountSummary || {};
+
   return (
-    <div className={`${styles.grid} enterprise-grid`}>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Security control plane</h2>
-            <p>Session revocation and production readiness in one view.</p>
-          </div>
-          <Status value="PROTECTED" />
-        </div>
-        <div className="enterprise-metrics">
-          <Metric label="Active accounts" value={security?.accountSummary?.active || 0} />
-          <Metric label="Inactive accounts" value={security?.accountSummary?.inactive || 0} />
-          <Metric label="Active admins" value={security?.accountSummary?.activeAdmins || 0} />
-          <Metric label="Readiness" value={readiness?.status || '—'} />
-        </div>
+    <>
+      <section
+        className="fx-cluster"
+        aria-label="Accounts"
+        style={{ '--cols': 3, '--cols-phone': 3 } as React.CSSProperties}
+      >
+        <Metric label="Active accounts" value={accounts.active || 0} />
+        <Metric label="Inactive accounts" value={accounts.inactive || 0} />
+        <Metric label="Administrators" value={accounts.activeAdmins || 0} />
       </section>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>Revoke session</h2>
-            <p>Force an employee to authenticate again.</p>
-          </div>
-        </div>
-        <ValidatedForm
-          className="form-stack"
-          onSubmit={(e: React.FormEvent) => {
-            e.preventDefault();
-            revoke();
-          }}
-        >
-          <label className="enterprise-field-label">
-            Employee
-            <select
-              aria-label="Employee to sign out"
-              className="input"
-              required
-              value={employeeId}
-              onChange={(e) => setEmployeeId(e.target.value)}
-            >
-              <option value="">Choose employee</option>
-              {people
-                .filter((p) => p.role !== 'ADMIN')
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name} · {p.employee_code}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <button
-            className="button button-soft"
-            type="submit"
-            disabled={Boolean(target) && target.status !== 'ACTIVE'}
-          >
-            Revoke active session
-          </button>
-          {target && target.status !== 'ACTIVE' && (
-            <small className="security-action-note" role="status">
-              This account is not active, so it has no session to revoke.
-            </small>
+      <div className="fx-split">
+        <section className={`card ${styles.card}`}>
+          <SectionHead title="What happened this week" note="Counted from the audit trail.">
+            <Link className="button button-soft button-small" href="/admin/audit">
+              Open the audit trail
+            </Link>
+          </SectionHead>
+          {(security?.recentActions || []).length ? (
+            <ul className={styles.rows}>
+              {security.recentActions.map((r: any) => (
+                <li key={r.action} className={styles.row}>
+                  <span>
+                    <b>{sentence(r.action)}</b>
+                    <small>Last on {formatDate(r.last_at)}</small>
+                  </span>
+                  <span className={styles.amount}>{r.total}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.empty}>Nothing recorded in the last seven days.</p>
           )}
-          <small className="security-action-note">
-            This invalidates the selected employee’s existing session. It does not change their
-            employment status or permissions.
-          </small>
-        </ValidatedForm>
-      </section>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Recent security activity</h2>
-            <p>Top audit actions over seven days.</p>
-          </div>
-        </div>
-        <div className={`${styles.readinessList} readiness-list`}>
-          {(security?.recentActions || []).map((r: any) => (
-            <div key={r.action}>
-              <b>{r.action.replaceAll('_', ' ')}</b>
-              <span>{r.total}</span>
-              <small>{formatDate(r.last_at)}</small>
+        </section>
+        <section className="card fx-panel">
+          <div className="card-heading">
+            <div>
+              <h2>Sign someone out</h2>
+              <p>
+                They are signed out on every device and can sign in again. Nothing else changes.
+              </p>
             </div>
-          ))}
-        </div>
-      </section>
-    </div>
+          </div>
+          <ValidatedForm
+            className="form-stack"
+            onSubmit={(e: React.FormEvent) => {
+              e.preventDefault();
+              revoke();
+            }}
+          >
+            <label className="form-field">
+              <span>Employee</span>
+              <select
+                className="input"
+                required
+                value={employeeId}
+                onChange={(e) => setEmployeeId(e.target.value)}
+              >
+                <option value="">Choose a person</option>
+                {people
+                  .filter((p) => p.role !== 'ADMIN')
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name}, {p.employee_code}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {target && target.status !== 'ACTIVE' && (
+              <small role="status">
+                This account is not active, so there is nothing to sign out.
+              </small>
+            )}
+            <button
+              className="button button-soft"
+              type="submit"
+              disabled={Boolean(target) && target.status !== 'ACTIVE'}
+            >
+              Sign them out
+            </button>
+          </ValidatedForm>
+        </section>
+      </div>
+      <SystemChecks readiness={readiness} />
+    </>
   );
 }
 

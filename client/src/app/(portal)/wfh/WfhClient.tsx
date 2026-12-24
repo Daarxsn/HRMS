@@ -2,16 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import {
-  House,
-  CircleAlert,
-  RefreshCw,
-  LogIn,
-  CalendarDays,
-  ShieldCheck,
-  Send,
-  CircleHelp,
-} from 'lucide-react';
+import { House, CircleAlert, RefreshCw, LogIn, Send, CircleHelp } from 'lucide-react';
 import { get, post, del, formatDate } from '@/lib/api';
 import { useApp, today } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -142,18 +133,18 @@ export default function WfhClient() {
   const pendingWfhCount = data.requests.filter((r) => r.status === 'PENDING').length;
   const remainingWfhDays = Math.max(0, Number(data.monthlyCap || 0) - approvedThisMonth);
   const [statusLabel, statusTone] = loading
-    ? ['Checking', styles.neutral]
+    ? ['Checking', '']
     : loadError
-      ? ['Unavailable', styles.pending]
+      ? ['Unavailable', 'status-warning']
       : !data.enabled
-        ? ['Not enabled', styles.neutral]
+        ? ['Not enabled', '']
         : data.approvedToday
-          ? ['Approved today', styles.active]
-          : ['Available', styles.active];
+          ? ['Approved today', 'status-success']
+          : ['Available', 'status-success'];
 
   return (
-    <>
-      <PageTitle eyebrow="REMOTE WORK" title="Work from home" />
+    <div className="fx-stack">
+      <PageTitle title="Work from home" />
       {error && <InlineError>{error}</InlineError>}
       {loadError && (
         <div className="employee-page-error" role="alert">
@@ -170,10 +161,10 @@ export default function WfhClient() {
           </button>
         </div>
       )}
-      <section className={`${styles.status} wfh-banner`}>
-        <div className={styles.statusCopy}>
-          <span className={`${styles.pill} ${statusTone}`}>
-            <i aria-hidden="true" /> {statusLabel}
+      <section className={`${styles.hero} fx-hero wfh-banner`}>
+        <div>
+          <span className={`status ${statusTone}`}>
+            <i className="status-dot" aria-hidden="true" /> {statusLabel}
           </span>
           <h2>
             {loading
@@ -190,7 +181,7 @@ export default function WfhClient() {
             {loading || loadError
               ? 'Your request history will show once access is confirmed.'
               : data.enabled
-                ? `${approvedThisMonth} of ${data.monthlyCap} days used this month · ${remainingWfhDays} left · ${pendingWfhCount} pending`
+                ? `${remainingWfhDays} of ${data.monthlyCap} remote days left this month.${pendingWfhCount ? ` ${pendingWfhCount} waiting for approval.` : ''}`
                 : 'Ask an administrator if your role should be included.'}
           </p>
         </div>
@@ -203,8 +194,8 @@ export default function WfhClient() {
           </Link>
         )}
       </section>
-      <div className={`${styles.wfhLayout} wfh-layout`}>
-        <Card className="wfh-request-card">
+      <div className="fx-split">
+        <Card className={`${styles.formCard} fx-panel`}>
           <CardHeading title="Plan a remote day" />
           {loading ? (
             <div className="employee-page-loading" role="status">
@@ -212,7 +203,7 @@ export default function WfhClient() {
               <span>Checking eligibility…</span>
             </div>
           ) : loadError ? (
-            <div className="employee-page-error-inline">
+            <div className="inline-alert alert-error employee-page-error-inline">
               <CircleAlert size={16} />
               <span>Remote-work access could not be verified.</span>
               <button type="button" className="text-button" onClick={() => void load()}>
@@ -232,28 +223,22 @@ export default function WfhClient() {
                   required
                 />
               </label>
-              <div className="request-kind-toggle">
+              <div className="fx-choices" role="group" aria-label="Kind of request">
                 <button
                   type="button"
-                  className={kind === 'PLANNED' ? 'kind-selected' : ''}
+                  aria-pressed={kind === 'PLANNED'}
                   onClick={() => setKind('PLANNED')}
                 >
-                  <CalendarDays size={16} />
-                  <span>
-                    <b>Planned</b>
-                    <small>Ask at least 24 hours ahead</small>
-                  </span>
+                  <b>Planned</b>
+                  <small>Ask at least 24 hours ahead</small>
                 </button>
                 <button
                   type="button"
-                  className={kind === 'EMERGENCY' ? 'kind-selected' : ''}
+                  aria-pressed={kind === 'EMERGENCY'}
                   onClick={() => setKind('EMERGENCY')}
                 >
-                  <CircleAlert size={16} />
-                  <span>
-                    <b>Unexpected</b>
-                    <small>Same-day emergency request</small>
-                  </span>
+                  <b>Unexpected</b>
+                  <small>Same-day request, for today only</small>
                 </button>
               </div>
               <label className="form-field">
@@ -278,36 +263,37 @@ export default function WfhClient() {
               </Button>
             </ValidatedForm>
           ) : (
-            <div className="wfh-disabled">
-              <LockIcon />
-              <h3>Not enabled for this account</h3>
-              <p>
-                WFH currently applies to one employee and can be configured by an administrator.
-              </p>
-            </div>
+            <EmptyState
+              icon={House}
+              title="Not enabled for this account"
+              body="An administrator can turn on remote work for your account."
+            />
           )}
         </Card>
-        <Card className={styles.rules}>
-          <h3>Remote work rules</h3>
-          <ul>
-            <li>
-              <b>Planned</b> Ask at least 24 hours ahead. Up to {data.monthlyCap} approved days a
-              month.
-            </li>
-            <li>
-              <b>Unexpected</b> Same-day requests, for today only.
-            </li>
-            <li>
-              <b>Check in</b> A remote day without a check-in counts as absent.
-            </li>
-            <li>
-              <b>Same hours</b> 9 AM–6 PM, reachable on Slack, email and calls.
-            </li>
-            <li>
-              <b>Stay secure</b> Use a private workspace, not public Wi-Fi.
-            </li>
-            <li>No activity tracking. Work is measured by delivery, not online presence.</li>
-          </ul>
+        <Card className="fx-panel">
+          <CardHeading title="Remote work rules" />
+          <dl className="fx-rules">
+            <div>
+              <dt>How many days</dt>
+              <dd>Up to {data.monthlyCap} approved days a month.</dd>
+            </div>
+            <div>
+              <dt>Check in</dt>
+              <dd>A remote day without a check-in counts as absent.</dd>
+            </div>
+            <div>
+              <dt>Same hours</dt>
+              <dd>9 AM–6 PM, reachable on Slack, email and calls.</dd>
+            </div>
+            <div>
+              <dt>Stay secure</dt>
+              <dd>Use a private workspace, not public Wi-Fi.</dd>
+            </div>
+            <div>
+              <dt>No activity tracking</dt>
+              <dd>Work is measured by delivery, not online presence.</dd>
+            </div>
+          </dl>
         </Card>
       </div>
       <div className="section-head">
@@ -315,17 +301,17 @@ export default function WfhClient() {
           <h2>Your WFH requests</h2>
         </div>
       </div>
-      <Card className={`${styles.wfhTableCard} table-card`}>
+      <Card className="table-card">
         <div className="table-scroll">
           <table aria-label="Your work from home requests">
             <thead>
               <tr>
-                <th scope="col">DATE</th>
-                <th scope="col">REQUEST TYPE</th>
-                <th scope="col">CONTEXT</th>
-                <th scope="col">STATUS</th>
-                <th scope="col">NOTE</th>
-                <th scope="col">ACTION</th>
+                <th scope="col">Date</th>
+                <th scope="col">Type</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Status</th>
+                <th scope="col">Note from reviewer</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -348,7 +334,7 @@ export default function WfhClient() {
                         })}
                       </b>
                     </td>
-                    <td>{r.request_kind === 'EMERGENCY' ? 'Emergency' : 'Planned'}</td>
+                    <td>{r.request_kind === 'EMERGENCY' ? 'Unexpected' : 'Planned'}</td>
                     <td className="reason-cell">{r.reason}</td>
                     <td>
                       <StatusPill value={r.status} />
@@ -396,7 +382,7 @@ export default function WfhClient() {
                   <House size={16} />
                 </span>
                 <div>
-                  <b>{r.request_kind === 'EMERGENCY' ? 'Emergency WFH' : 'Planned WFH'}</b>
+                  <b>{r.request_kind === 'EMERGENCY' ? 'Unexpected' : 'Planned'}</b>
                   <small>
                     {formatDate(r.request_date, {
                       weekday: 'short',
@@ -437,10 +423,6 @@ export default function WfhClient() {
           />
         )}
       </div>
-    </>
+    </div>
   );
-}
-
-function LockIcon() {
-  return <ShieldCheck size={25} />;
 }

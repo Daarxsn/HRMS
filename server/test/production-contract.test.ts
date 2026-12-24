@@ -288,12 +288,13 @@ assert.match(preflight, /Verify production demo authentication is disabled/);
 assert.match(productionSmoke, /Check protected routes/);
 assert.match(productionSmoke, /Production Smoke Test/);
 assert.match(app, /GoogleLogin/);
-assert.match(app, /Secure Google sign-in/);
+assert.match(app, /Use the Google account your administrator added/);
 assert.doesNotMatch(app, /Choose an account|Continue to preview|demoEmail|demo\.enabled/);
 assert.match(e2e, /signInDev/);
 assert.doesNotMatch(e2e, /Choose an account|Continue to preview/);
-assert.match(app, /Send test email to HR mailbox/);
-assert.match(app, /All HR request emails are sent to one designated HR mailbox/);
+assert.match(app, /post\('\/admin\/email-test'\)/);
+assert.match(app, /Send a test email/);
+assert.match(app, /<dt>HR mailbox<\/dt>/);
 assert.doesNotMatch(app, /requestGmailAccess\(\)\s*;?\s*await api\('\/leave/);
 assert.doesNotMatch(app, /requestGmailAccess\(\)\s*;?\s*await api\('\/workplace\/wfh/);
 assert.doesNotMatch(

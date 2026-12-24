@@ -1,7 +1,14 @@
-.page {
-  display: grid;
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--ui-border);
 }
 
-.card {
-  min-width: 0;
+.head h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
 }

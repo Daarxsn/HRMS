@@ -1,10 +1,22 @@
 'use client';
 
-import React from 'react';
-import { ArrowRight, CalendarClock, Check, FileText } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { formatDate } from '@/lib/api';
-import { Metric, Status, trendWidth } from './EnterpriseShared';
-import styles from './HrOverviewTab.module.css';
+import { leaveLabel } from '@/lib/words';
+import { Metric, SectionHead, SystemChecks } from './EnterpriseShared';
+import styles from './hr.module.css';
+
+const share = (value: any, rows: any[], key: string) =>
+  ({
+    '--share':
+      Math.max(
+        3,
+        Math.round((Number(value) * 100) / Math.max(1, ...rows.map((r) => Number(r[key]) || 0))),
+      ) + '%',
+  }) as React.CSSProperties;
+
+const days = (n: any) => `${Number(n)} ${Number(n) === 1 ? 'day' : 'days'}`;
 
 export function Overview({
   data,
@@ -15,6 +27,7 @@ export function Overview({
   readiness: any;
   onOpenPerson?: (id: string) => void;
 }) {
+  const [showAll, setShowAll] = useState(false);
   const o = data?.overview,
     active = o?.headcount?.active || 0,
     total = o?.headcount?.total || 0;
@@ -22,205 +35,141 @@ export function Overview({
     tasks = Object.values(onb).reduce<number>((a, v) => a + Number(v), 0),
     done = Number(onb.COMPLETED || 0);
 
+  const followUps = [
+    ...(o?.upcomingProbation || []).map((p: any) => ({
+      ...p,
+      key: 'probation-' + p.id,
+      what: 'Probation ends on ' + formatDate(p.probation_end_date),
+    })),
+    ...(o?.missingDocuments || []).map((p: any) => ({
+      ...p,
+      key: 'documents-' + p.id,
+      what: 'No HR documents on file',
+    })),
+  ];
+  const departments = (o?.departments || []).slice(0, 7);
+  const months = o?.attendanceTrend || [];
+
   return (
-    <div className={`${styles.grid} enterprise-grid`}>
-      <section className={`${styles.wide} card enterprise-wide`}>
-        <div className="card-heading">
-          <div>
-            <h2>Workforce pulse</h2>
-            <p>The management layer across the people system.</p>
-          </div>
-          <Status value={readiness?.status || 'READY'} />
-        </div>
-        <div className={`${styles.metrics} enterprise-metrics`}>
-          <Metric
-            label="Active people"
-            value={active}
-            detail={total ? Math.round((active * 100) / total) + '% of directory' : ''}
-          />
-          <Metric label="Active admins" value={o?.headcount?.admins || 0} />
-          <Metric label="Late entries · 30d" value={o?.attendance30d?.late || 0} />
-          <Metric
-            label="Onboarding completion"
-            value={tasks ? Math.round((done * 100) / tasks) + '%' : '0%'}
-            detail={done + ' of ' + tasks + ' tasks'}
-          />
-        </div>
+    <>
+      <section
+        className="fx-cluster"
+        aria-label="People at a glance"
+        style={{ '--cols': 4, '--cols-phone': 2 } as React.CSSProperties}
+      >
+        <Metric label="Working here" value={active} detail={`of ${total} on record`} />
+        <Metric label="Administrators" value={o?.headcount?.admins || 0} />
+        <Metric
+          label="Late entries"
+          tone="var(--status-yellow)"
+          value={o?.attendance30d?.late || 0}
+          detail="Last 30 days"
+        />
+        <Metric
+          label="Onboarding done"
+          value={tasks ? Math.round((done * 100) / tasks) + '%' : '—'}
+          detail={tasks ? `${done} of ${tasks} tasks` : 'No tasks yet'}
+        />
       </section>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>Organization shape</h2>
-            <p>Where the active workforce sits.</p>
-          </div>
+      <div className="fx-split">
+        <div className="fx-stack">
+          <section className={`card ${styles.card}`}>
+            <SectionHead
+              title="To follow up"
+              note="Probation ending in the next 60 days, and people with no HR documents."
+            />
+            {followUps.length ? (
+              <>
+                <ul className={styles.rows}>
+                  {followUps.slice(0, showAll ? undefined : 5).map((p) => (
+                    <li key={p.key}>
+                      <button
+                        type="button"
+                        className={styles.row}
+                        onClick={() => onOpenPerson?.(p.id)}
+                      >
+                        <span>
+                          <b>{p.full_name}</b>
+                          <small>{p.what}</small>
+                        </span>
+                        <ChevronRight size={18} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {followUps.length > 5 && (
+                  <button
+                    type="button"
+                    className={styles.more}
+                    aria-expanded={showAll}
+                    onClick={() => setShowAll(!showAll)}
+                  >
+                    {showAll ? 'Show fewer' : `Show ${followUps.length - 5} more`}
+                  </button>
+                )}
+              </>
+            ) : (
+              <p className={styles.empty}>Nothing to follow up right now.</p>
+            )}
+          </section>
+          <section className={`card ${styles.card}`}>
+            <SectionHead title="Leave taken this year" />
+            {(o?.leave || []).length ? (
+              <ul className={styles.rows}>
+                {o.leave.map((l: any) => (
+                  <li key={l.leave_type} className={styles.row}>
+                    <b>{leaveLabel(l.leave_type)}</b>
+                    <span className={styles.muted}>
+                      {days(l.approved || 0)} approved
+                      {Number(l.pending) > 0 && `, ${days(l.pending)} waiting`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.empty}>No leave has been asked for this year.</p>
+            )}
+          </section>
         </div>
-        <div className="bar-list">
-          {(o?.departments || []).slice(0, 7).map((d: any) => (
-            <div className="bar-row" key={d.department}>
-              <span>{d.department}</span>
-              <b>{d.total}</b>
-              <i
-                style={
-                  {
-                    '--bar':
-                      Math.max(
-                        8,
-                        (Number(d.total) /
-                          Math.max(
-                            ...(o.departments || [{ total: 1 }]).map((x: any) => Number(x.total)),
-                          )) *
-                          100,
-                      ) + '%',
-                  } as React.CSSProperties
-                }
-              />
-            </div>
-          ))}
+        <div className="fx-stack">
+          <section className={`card ${styles.card}`}>
+            <SectionHead title="People by department" />
+            <ul className={styles.bars}>
+              {departments.map((d: any) => (
+                <li key={d.department}>
+                  <span>{d.department}</span>
+                  <span>{d.total}</span>
+                  <i style={share(d.total, departments, 'total')} aria-hidden="true" />
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className={`card ${styles.card}`}>
+            <SectionHead
+              title="People who checked in"
+              note="Each month, for the last six months."
+            />
+            {months.length ? (
+              <ul className={styles.bars}>
+                {months.map((m: any) => (
+                  <li key={m.month}>
+                    <span>{formatDate(m.month + '-01', { month: 'long', year: 'numeric' })}</span>
+                    <span>
+                      {m.present} {m.present === 1 ? 'person' : 'people'}
+                      {m.late > 0 && `, ${m.late} late ${m.late === 1 ? 'entry' : 'entries'}`}
+                    </span>
+                    <i style={share(m.present, months, 'present')} aria-hidden="true" />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.empty}>No check-ins yet.</p>
+            )}
+          </section>
         </div>
-      </section>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>Readiness</h2>
-            <p>Every core layer checked.</p>
-          </div>
-        </div>
-        <div className="readiness-list">
-          {(readiness?.checks || []).map((c: any) => (
-            <div key={c.key}>
-              <span className={c.status === 'PASS' ? 'readiness-pass' : 'readiness-fail'}>
-                {c.status}
-              </span>
-              <b>{c.key.replaceAll('_', ' ')}</b>
-              <small>{c.detail}</small>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>Attendance trend</h2>
-            <p>Presence and late entries over six months. Absences are in Reports.</p>
-          </div>
-        </div>
-        <div className="trend-list">
-          {(o?.attendanceTrend || []).map((m: any) => (
-            <div className="trend-row" key={m.month}>
-              <span>{m.month}</span>
-              <div className="trend-bars">
-                <i
-                  style={
-                    {
-                      '--present': trendWidth(m.present, o?.attendanceTrend || []),
-                    } as React.CSSProperties
-                  }
-                />
-                <i
-                  style={
-                    {
-                      '--late': trendWidth(m.late, o?.attendanceTrend || []),
-                    } as React.CSSProperties
-                  }
-                />
-              </div>
-              <b>{m.present}</b>
-            </div>
-          ))}
-        </div>
-        <div className="trend-legend">
-          <span>
-            <i />
-            Present
-          </span>
-          <span>
-            <i />
-            Late
-          </span>
-        </div>
-      </section>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>Leave utilization</h2>
-            <p>Approved and pending leave committed this year.</p>
-          </div>
-        </div>
-        <div className="leave-intelligence">
-          {(o?.leave || []).map((l: any) => (
-            <div className="leave-row" key={l.leave_type}>
-              <span>{l.leave_type.replaceAll('_', ' ')}</span>
-              <div>
-                <i
-                  style={
-                    {
-                      '--leave': Math.min(100, Number(l.committed) * 6) + '%',
-                    } as React.CSSProperties
-                  }
-                />
-              </div>
-              <b>{Number(l.approved || 0)} approved</b>
-              <small>{Number(l.pending || 0)} pending</small>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Next 60 days</h2>
-            <p>Lifecycle items already visible to HR.</p>
-          </div>
-        </div>
-        <div className="enterprise-attention">
-          {(o?.upcomingProbation || []).slice(0, 4).map((p: any) => (
-            <button
-              type="button"
-              className="attention-item attention-button"
-              key={p.id}
-              onClick={() => onOpenPerson?.(p.id)}
-              aria-label={'Open employee record for ' + p.full_name}
-            >
-              <span className="attention-icon">
-                <CalendarClock size={17} />
-              </span>
-              <span className="attention-copy">
-                <b>{p.full_name}</b>
-                <small>Probation · {formatDate(p.probation_end_date)}</small>
-              </span>
-              <ArrowRight size={15} />
-            </button>
-          ))}
-          {(o?.missingDocuments || []).slice(0, 4).map((p: any) => (
-            <button
-              type="button"
-              className="attention-item attention-button"
-              key={'doc-' + p.id}
-              onClick={() => onOpenPerson?.(p.id)}
-              aria-label={'Open HR documents for ' + p.full_name}
-            >
-              <span className="attention-icon">
-                <FileText size={17} />
-              </span>
-              <span className="attention-copy">
-                <b>{p.full_name}</b>
-                <small>HR document coverage gap</small>
-              </span>
-              <ArrowRight size={15} />
-            </button>
-          ))}
-          {!(o?.upcomingProbation?.length || o?.missingDocuments?.length) && (
-            <div className="empty-state">
-              <span className="empty-icon">
-                <Check size={20} />
-              </span>
-              <h3>Clear</h3>
-              <p>No immediate lifecycle gaps are flagged.</p>
-            </div>
-          )}
-        </div>
-      </section>
-    </div>
+      </div>
+      {readiness?.status !== 'READY' && <SystemChecks readiness={readiness} />}
+    </>
   );
 }
 

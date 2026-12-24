@@ -1,17 +1,12 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import {
-  ArrowRight,
-  BriefcaseBusiness,
   CalendarDays,
-  ChevronDown,
   CircleAlert,
   CircleHelp,
   FileText,
-  GraduationCap,
-  Plus,
+  Paperclip,
   RefreshCw,
   Send,
   X,
@@ -22,6 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardHeading } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InlineError } from '@/components/ui/InlineError';
+import { leaveLabel } from '@/lib/words';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
 import { StatusPill } from '@/components/ui/StatusPill';
@@ -101,13 +97,8 @@ function EarnedLeaveEncashmentSection({
   return (
     <Card className={`${styles.leaveEncashmentCard} leave-encashment-card`}>
       <CardHeading
-        title="Earned Leave Encashment"
-        subtitle="Eligible employees with 12+ months continuous service can encash accrued Earned Leaves. Casual and Sick leaves are strictly excluded."
-        action={
-          <span className="policy-chip">
-            <BriefcaseBusiness size={14} /> 12-Month Rule
-          </span>
-        }
+        title="Earned leave encashment"
+        subtitle="After 12 months of service you can turn unused earned leave into pay. Casual and sick leave are not included."
       />
       {error && <InlineError>{error}</InlineError>}
       {loading ? (
@@ -120,11 +111,11 @@ function EarnedLeaveEncashmentSection({
             <div className={styles.encashmentEligibleBox}>
               <div className={styles.encashmentEligibleHead}>
                 <span className={styles.encashmentTenureLabel}>
-                  Tenure: {eligibility.tenureMonths} months (Eligible)
+                  You have {eligibility.tenureMonths} months of service
                 </span>
                 <span className={styles.encashmentBalanceMeta}>
-                  Available EL: <b>{fmt(eligibility.earnedBalance)} days</b> · Max encashable now:{' '}
-                  <b>{fmt(eligibility.maxEncashableDays)} days</b>
+                  Up to <b>{fmt(eligibility.maxEncashableDays)} days</b> can be encashed now, from a
+                  balance of <b>{fmt(eligibility.earnedBalance)}</b>
                 </span>
               </div>
               <ValidatedForm onSubmit={handleSubmit} className={styles.encashmentForm}>
@@ -161,10 +152,10 @@ function EarnedLeaveEncashmentSection({
           ) : (
             <div className={styles.encashmentIneligibleBox}>
               <p className={styles.encashmentIneligibleText}>
-                <b>Not currently eligible for encashment:</b>{' '}
+                <b>Not available yet.</b>{' '}
                 {eligibility?.tenureMonths < 12
-                  ? `Continuous tenure is currently ${eligibility?.tenureMonths || 0} of 12 required months.`
-                  : `No available Earned Leave balance to encash (EL balance: ${fmt(eligibility?.earnedBalance || 0)}, pending: ${fmt(eligibility?.pendingDays || 0)}).`}
+                  ? `You have ${eligibility?.tenureMonths || 0} of the 12 months of service needed.`
+                  : `There is no earned leave to encash. Balance: ${fmt(eligibility?.earnedBalance || 0)}, pending: ${fmt(eligibility?.pendingDays || 0)}.`}
               </p>
             </div>
           )}
@@ -176,10 +167,10 @@ function EarnedLeaveEncashmentSection({
                 <table aria-label="Earned leave encashments">
                   <thead>
                     <tr>
-                      <th scope="col">DATES</th>
-                      <th scope="col">DAYS</th>
-                      <th scope="col">STATUS</th>
-                      <th scope="col">REASON / REVIEW NOTE</th>
+                      <th scope="col">Requested</th>
+                      <th scope="col">Days</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Reason and review note</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -279,6 +270,18 @@ export default function LeaveClient() {
             86400000,
         ) + 1
       : 0;
+  const typeHelp =
+    type === 'CASUAL' || type === 'SICK'
+      ? `${
+          isIntern
+            ? 'Both use the same shared balance: 1 day for each month worked, up to 12 a year.'
+            : 'Both use the same shared 8-day annual balance.'
+        }${type === 'SICK' ? ' Sick leave of 3+ consecutive calendar days requires a doctor’s note.' : ''}`
+      : type === 'EARNED'
+        ? '1 day a month after probation. Unused days carry forward.'
+        : type === 'FLOATING'
+          ? '4 days a year for observances that matter to you.'
+          : 'Up to 2 days a quarter for courses, certifications and conferences. It does not use your other balances.';
   const requiresDoctorNote = type === 'SICK' && sickDays >= 3;
 
   const submit = async (e: React.FormEvent) => {
@@ -359,8 +362,8 @@ export default function LeaveClient() {
     .slice(0, 3);
 
   return (
-    <>
-      <PageTitle eyebrow="TIME OFF" title="Leave & time off" />
+    <div className="fx-stack">
+      <PageTitle title="Leave & time off" />
       {error && <InlineError>{error}</InlineError>}
       {loadError && (
         <div className="employee-page-error" role="alert">
@@ -377,138 +380,96 @@ export default function LeaveClient() {
           </button>
         </div>
       )}
-      <div className={`${styles.leaveBalanceGrid} leave-balance-grid`}>
+      <section
+        className={`${styles.balances} fx-cluster`}
+        aria-label="Leave balances"
+        style={{ '--cols': balanceCards.length || 3 } as React.CSSProperties}
+      >
         {loading ? (
-          <Card className="balance-loading">
+          <div className="fx-reading">
             <Spinner />
-          </Card>
+          </div>
         ) : (
-          balanceCards.map((b, i) => (
-            <Card className={`leave-balance-tile leave-balance-${i}`} key={b.type}>
-              <div className="leave-tile-top">
-                <span>{b.type === 'CASUAL' ? 'Casual + sick' : b.label}</span>
-              </div>
-              <div className="leave-tile-value">
-                {b.reviewRequired ? 'HR review' : fmt(b.remaining)}
-                <small>{b.reviewRequired ? 'balance provisional' : 'days available'}</small>
-              </div>
-              <div className="leave-progress">
-                <span
+          balanceCards.map((b) => (
+            <div className="fx-reading" key={b.type}>
+              <span>{b.type === 'CASUAL' ? 'Casual + sick' : b.label}</span>
+              <b>
+                {b.reviewRequired ? 'HR review' : fmt(b.remaining)}{' '}
+                <small>{b.reviewRequired ? 'balance provisional' : 'days left'}</small>
+              </b>
+              <small>
+                {fmt(b.used)} used of {fmt(b.accrued)}
+                {b.pending ? `, ${fmt(b.pending)} waiting for approval` : ''}
+              </small>
+              <span className="fx-meter" aria-hidden="true">
+                <i
                   style={{
-                    width: `${b.entitlement ? Math.max(4, Math.min(100, (b.remaining / b.entitlement) * 100)) : 0}%`,
+                    transform: `scaleX(${b.accrued ? Math.min(1, Math.max(0, Number(b.remaining) / Number(b.accrued))) : 0})`,
                   }}
                 />
-              </div>
-              <div className="leave-tile-foot">
-                <span>{fmt(b.used)} used</span>
-                <span>
-                  {b.pending ? `${fmt(b.pending)} pending` : `${fmt(b.accrued)} allocated`}
-                </span>
-              </div>
-            </Card>
+              </span>
+            </div>
           ))
         )}
-      </div>
+      </section>
       {upcomingLeave.length > 0 && (
-        <section className={`${styles.leaveUpcomingStrip} leave-upcoming-strip`}>
-          <div className="leave-upcoming-heading">
-            <b>Coming up</b>
-          </div>
-          <div className="leave-upcoming-list">
+        <section className={styles.upcoming}>
+          <h2>Coming up</h2>
+          <ul>
             {upcomingLeave.map((r) => (
-              <Link href="/leave" key={r.id} className="leave-upcoming-item">
-                <span className="leave-upcoming-date">
-                  <b>{formatDate(r.start_date, { day: '2-digit' })}</b>
-                  <small>{formatDate(r.start_date, { month: 'short' }).toUpperCase()}</small>
-                </span>
+              <li key={r.id}>
+                <b>
+                  {{
+                    CASUAL: 'Casual',
+                    SICK: 'Sick',
+                    EARNED: 'Earned',
+                    FLOATING: 'Floating',
+                    LEARNING: 'Learning',
+                  }[r.leave_type] || 'Leave'}
+                </b>
                 <span>
-                  <b>
-                    {{
-                      CASUAL: 'Casual',
-                      SICK: 'Sick',
-                      EARNED: 'Earned',
-                      FLOATING: 'Floating',
-                      LEARNING: 'Learning',
-                    }[r.leave_type] || 'Leave'}
-                  </b>
-                  <small>
-                    {r.start_date === r.end_date
-                      ? formatDate(r.start_date, { weekday: 'short' })
-                      : formatDate(r.start_date, { day: 'numeric', month: 'short' }) +
-                        ' – ' +
-                        formatDate(r.end_date, { day: 'numeric', month: 'short' })}{' '}
-                    · {fmt(r.days)} day{Number(r.days) === 1 ? '' : 's'}
-                  </small>
+                  {formatDate(r.start_date, { weekday: 'short', day: 'numeric', month: 'short' })}
+                  {r.start_date !== r.end_date &&
+                    ` – ${formatDate(r.end_date, { weekday: 'short', day: 'numeric', month: 'short' })}`}
+                  , {fmt(r.days)} day{Number(r.days) === 1 ? '' : 's'}
                 </span>
-                <ArrowRight size={14} />
-              </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
-      <div className={`${styles.leaveLayout} leave-layout`}>
-        <Card className="leave-form-card">
-          <CardHeading title="Request time off" subtitle="Share the dates and a little context." />
-          <ValidatedForm className="form-stack leave-request-form" onSubmit={submit}>
-            <div className="leave-type-group">
-              <div className="form-field">
-                <span>Casual + sick</span>
-                <div
-                  className="leave-type-switch"
-                  role="group"
-                  aria-label="Casual and sick leave selection"
-                >
+      <div className="fx-split">
+        <Card className={`${styles.formCard} fx-panel`}>
+          <CardHeading title="Request time off" />
+          <ValidatedForm className="form-stack" onSubmit={submit}>
+            <div className="form-field">
+              <span>Type of leave</span>
+              <div className="fx-segments" role="group" aria-label="Type of leave">
+                {(
+                  [
+                    ['CASUAL', 'Casual'],
+                    ['SICK', 'Sick'],
+                    ...(isIntern ? [] : [['EARNED', 'Earned']]),
+                    ['FLOATING', 'Floating'],
+                    ['LEARNING', 'Learning'],
+                  ] as [string, string][]
+                ).map(([value, label]) => (
                   <button
+                    key={value}
                     type="button"
-                    className={type === 'CASUAL' ? 'active' : ''}
-                    onClick={() => pickType('CASUAL')}
+                    aria-pressed={type === value}
+                    onClick={() => pickType(value)}
                   >
-                    Casual
+                    {label}
                   </button>
-                  <button
-                    type="button"
-                    className={type === 'SICK' ? 'active' : ''}
-                    onClick={() => pickType('SICK')}
-                  >
-                    Sick
-                  </button>
-                </div>
-                <small className="field-help">
-                  {isIntern
-                    ? 'Both use the same shared balance: 1 day for each month worked, up to 12 a year.'
-                    : 'Both use the same shared 8-day annual balance.'}{' '}
-                  Sick leave of 3+ consecutive calendar days requires a doctor’s note.
-                </small>
+                ))}
               </div>
-              <div className="form-field">
-                <span>Other leave</span>
-                <div className="select-wrap">
-                  <select
-                    aria-label="Other leave type"
-                    value={type === 'CASUAL' || type === 'SICK' ? '' : type}
-                    onChange={(e) => {
-                      if (e.target.value) pickType(e.target.value);
-                    }}
-                  >
-                    <option value="" disabled>
-                      Choose other leave type…
-                    </option>
-                    {!isIntern && <option value="EARNED">Earned leave</option>}
-                    <option value="FLOATING">Floating leave</option>
-                    <option value="LEARNING">Learning time off (up to 2d/quarter)</option>
-                  </select>
-                  <ChevronDown size={15} />
-                </div>
-              </div>
+              <small>{typeHelp}</small>
             </div>
             {HALF_DAY_TYPES.includes(type) && (
               <div className="form-field">
                 <span>Length</span>
-                <div
-                  className={`leave-type-switch ${styles.halfSwitch}`}
-                  role="group"
-                  aria-label="Full day or half day"
-                >
+                <div className="fx-segments" role="group" aria-label="Full day or half day">
                   {(
                     [
                       ['', 'Full day'],
@@ -519,7 +480,6 @@ export default function LeaveClient() {
                     <button
                       key={value}
                       type="button"
-                      className={half === value ? 'active' : ''}
                       aria-pressed={half === value}
                       onClick={() => setHalf(value)}
                     >
@@ -528,7 +488,7 @@ export default function LeaveClient() {
                   ))}
                 </div>
                 {halfDay && (
-                  <small className="field-help">
+                  <small>
                     0.5 day, {halfDay === 'FIRST' ? 'first' : 'second'} half. A half day is a single
                     date.
                   </small>
@@ -576,28 +536,16 @@ export default function LeaveClient() {
                 required
               />
             </label>
-            {type === 'LEARNING' && (
-              <div className="doc-required" style={{ borderColor: 'var(--brand-gold,#DAAF51)' }}>
-                <GraduationCap size={16} />
-                <span>
-                  <b>Learning Time Off</b>
-                  <small>
-                    Up to 2 days per calendar quarter for professional development, certifications,
-                    and conferences. Does not deduct from your personal leave balances.
-                  </small>
-                </span>
-              </div>
-            )}
             {requiresDoctorNote && (
-              <div className="doc-required">
+              <div className="inline-alert">
                 <FileText size={16} />
                 <span>
-                  <b>Doctor’s note required</b>
-                  <small>The policy asks for basic documentation for 3+ consecutive days.</small>
+                  <b>Doctor’s note required.</b> The policy asks for one when sick leave runs for 3
+                  or more days in a row.
                 </span>
               </div>
             )}
-            <label className="file-drop">
+            <label className="fx-file">
               <input
                 type="file"
                 accept="application/pdf,image/jpeg,image/png"
@@ -612,18 +560,16 @@ export default function LeaveClient() {
                   setFile(next);
                 }}
               />
-              <span className="file-drop-icon">
-                <Plus size={17} />
-              </span>
+              <Paperclip size={18} aria-hidden="true" />
               <span>
                 <b>{file ? file.name : 'Add an attachment'}</b>
                 <small>
                   {type === 'SICK' && sickDays >= 3
-                    ? 'PDF, JPG or PNG · Required'
-                    : 'PDF, JPG or PNG · up to 4 MB'}
+                    ? 'Required. PDF, JPG or PNG, up to 4 MB'
+                    : 'Optional. PDF, JPG or PNG, up to 4 MB'}
                 </small>
               </span>
-              {file ? (
+              {file && (
                 <button
                   type="button"
                   className="icon-button"
@@ -636,56 +582,62 @@ export default function LeaveClient() {
                 >
                   <X size={16} />
                 </button>
-              ) : (
-                <span className="file-optional">OPTIONAL</span>
               )}
             </label>
-            <div className="leave-form-note">
-              <CircleHelp size={15} />
-              <span>
-                Working days are Monday–Saturday. Sundays and listed holidays aren’t deducted from
-                your balance.
-              </span>
-            </div>
+            <small className={styles.note}>
+              Sundays and listed holidays are not taken from your balance.
+            </small>
             <Button type="submit" loading={busy} icon={Send}>
               Send leave request
             </Button>
           </ValidatedForm>
         </Card>
-        <Card className={styles.rules}>
-          <h3>Leave rules</h3>
-          <ul>
-            <li>
-              <b>Casual + sick</b>{' '}
-              {isIntern ? '1 day for each month worked, up to 12 a year' : '8 days a year'}, shared.
-              No note needed for up to 2 sick days in a row.
-            </li>
-            <li>
-              <b>Earned</b>{' '}
-              {isIntern
-                ? 'Not available to interns.'
-                : '15 days a year, 1 day a month after probation. Unused days carry forward.'}
-            </li>
-            <li>
-              <b>Floating</b> 4 days a year for observances that matter to you.
-            </li>
-            <li>
-              <b>Learning</b> Up to 2 days a quarter for training.
-            </li>
-            <li>
-              {isIntern
-                ? 'Casual and sick leave can be taken as a half day.'
-                : 'Casual, sick and earned leave can be taken as a half day.'}
-            </li>
-            <li>Pending requests can be withdrawn and sent again.</li>
-          </ul>
+        <Card className="fx-panel">
+          <CardHeading title="Leave rules" />
+          <dl className="fx-rules">
+            <div>
+              <dt>Casual + sick</dt>
+              <dd>
+                {isIntern ? '1 day for each month worked, up to 12 a year' : '8 days a year'},
+                shared. No note needed for up to 2 sick days in a row.
+              </dd>
+            </div>
+            <div>
+              <dt>Earned</dt>
+              <dd>
+                {isIntern
+                  ? 'Not available to interns.'
+                  : '15 days a year, 1 day a month after probation. Unused days carry forward.'}
+              </dd>
+            </div>
+            <div>
+              <dt>Floating</dt>
+              <dd>4 days a year for observances that matter to you.</dd>
+            </div>
+            <div>
+              <dt>Learning</dt>
+              <dd>Up to 2 days a quarter for training.</dd>
+            </div>
+            <div>
+              <dt>Half days</dt>
+              <dd>
+                {isIntern
+                  ? 'Casual and sick leave can be taken as a half day.'
+                  : 'Casual, sick and earned leave can be taken as a half day.'}
+              </dd>
+            </div>
+            <div>
+              <dt>Changed your mind?</dt>
+              <dd>Pending requests can be withdrawn and sent again.</dd>
+            </div>
+          </dl>
         </Card>
       </div>
       <div className="section-head">
         <div>
           <h2>Your requests</h2>
         </div>
-        <span className="history-count">
+        <span className="fx-count">
           {requests.length} {requests.length === 1 ? 'request' : 'requests'}
         </span>
       </div>
@@ -694,12 +646,12 @@ export default function LeaveClient() {
           <table aria-label="Your leave request history">
             <thead>
               <tr>
-                <th scope="col">LEAVE</th>
-                <th scope="col">DATES</th>
-                <th scope="col">DAYS</th>
-                <th scope="col">REQUESTED</th>
-                <th scope="col">STATUS</th>
-                <th scope="col">ACTIONS</th>
+                <th scope="col">Leave</th>
+                <th scope="col">Dates</th>
+                <th scope="col">Days</th>
+                <th scope="col">Requested</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -713,15 +665,7 @@ export default function LeaveClient() {
                 requests.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <b>
-                        {{
-                          CASUAL: 'Casual leave',
-                          SICK: 'Sick leave',
-                          EARNED: 'Earned leave',
-                          FLOATING: 'Floating leave',
-                          LEARNING: 'Learning time off',
-                        }[r.leave_type] || r.leave_type}
-                      </b>
+                      <b>{leaveLabel(r.leave_type)}</b>
                       {r.attachment_name && (
                         <small className="table-subline">
                           <FileText size={12} /> {r.attachment_name}
@@ -790,15 +734,7 @@ export default function LeaveClient() {
                   <small>{formatDate(r.start_date, { month: 'short' }).toUpperCase()}</small>
                 </span>
                 <div>
-                  <b>
-                    {{
-                      CASUAL: 'Casual leave',
-                      SICK: 'Sick leave',
-                      EARNED: 'Earned leave',
-                      FLOATING: 'Floating leave',
-                      LEARNING: 'Learning time off',
-                    }[r.leave_type] || r.leave_type}
-                  </b>
+                  <b>{leaveLabel(r.leave_type)}</b>
                   <small>
                     {r.start_date === r.end_date
                       ? formatDate(r.start_date, { weekday: 'short' })
@@ -848,6 +784,6 @@ export default function LeaveClient() {
         )}
       </div>
       <EarnedLeaveEncashmentSection notify={notify} refresh={load} />
-    </>
+    </div>
   );
 }

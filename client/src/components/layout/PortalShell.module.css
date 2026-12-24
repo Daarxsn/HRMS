@@ -1,7 +1,581 @@
+/* The frame around every page: sidebar, header, page column and the phone tab bar.
+   One brand block, one search field, one account row. The gold marker is the only ornament. */
 .shell {
+  --side: 256px;
   min-height: 100vh;
+  background: var(--ui-bg);
 }
 
-.workCaption {
-  margin-top: 20px;
+.isCollapsed {
+  --side: 76px;
+}
+
+.skip {
+  position: fixed;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 400;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-compact);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: var(--side);
+  border-right: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  transition: width var(--dur-base) var(--ease-standard);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  height: 72px;
+  flex: 0 0 auto;
+  padding: 0 var(--space-4);
+}
+
+.brandLink {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  border-radius: var(--radius-compact);
+}
+
+.mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-card);
+  background: linear-gradient(150deg, #2a2a2d, #111 60%);
+  box-shadow: inset 0 0 0 1px rgba(218, 175, 81, 0.35);
+}
+
+.mark img {
+  width: 34px;
+  height: auto;
+}
+
+.wordmark {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.wordmark b {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ui-text);
+}
+
+.wordmark small {
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.nav {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2) var(--space-3) var(--space-4);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.nav::-webkit-scrollbar {
+  display: none;
+}
+
+.group + .group {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-border);
+}
+
+.caption {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-compact);
+  color: var(--ui-text-muted);
+  font-size: var(--text-compact);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-micro) var(--ease-standard),
+    color var(--dur-micro) var(--ease-standard);
+}
+
+.link + .link {
+  margin-top: 2px;
+}
+
+.link svg {
+  flex: 0 0 auto;
+}
+
+.link:hover {
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+}
+
+.link:global(.nav-active) {
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.link i {
+  min-width: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+
+.marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 3px;
+  transition:
+    transform var(--dur-spatial) var(--ease-standard),
+    height var(--dur-spatial) var(--ease-standard);
+}
+
+.marker::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 0 3px 3px 0;
+  background: var(--fx-gold);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  padding: var(--space-3);
+  border-top: 1px solid var(--ui-border);
+}
+
+.person {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-compact);
+}
+
+.person:hover,
+.person[aria-current] {
+  background: var(--ui-surface-muted);
+}
+
+.personText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.personText b {
+  overflow: hidden;
+  font-size: var(--text-compact);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-text);
+}
+
+.personText small {
+  font-size: var(--text-caption);
+  color: var(--ui-text-muted);
+}
+
+/* Collapsed: icons only, still one tap each. */
+.isCollapsed .wordmark,
+.isCollapsed .caption,
+.isCollapsed .link span,
+.isCollapsed .personText {
+  display: none;
+}
+
+.isCollapsed .link {
+  justify-content: center;
+}
+
+.isCollapsed .link i {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.isCollapsed .account {
+  flex-direction: column;
+}
+
+.isCollapsed .collapse svg {
+  transform: rotate(180deg);
+}
+
+/* ---------- Header and page column ---------- */
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+  margin-left: var(--side);
+  transition: margin-left var(--dur-base) var(--ease-standard);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 64px;
+  padding: 0 var(--space-8) 0 var(--space-5);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: min(360px, 34vw);
+  height: 40px;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--btn-radius);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
+  font-size: var(--text-compact);
+  text-align: left;
+  transition: border-color var(--dur-micro) var(--ease-standard);
+}
+
+.search:hover {
+  border-color: var(--ui-control-border);
+}
+
+.search span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search kbd {
+  padding: 1px 7px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  color: var(--ui-text-muted);
+  font: 500 12px/20px var(--font-body);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--btn-radius);
+  color: var(--ui-text);
+  font-size: var(--text-compact);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.clock svg,
+.clock small {
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.clock:hover {
+  background: var(--ui-surface-muted);
+}
+
+.bell {
+  position: relative;
+}
+
+.bellDot {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ui-surface);
+  border-radius: 50%;
+  background: var(--status-red);
+}
+
+.page {
+  flex: 1;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-8) var(--space-16);
+}
+
+.openMenu,
+.closeMenu,
+.scrim,
+.bottomNav {
+  display: none;
+}
+
+/* ---------- Tablet and phone: the sidebar becomes a sheet ---------- */
+
+@media (max-width: 1024px) {
+  .shell {
+    --side: 0px;
+  }
+
+  .sidebar {
+    width: min(300px, 86vw);
+    box-shadow: var(--elev-4);
+    transform: translateX(-104%);
+    visibility: hidden;
+    transition:
+      transform var(--dur-base) var(--ease-standard),
+      visibility 0s linear var(--dur-base);
+  }
+
+  .sidebar.isOpen {
+    transform: none;
+    visibility: visible;
+    transition: transform var(--dur-spatial) var(--ease-standard);
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    display: block;
+    border: 0;
+    background: rgba(10, 10, 11, 0.5);
+  }
+
+  .openMenu,
+  .closeMenu {
+    display: inline-grid;
+  }
+
+  .collapse {
+    display: none;
+  }
+
+  .isCollapsed .wordmark,
+  .isCollapsed .personText {
+    display: flex;
+  }
+
+  .isCollapsed .caption {
+    display: block;
+  }
+
+  .isCollapsed .link span {
+    display: inline;
+  }
+
+  .isCollapsed .link {
+    justify-content: flex-start;
+  }
+
+  .isCollapsed .link i {
+    position: static;
+  }
+
+  .isCollapsed .account {
+    flex-direction: row;
+  }
+
+  .link {
+    height: 44px;
+  }
+
+  .topbar {
+    padding: 0 var(--space-4) 0 var(--space-2);
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    gap: 0;
+    height: 56px;
+    padding: 0 var(--space-2);
+  }
+
+  .search {
+    order: 2;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    justify-content: center;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ui-text);
+  }
+
+  .search span,
+  .search kbd {
+    display: none;
+  }
+
+  .spacer {
+    order: 1;
+  }
+
+  .clock {
+    order: 0;
+    padding: 0 var(--space-2);
+  }
+
+  .topbar > :global(.icon-button):not(.openMenu),
+  .bell {
+    order: 3;
+  }
+
+  .page {
+    padding: var(--space-5) var(--space-4) calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .bottomNav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 0 var(--space-1) env(safe-area-inset-bottom);
+    border-top: 1px solid var(--ui-border);
+    background: var(--ui-surface);
+  }
+
+  .bottomItem {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 60px;
+    color: var(--ui-text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .isActive {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .isActive::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    width: 34px;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--fx-gold);
+  }
+
+  .bottomItem i {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 4px);
+    min-width: 18px;
+    padding: 0 5px;
+    border: 2px solid var(--ui-surface);
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    color: #fff;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 340px) {
+  .clock small {
+    display: none;
+  }
+}
+
+@media print {
+  .sidebar,
+  .topbar,
+  .bottomNav {
+    display: none;
+  }
+
+  .main {
+    margin: 0;
+  }
+}
+
+@media (max-width: 350px) {
+  .bottomNav a {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
 }

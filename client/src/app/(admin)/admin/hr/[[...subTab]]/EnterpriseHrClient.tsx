@@ -2,19 +2,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import {
-  Activity,
-  BriefcaseBusiness,
-  CalendarClock,
-  Check,
-  FileText,
-  GraduationCap,
-  Laptop,
-  LockKeyhole,
-  ShieldAlert,
-  Users,
-  X,
-} from 'lucide-react';
 import { get, post } from '@/lib/api';
 import { ContactModal, DocumentModal, HistoryModal } from '@/components/hr/EnterpriseShared';
 import { Overview } from '@/components/hr/HrOverviewTab';
@@ -27,33 +14,24 @@ import { Security } from '@/components/hr/HrSecurityTab';
 import { AdminLearningClaimsTab } from '@/components/hr/HrLearningTab';
 import { AdminGrievancesTab } from '@/components/hr/HrGrievancesTab';
 import { AdminLeaveEncashmentsTab } from '@/components/hr/HrEncashmentsTab';
+import { PageTitle } from '@/components/ui/PageTitle';
+import { useApp } from '@/lib/app-context';
 import styles from './enterprise-hr.module.css';
 
-const adminTabs: [string, string, React.ElementType][] = [
-  ['overview', 'Command center', Activity],
-  ['people', 'Lifecycle', Users],
-  ['onboarding', 'Onboarding', Check],
-  ['assets', 'Assets', Laptop],
-  ['policies', 'Policies', FileText],
-  ['learning', 'L&D Claims', GraduationCap],
-  ['grievances', 'Grievances & PoSH', ShieldAlert],
-  ['encashments', 'EL Encashments', CalendarClock],
-  ['offboarding', 'Offboarding', BriefcaseBusiness],
-  ['security', 'Security', LockKeyhole],
+const adminTabs = [
+  ['overview', 'Overview'],
+  ['people', 'Records'],
+  ['onboarding', 'Onboarding'],
+  ['assets', 'Assets'],
+  ['policies', 'Policies'],
+  ['learning', 'Learning claims'],
+  ['grievances', 'Grievances'],
+  ['encashments', 'Leave encashment'],
+  ['offboarding', 'Offboarding'],
+  ['security', 'Security'],
 ];
 
-const VALID_TABS = [
-  'overview',
-  'people',
-  'onboarding',
-  'assets',
-  'policies',
-  'learning',
-  'grievances',
-  'encashments',
-  'offboarding',
-  'security',
-];
+const VALID_TABS = adminTabs.map(([key]) => key);
 
 // Each tab loads only what it shows, when it is opened: the security summary alone reads a week of
 // audit entries, and every read is billed.
@@ -93,6 +71,16 @@ export default function EnterpriseHrClient() {
 
   const [tab, setTabState] = useState(resolveTab);
 
+  // On narrower screens the tab bar scrolls sideways: keep the open tab in sight.
+  useEffect(() => {
+    const el = document.getElementById('hr-tab-' + tab);
+    const bar = el?.parentElement;
+    if (!el || !bar) return;
+    const left = el.offsetLeft - bar.offsetLeft;
+    if (left < bar.scrollLeft || left + el.offsetWidth > bar.scrollLeft + bar.clientWidth)
+      bar.scrollLeft = left - (bar.clientWidth - el.offsetWidth) / 2;
+  }, [tab]);
+
   useEffect(() => {
     setTabState(resolveTab());
   }, [subTab, searchTab]);
@@ -115,8 +103,8 @@ export default function EnterpriseHrClient() {
     [error, setError] = useState(''),
     [selectedId, setSelectedId] = useState(''),
     [lifecycle, setLifecycle] = useState<any>(null),
-    [modal, setModal] = useState<string | null>(null),
-    [notice, setNotice] = useState('');
+    [modal, setModal] = useState<string | null>(null);
+  const { notify } = useApp();
   const people = data.people || [];
   const tabReady = (TAB_NEEDS[tab] || []).every((key) => data[key] !== undefined);
 
@@ -176,7 +164,7 @@ export default function EnterpriseHrClient() {
       if (requestId === lifecycleRequest.current) {
         setLifecycle(null);
         lifecycleFor.current = '';
-        setNotice(e.message || 'Could not load employee lifecycle.');
+        notify(e.message || 'This record could not be loaded.', 'error');
       }
     }
   };
@@ -198,28 +186,17 @@ export default function EnterpriseHrClient() {
       ?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   }, [tab, data]);
 
-  useEffect(() => {
-    if (notice) {
-      const t = setTimeout(() => setNotice(''), 3500);
-      return () => clearTimeout(t);
-    }
-  }, [notice]);
-
   const act = async (fn: () => Promise<any>) => {
     try {
       await fn();
-      setNotice('Saved successfully.');
+      notify('Saved.');
       await reload();
       if (openTab.current === 'people' && selectedId) await loadLifecycle(selectedId);
       setModal(null);
     } catch (e: any) {
-      setNotice(e.message || 'Could not complete the action.');
+      notify(e.message || 'That could not be saved. Try again.', 'error');
     }
   };
-
-  const activePeople =
-    data.overview?.headcount?.active ??
-    data.people?.filter((person: any) => person.status === 'ACTIVE').length;
 
   // Tab pattern: roving tabindex, arrows move focus, Enter/Space (native button) opens the tab.
   const onTabKey = (e: React.KeyboardEvent) => {
@@ -246,66 +223,42 @@ export default function EnterpriseHrClient() {
   };
 
   return (
-    <div className={`${styles.page} enterprise-page`}>
-      <section className={`${styles.hero} enterprise-hero`}>
-        <div>
-          <div className="eyebrow">ENTERPRISE OPERATIONS · WORKFORCE INTELLIGENCE</div>
-          <h1>People operations, in one place.</h1>
-          <p>
-            Lifecycle records, onboarding, workforce intelligence, assets, policies, offboarding and
-            security — designed as one operating layer.
-          </p>
-        </div>
-        <div className="enterprise-hero-meta">
-          <span>
-            <i className="pulse-dot" /> Live controls
-          </span>
-          {activePeople !== undefined && <small>{activePeople} active people</small>}
-        </div>
-      </section>
+    <div className="fx-stack enterprise-page">
+      <PageTitle title="HR operations" />
       <div
-        className={`${styles.tabs} enterprise-tabs`}
+        className={styles.tabs}
         role="tablist"
         aria-label="HR operations sections"
         onKeyDown={onTabKey}
       >
-        {adminTabs.map(([key, label, Icon]) => (
+        {adminTabs.map(([key, label]) => (
           <button
             key={key}
             id={'hr-tab-' + key}
+            type="button"
             role="tab"
             aria-selected={tab === key}
             aria-controls="hr-tabpanel"
             tabIndex={tab === key ? 0 : -1}
-            className={tab === key ? 'active' : ''}
             onClick={() => setTab(key)}
           >
-            <Icon size={16} />
             {label}
           </button>
         ))}
       </div>
-      <div
-        role="tabpanel"
-        id="hr-tabpanel"
-        aria-labelledby={'hr-tab-' + tab}
-        className={styles.tabPanel}
-        style={{ display: 'grid', gap: 'inherit' }}
-      >
+      <div role="tabpanel" id="hr-tabpanel" aria-labelledby={'hr-tab-' + tab} className="fx-stack">
         {!tabReady &&
           (error ? (
-            <section className="card">
-              <div className="eyebrow">PEOPLE OPERATIONS</div>
-              <h2>Workspace unavailable</h2>
-              <p>{error}</p>
-              <button className="button button-primary" onClick={() => void load()}>
-                Retry
+            <section className="card admin-empty-recovery" role="alert">
+              <b>This section could not be loaded</b>
+              <span>{error}</span>
+              <button className="button button-soft" onClick={() => void load()}>
+                Try again
               </button>
             </section>
           ) : (
-            <div className="loading-panel">
-              <span className="spinner spinner-large" />
-              <p>Loading HR command center…</p>
+            <div className="loading-panel" role="status">
+              <span className="spinner" /> Loading…
             </div>
           ))}
         {tabReady && tab === 'overview' && (
@@ -329,14 +282,12 @@ export default function EnterpriseHrClient() {
             openDocument={() => setModal('document')}
           />
         )}
-        {tabReady && tab === 'onboarding' && (
-          <Onboarding people={people} reload={reload} runAction={act} />
-        )}
+        {tabReady && tab === 'onboarding' && <Onboarding people={people} runAction={act} />}
         {tabReady && tab === 'assets' && (
-          <Assets assets={data.assets || []} people={people} reload={reload} runAction={act} />
+          <Assets assets={data.assets || []} people={people} runAction={act} />
         )}
         {tabReady && tab === 'policies' && (
-          <Policies policies={data.policies || []} reload={reload} runAction={act} />
+          <Policies policies={data.policies || []} runAction={act} />
         )}
         {tab === 'learning' && <AdminLearningClaimsTab runAction={act} />}
         {tab === 'grievances' && <AdminGrievancesTab runAction={act} />}
@@ -345,7 +296,7 @@ export default function EnterpriseHrClient() {
           <Offboarding
             rows={data.separations || []}
             people={people}
-            reload={reload}
+
             runAction={act}
           />
         )}
@@ -354,7 +305,7 @@ export default function EnterpriseHrClient() {
             security={data.security}
             people={people}
             readiness={data.readiness}
-            reload={reload}
+
             runAction={act}
           />
         )}
@@ -385,16 +336,6 @@ export default function EnterpriseHrClient() {
           }
           close={() => setModal(null)}
         />
-      )}
-      {notice && (
-        <div
-          className={`${styles.toast} enterprise-toast`}
-          role="status"
-          onClick={() => setNotice('')}
-        >
-          {notice}
-          <X size={14} />
-        </div>
       )}
     </div>
   );

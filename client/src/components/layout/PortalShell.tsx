@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -9,25 +9,22 @@ import {
   CircleUserRound,
   ClipboardCheck,
   Clock3,
-  Command,
   Fingerprint,
   Gauge,
   House,
   LogOut,
   Menu,
   Moon,
-  MoreHorizontal,
   PanelLeftClose,
-  ShieldCheck,
+  Search,
   Sun,
   Users,
 } from 'lucide-react';
 import { assetUrl, initials, post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser, isSuperAdminUser } from '@/lib/auth-utils';
-import { adminNav, employeeNav, pageLabelFor, type NavItem } from '@/lib/nav';
+import { adminNav, employeeNav, type NavItem } from '@/lib/nav';
 import { roleInfo } from '@/lib/role-info';
-import { IconLogo } from '@/components/ui/IconLogo';
 import { PageSkeletonLoader } from '@/components/ui/PageSkeletonLoader';
 import { CommandPalette } from './CommandPalette';
 import { NotificationPopover } from './NotificationPopover';
@@ -46,6 +43,33 @@ const MY_WORK_LABELS: Record<string, string> = {
   '/attendance': 'My attendance',
   '/leave': 'My leave',
 };
+
+// Pages that belong to the person rather than to today's work sit in a second group.
+const RECORD_PAGES = ['/documents', '/calendar', '/policies', '/grievance'];
+const ADMIN_RECORD_PAGES = ['/admin/settings', '/admin/audit', '/admin/calendar'];
+
+const indiaTime = () =>
+  new Date().toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+function OfficeClock({ href }: { href: string }) {
+  const [time, setTime] = useState(indiaTime);
+  useEffect(() => {
+    const timer = setInterval(() => setTime(indiaTime()), 5000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <Link href={href} className={styles.clock} title="Open attendance">
+      <Clock3 size={15} aria-hidden="true" />
+      <span className="sr-only">Open attendance, </span>
+      <time>{time}</time>
+      <small>IST</small>
+    </Link>
+  );
+}
 
 export function PortalShell({ children }: { children?: React.ReactNode }) {
   const { user, setUser, notifications, refreshNotifications, theme, setTheme } = useApp();
@@ -82,8 +106,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     setUser(null);
   };
 
-  const [sideAvatarError, setSideAvatarError] = useState(false);
-  const [topAvatarError, setTopAvatarError] = useState(false);
+  const [photoError, setPhotoError] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('fx_sidebar_collapsed') === 'true';
@@ -102,36 +125,12 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     });
   };
 
-  const [clockTime, setClockTime] = useState(() =>
-    new Date().toLocaleTimeString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
-  );
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setClockTime(
-        new Date().toLocaleTimeString('en-IN', {
-          timeZone: 'Asia/Kolkata',
-          hour12: false,
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      );
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   const userPhotoSrc = user?.profile_photo_available
     ? `${assetUrl('/account/profile/photo')}?v=${user.photo_version || '1'}`
     : user?.avatar_url || null;
 
   useEffect(() => {
-    setSideAvatarError(false);
-    setTopAvatarError(false);
+    setPhotoError(false);
   }, [user?.photo_version, user?.avatar_url, user?.profile_photo_available]);
 
   useEffect(() => {
@@ -197,25 +196,46 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
+  // One gold marker that travels to the page you open.
+  const navRef = useRef<HTMLElement>(null);
+  const [marker, setMarker] = useState<{ top: number; height: number } | null>(null);
+  const links = [...nav, ...workNav].map((item) => item.to).join();
+  useLayoutEffect(() => {
+    const el = navRef.current?.querySelector<HTMLElement>('.nav-active');
+    setMarker(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
+  }, [pathname, sidebarCollapsed, links]);
+
+  const [searchKeys, setSearchKeys] = useState('Ctrl K');
+  useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setSearchKeys('⌘ K');
+  }, []);
+
   const navLink = (item: NavItem) => {
     const Icon = item.icon;
     const active = isNavItemActive(pathname, item.to, item.to === '/' || item.to === '/admin');
+    const unread = item.to === '/notifications' ? notifications.unread : 0;
     return (
       <Link
         key={item.to}
         href={item.to}
-        className={`nav-link${active ? ' nav-active' : ''}`}
+        className={`${styles.link} nav-link${active ? ' nav-active' : ''}`}
         aria-current={active ? 'page' : undefined}
         aria-label={item.label}
         title={sidebarCollapsed ? item.label : undefined}
       >
         <Icon size={18} strokeWidth={1.8} />
-        {!sidebarCollapsed && <span>{item.label}</span>}
+        <span>{item.label}</span>
+        {unread > 0 && <i aria-hidden="true">{unread > 9 ? '9+' : unread}</i>}
       </Link>
     );
   };
 
-  const pageName = pageLabelFor(pathname);
+  const records = isAdmin ? ADMIN_RECORD_PAGES : RECORD_PAGES;
+  const groups: [string, NavItem[]][] = [
+    ['', nav.filter((item) => !records.includes(item.to))],
+    [isAdmin ? 'Workspace' : 'Company', nav.filter((item) => records.includes(item.to))],
+    ['My work', workNav],
+  ];
   const mobileItems: [string, string, React.ElementType][] = isAdmin
     ? [
         ['/admin', 'Overview', Gauge],
@@ -231,257 +251,167 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
         ['/notifications', 'Alerts', Bell],
         ['/profile', 'Profile', CircleUserRound],
       ];
+  const role = roleInfo(user);
+  const collapseLabel = sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
 
   return (
-    <div className={`${styles.shell} app-shell`}>
-      <a className="skip-link" href="#main-content">
+    <div className={`${styles.shell}${sidebarCollapsed ? ` ${styles.isCollapsed}` : ''} app-shell`}>
+      <a className={`${styles.skip} skip-link`} href="#main-content">
         Skip to main content
       </a>
       {mobileOpen && (
         <button
-          className="mobile-scrim"
+          className={styles.scrim}
           onClick={() => setMobileOpen(false)}
           aria-label="Close navigation"
         />
       )}
       <aside
         id="primary-navigation"
-        className={`sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileOpen ? ' sidebar-open' : ''}`}
+        className={`${styles.sidebar} sidebar${mobileOpen ? ` ${styles.isOpen}` : ''}`}
         aria-label="Primary navigation"
       >
-        <div className="sidebar-brand">
+        <div className={styles.brand}>
           <Link
             href={isAdmin ? '/admin' : '/'}
-            className="sidebar-brand-link"
+            className={`${styles.brandLink} workspace-chip`}
             aria-label="Falchion Xeniaa People Portal"
           >
-            <span className="brand-logo-wrap">
-              <IconLogo />
+            <span className={styles.mark}>
+              <img src="/falchion-xeniaa-mark.svg" alt="" />
             </span>
-            {!sidebarCollapsed && (
-              <span className="brand-wordmark">
-                <b>Falchion Xeniaa</b>
-                <small>
-                  {isSuperAdmin ? 'SUPER ADMIN' : isAdmin ? 'ADMINISTRATOR' : 'PEOPLE PORTAL'}
-                </small>
-              </span>
-            )}
+            <span className={styles.wordmark}>
+              <b>Falchion Xeniaa</b>
+              <small>{isAdmin ? role.label : 'People portal'}</small>
+            </span>
           </Link>
           <button
-            className="sidebar-collapse"
+            className={`${styles.closeMenu} icon-button`}
             aria-label="Close menu"
             aria-expanded={mobileOpen}
             aria-controls="primary-navigation"
             onClick={() => setMobileOpen(false)}
           >
-            <PanelLeftClose size={17} />
+            <PanelLeftClose size={18} />
           </button>
-          <button
-            type="button"
-            className="sidebar-toggle-desktop icon-button"
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            onClick={toggleSidebar}
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            <PanelLeftClose
-              size={17}
-              style={{
-                transform: sidebarCollapsed ? 'rotate(180deg)' : 'none',
-                transition: 'transform 0.2s ease',
-              }}
+        </div>
+        <nav ref={navRef} className={`${styles.nav} main-nav`} aria-label="Workspace">
+          {marker && (
+            <span
+              className={styles.marker}
+              style={{ transform: `translateY(${marker.top}px)`, height: marker.height }}
+              aria-hidden="true"
             />
-          </button>
-        </div>
-        <div className="workspace-chip" title="Falchion Xeniaa · Pune HQ">
-          <span className="workspace-avatar">FX</span>
-          {!sidebarCollapsed && (
-            <span>
-              <b>Falchion Xeniaa</b>
-              <small>
-                Pune · {isSuperAdmin ? 'Super Admin' : isAdmin ? 'Administrator' : 'People'}
-              </small>
-            </span>
           )}
-        </div>
-        {!sidebarCollapsed && <div className="nav-caption">WORKSPACE</div>}
-        <nav className="main-nav" aria-label="Workspace">
-          {nav.map(navLink)}
-          {workNav.length > 0 && (
-            <>
-              {!sidebarCollapsed && (
-                <div className={`nav-caption ${styles.workCaption}`}>MY WORK</div>
-              )}
-              {workNav.map(navLink)}
-            </>
+          {groups.map(
+            ([caption, items]) =>
+              items.length > 0 && (
+                <div key={caption || 'main'} className={styles.group}>
+                  {caption && <div className={styles.caption}>{caption}</div>}
+                  {items.map(navLink)}
+                </div>
+              ),
           )}
         </nav>
-        <div className="nav-bottom">
-          {!sidebarCollapsed && <div className="nav-caption">ACCOUNT</div>}
+        <div className={styles.account}>
           <Link
             href="/profile"
-            className={`nav-link${isNavItemActive(pathname, '/profile') ? ' nav-active' : ''}`}
+            className={`${styles.person} nav-link`}
             aria-current={isNavItemActive(pathname, '/profile') ? 'page' : undefined}
             title={sidebarCollapsed ? 'My profile' : undefined}
           >
-            <CircleUserRound size={18} strokeWidth={1.8} />
-            {!sidebarCollapsed && <span>My profile</span>}
-          </Link>
-          <button
-            className="nav-link nav-logout"
-            onClick={logout}
-            title={sidebarCollapsed ? 'Sign out' : undefined}
-          >
-            <LogOut size={18} strokeWidth={1.8} />
-            {!sidebarCollapsed && <span>Sign out</span>}
-          </button>
-        </div>
-        {!sidebarCollapsed && (
-          <div className="sidebar-note">
-            <div className="note-spark">
-              <ShieldCheck size={16} />
-            </div>
-            <p>Location is checked only when you check in or out.</p>
-          </div>
-        )}
-        <div className="sidebar-user" title={user.full_name}>
-          <div
-            className={`avatar avatar-sand${userPhotoSrc && !sideAvatarError ? ' avatar-with-photo' : ''}`}
-          >
-            {userPhotoSrc && !sideAvatarError ? (
-              <img
-                src={userPhotoSrc}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                onError={() => setSideAvatarError(true)}
-              />
-            ) : (
-              initials(user.full_name)
-            )}
-          </div>
-          {!sidebarCollapsed && (
-            <div className="user-lines">
-              <b>{user.full_name}</b>
-              <small>{roleInfo(user).fullLabel}</small>
-            </div>
-          )}
-          {!sidebarCollapsed && (
-            <button className="icon-button user-more" onClick={logout} title="Sign out">
-              <MoreHorizontal size={19} />
-            </button>
-          )}
-        </div>
-      </aside>
-      <main id="main-content" className={`main-shell${sidebarCollapsed ? ' collapsed' : ''}`}>
-        <header className="topbar top-hub">
-          <div className="topbar-left">
-            <button
-              className="mobile-menu icon-button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation"
-              aria-expanded={mobileOpen}
-              aria-controls="primary-navigation"
-            >
-              <Menu size={20} />
-            </button>
-            <button
-              type="button"
-              className="sidebar-toggle-btn icon-button"
-              onClick={toggleSidebar}
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              <PanelLeftClose
-                size={18}
-                style={{
-                  transform: sidebarCollapsed ? 'rotate(180deg)' : 'none',
-                  transition: 'transform 0.2s ease',
-                }}
-              />
-            </button>
-            <div className="topbar-breadcrumb" aria-label="Breadcrumb">
-              <span className="crumb-segment">Falchion</span>
-              <span className="crumb-divider">/</span>
-              <span className="crumb-segment">{isAdmin ? 'Admin' : 'Portal'}</span>
-              <span className="crumb-divider">/</span>
-              <b className="crumb-current">{pageName}</b>
-            </div>
-          </div>
-
-          <div className="topbar-right">
-            <div className="top-quick-punch">
-              <span className="top-quick-clock">
-                <Clock3 size={13} /> {clockTime} IST
-              </span>
-              <Link href={punches ? '/attendance' : '/admin/attendance'} className="top-punch-btn">
-                <Fingerprint size={13} /> <span>{punches ? 'Punch Desk' : 'Live Register'}</span>
-              </Link>
-            </div>
-            <button
-              className="command-trigger"
-              onClick={() => setCommandOpen(true)}
-              aria-label="Search"
-            >
-              <Command size={15} />
-              <span>Search</span>
-              <kbd aria-hidden="true">⌘ K</kbd>
-            </button>
-            <button
-              className="icon-button theme-toggle"
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-            <div className="notification-wrap">
-              <button
-                className={`icon-button notification-button${bellOpen ? ' active' : ''}`}
-                onClick={() => setBellOpen((v) => !v)}
-                aria-label="Notifications"
-              >
-                <Bell size={19} />
-                {notifications.unread > 0 && <span className="notification-dot" />}
-              </button>
-              {bellOpen && (
-                <NotificationPopover
-                  close={() => setBellOpen(false)}
-                  refresh={refreshNotifications}
-                />
-              )}
-            </div>
-            <Link
-              href="/profile"
-              className={`avatar avatar-top${userPhotoSrc && !topAvatarError ? ' avatar-with-photo' : ''}`}
-              aria-label="My profile"
-            >
-              {userPhotoSrc && !topAvatarError ? (
-                <img src={userPhotoSrc} alt="" onError={() => setTopAvatarError(true)} />
+            <span className="avatar">
+              {userPhotoSrc && !photoError ? (
+                <img src={userPhotoSrc} alt="" onError={() => setPhotoError(true)} />
               ) : (
                 <span aria-hidden="true">{initials(user.full_name)}</span>
               )}
-            </Link>
+            </span>
+            <span className={styles.personText}>
+              <b aria-hidden="true">{user.full_name}</b>
+              <small>My profile</small>
+            </span>
+          </Link>
+          <button
+            className={`${styles.signOut} icon-button`}
+            onClick={logout}
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut size={17} strokeWidth={1.8} />
+          </button>
+        </div>
+      </aside>
+      <main id="main-content" className={styles.main}>
+        <header className={`${styles.topbar} topbar top-hub`}>
+          <button
+            className={`${styles.openMenu} icon-button`}
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation"
+            aria-expanded={mobileOpen}
+            aria-controls="primary-navigation"
+          >
+            <Menu size={20} />
+          </button>
+          <button
+            type="button"
+            className={`${styles.collapse} icon-button`}
+            onClick={toggleSidebar}
+            aria-label={collapseLabel}
+            title={collapseLabel}
+          >
+            <PanelLeftClose size={18} />
+          </button>
+          <button
+            className={styles.search}
+            onClick={() => setCommandOpen(true)}
+            aria-label="Search"
+          >
+            <Search size={16} />
+            <span>Search pages and actions</span>
+            <kbd aria-hidden="true">{searchKeys}</kbd>
+          </button>
+          <span className={styles.spacer} />
+          <OfficeClock href={punches ? '/attendance' : '/admin/attendance'} />
+          <button
+            className="icon-button"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <div className={styles.bell}>
+            <button
+              className={`icon-button notification-button${bellOpen ? ' active' : ''}`}
+              onClick={() => setBellOpen((v) => !v)}
+              aria-label="Notifications"
+              aria-expanded={bellOpen}
+            >
+              <Bell size={18} />
+              {notifications.unread > 0 && <span className={styles.bellDot} />}
+            </button>
+            {bellOpen && (
+              <NotificationPopover
+                close={() => setBellOpen(false)}
+                refresh={refreshNotifications}
+              />
+            )}
           </div>
         </header>
-        <div className="page-wrap">
+        <div className={`${styles.page} page-wrap`}>
           <Suspense fallback={<PageSkeletonLoader />}>{children}</Suspense>
         </div>
-        <footer className="app-footer">
-          <span>Falchion Xeniaa · People portal</span>
-          <span>
-            Built on trust <span className="footer-dot">·</span> {new Date().getFullYear()}
-          </span>
-        </footer>
-        <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+        <nav className={`${styles.bottomNav} mobile-bottom-nav`} aria-label="Mobile navigation">
           {mobileItems.map(([to, label, Icon]) => {
             const active = isNavItemActive(pathname, to, to === '/' || to === '/admin');
             return (
               <Link
                 key={to}
                 href={to}
-                className={`mobile-bottom-item${active ? ' active' : ''}`}
+                className={`${styles.bottomItem}${active ? ` ${styles.isActive}` : ''}`}
                 aria-current={active ? 'page' : undefined}
               >
-                <Icon size={18} />
+                <Icon size={20} strokeWidth={active ? 2.1 : 1.8} />
                 <span>{label}</span>
                 {(to === '/notifications' || to === '/admin/approvals') &&
                   notifications.unread > 0 && (

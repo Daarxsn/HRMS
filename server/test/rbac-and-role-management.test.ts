@@ -351,15 +351,12 @@ test('Frontend UI Contracts: 4-Tier RBAC display, role chips, and confirmation d
 
   // Verify RoleChangeConfirmModal exists
   assert.match(clientApp, /function RoleChangeConfirmModal/);
-  assert.match(clientApp, /Confirm Role Change/);
-  assert.match(clientApp, /Privilege & Session Impact/);
+  assert.match(clientApp, /Change this role\?/);
+  assert.match(clientApp, /They will be signed out on every device\./);
 
   // Verify locked badge for Super Admin in Admin view
   assert.match(clientApp, /role-locked-badge/);
-  assert.match(
-    clientApp,
-    /Super Administrator accounts can only be modified by Super Administrators/,
-  );
+  assert.match(clientApp, /Only a Super Admin can change this account\./);
 
   // Verify styling in stylesheet
   assert.match(clientStyles, /\.role-super-admin/);

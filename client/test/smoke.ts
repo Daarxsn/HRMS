@@ -23,6 +23,7 @@ const enterprise =
   readAllByExt(path.join(root, 'src/app/(portal)/grievance'), ['.tsx']);
 const css =
   fs.readFileSync(path.join(root, 'src/app/globals.css'), 'utf8') +
+  fs.readFileSync(path.join(root, 'src/app/system.css'), 'utf8') +
   readAllByExt(path.join(root, 'src'), ['.module.css']);
 
 const api = fs.readFileSync(path.join(root, 'src/lib/api.ts'), 'utf8');
@@ -75,7 +76,7 @@ assert.ok(
   app.includes('approved this month') || app.includes('approvedWfhThisMonth'),
   'Employee WFH usage visibility contract missing',
 );
-assert.ok(contains(app, 'NEXT COMPANY HOLIDAY'), 'Employee next-holiday contract missing');
+assert.ok(contains(app, 'Next company holiday'), 'Employee next-holiday contract missing');
 assert.ok(
   contains(app, 'Promise.allSettled(['),
   'Employee overview must tolerate partial data outages',
@@ -156,10 +157,13 @@ assert.ok(
   contains(app, 'const open=attended.filter((r)=>!r.check_out_at).length'),
   'Reports open-shift metric contract missing',
 );
-assert.ok(contains(app, 'PRESENT DAYS'), 'Reports present-days label contract missing');
-assert.ok(contains(app, 'OPEN SHIFTS'), 'Reports open-shifts label contract missing');
-assert.ok(contains(app, 'ABSENT'), 'Reports absent summary contract missing');
-assert.ok(contains(app, 'ON LEAVE'), 'Reports leave summary contract missing');
+assert.ok(
+  contains(app, "'Present days', presentDays"),
+  'Reports present-days label contract missing',
+);
+assert.ok(contains(app, "'Open shifts', open"), 'Reports open-shifts label contract missing');
+assert.ok(contains(app, "'Absent', absent"), 'Reports absent summary contract missing');
+assert.ok(contains(app, "'On leave', onLeave"), 'Reports leave summary contract missing');
 assert.ok(contains(app, 'WFH'), 'Reports WFH summary contract missing');
 
 assert.ok(
@@ -205,31 +209,27 @@ assert.ok(
   contains(css, '--ui-text: var(--fx-white)'),
   'Dark mode must use readable white foreground text',
 );
-assert.ok(
-  contains(css, 'html[data-theme] .profile-info-grid > div'),
-  'Profile grid cells must follow the active theme',
-);
-assert.ok(
-  contains(css, 'html[data-theme] .calendar-day'),
-  'Calendar day cells must follow the active theme',
-);
-assert.ok(
-  contains(css, 'html[data-theme] .calendar-day b'),
-  'Calendar date text must override legacy important colors',
-);
-assert.ok(
-  contains(css, 'html[data-theme] .calendar-today'),
-  'Today highlight must adapt to the active theme',
-);
+// These screens once had fixed light colours that dark mode had to override rule by rule. Their
+// stylesheets now take every colour from the theme, so a fixed colour is itself the fault.
+for (const [name, file] of [
+  ['Profile', 'src/app/(portal)/profile/profile.module.css'],
+  ['Calendar', 'src/app/(portal)/calendar/calendar.module.css'],
+  ['Attendance', 'src/app/(portal)/attendance/attendance.module.css'],
+  ['Employee home', 'src/app/(portal)/home.module.css'],
+  ['Admin overview', 'src/app/(admin)/admin/admin-home.module.css'],
+]) {
+  const styles = fs.readFileSync(path.join(root, file), 'utf8');
+  assert.ok(contains(styles, 'var(--ui-'), `${name} must follow the active theme`);
+  const fixed = styles
+    .split('\n')
+    .filter((line) => /#[0-9a-f]{3,8}\b/i.test(line) && !/#(?:fff|daaf51|16161a)\b/i.test(line));
+  assert.deepEqual(fixed, [], `${name} must not use fixed colours`);
+}
 assert.ok(
   !contains(css, 'HRMS appearance system — contrast and cross-surface consistency'),
   'Duplicate legacy theme layer must be removed',
 );
 
-assert.ok(
-  contains(css, 'profile-details-grid'),
-  'Theme regression coverage must include profile data grids',
-);
 assert.ok(
   contains(app, 'export function Card(') && contains(app, '...props'),
   'Shared cards must forward ids and accessibility attributes',

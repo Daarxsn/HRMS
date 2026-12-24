@@ -389,6 +389,10 @@ await new Promise((r) => setTimeout(r, 1000));
 const people = await rows('employees', {});
 const security = (await call(om, 'GET', `${A}/security`)).body;
 const active = people.filter((e) => e.status === 'ACTIVE').length;
+// A Super Admin is an administrator too.
+const admins = people.filter(
+  (e) => e.status === 'ACTIVE' && ['ADMIN', 'SUPER_ADMIN'].includes(e.role),
+).length;
 // The list holds the twelve most frequent, so compare the top one with the table itself.
 const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 19).replace('T', ' ');
 const top = security.recentActions[0];
@@ -400,6 +404,7 @@ check(
   security.accountSummary.total === people.length &&
     security.accountSummary.active === active &&
     security.accountSummary.inactive === people.length - active &&
+    Number(security.accountSummary.activeAdmins) === admins &&
     security.recentActions.length <= 12 &&
     top.total === topTotal,
   security,
@@ -414,6 +419,7 @@ const overview = (await call(om, 'GET', `${A}/overview`)).body;
 check(
   'the overview agrees with the tables',
   overview.headcount.active === active &&
+    Number(overview.headcount.admins) === admins &&
     overview.departments.reduce((n, d) => n + d.total, 0) === active &&
     overview.policies.find((x) => x.id === policyId).acknowledgements === 1 &&
     overview.assets.REPAIR >= 1,

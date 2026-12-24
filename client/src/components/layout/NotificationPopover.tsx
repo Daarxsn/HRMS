@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, CheckCheck } from 'lucide-react';
-import { formatDate, formatTime, post } from '@/lib/api';
+import Link from 'next/link';
+import { formatDate, formatTime, indiaDay, post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import styles from './NotificationPopover.module.css';
 
@@ -85,48 +85,44 @@ export function NotificationPopover({
       role="dialog"
       aria-label="Notifications popover"
     >
-      <div className="popover-heading">
-        <div>
-          <b>Notifications</b>
-          <small>
-            {notifications.unread ? `${notifications.unread} unread` : 'You’re all caught up'}
-          </small>
-        </div>
+      <div className={styles.head}>
+        <b>Notifications</b>
         <button className="text-button" disabled={!notifications.unread || busy} onClick={markAll}>
           Mark all read
         </button>
       </div>
-      <div className="notification-list">
-        {items.length ? (
-          items.slice(0, 8).map((item: any) => (
+      {items.length ? (
+        <div className={styles.list}>
+          {items.slice(0, 8).map((item: any) => (
             <button
-              className={`notification-item${item.read_at ? '' : ' notification-unread'}`}
+              className={item.read_at ? '' : styles.unread}
               key={item.id}
               onClick={() => mark(item.id)}
             >
-              <span className="notification-icon">
-                <CheckCheck size={15} />
-              </span>
+              <i aria-hidden="true" />
               <span>
-                <b>{item.title}</b>
+                <b>
+                  {item.title}
+                  {!item.read_at && <span className="sr-only">, unread</span>}
+                </b>
                 <small>{item.body}</small>
                 <em>
-                  {formatTime(item.created_at)} ·{' '}
-                  {formatDate(String(item.created_at).slice(0, 10), {
-                    month: 'short',
+                  {formatDate(indiaDay(String(item.created_at)), {
                     day: 'numeric',
+                    month: 'short',
                   })}
+                  , {formatTime(item.created_at)}
                 </em>
               </span>
             </button>
-          ))
-        ) : (
-          <div className="notification-empty">
-            <Bell size={20} />
-            <span>{ready ? 'No notifications yet' : 'Loading notifications…'}</span>
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <p className={styles.empty}>{ready ? 'No notifications yet' : 'Loading notifications…'}</p>
+      )}
+      <Link className={styles.all} href="/notifications" onClick={close}>
+        See all notifications
+      </Link>
     </div>
   );
 }

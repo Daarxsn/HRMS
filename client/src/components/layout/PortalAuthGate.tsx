@@ -5,7 +5,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser } from '@/lib/auth-utils';
 import { useBootState } from '@/app/providers';
-import { IconLogo } from '@/components/ui/IconLogo';
 import { PortalShell } from './PortalShell';
 import { CompleteDetails, detailsMissing } from './CompleteDetails';
 import LoginClient from '@/app/(auth)/login/LoginClient';
@@ -29,19 +28,12 @@ export function PortalAuthGate({ children }: { children: React.ReactNode }) {
   if (loading || redirectAdminHome) {
     return (
       <div className={`${styles.loadingScreen} loading-screen`}>
-        <div className="boot-brand">
-          <IconLogo />
-          <div>
-            <b>FALCHION XENIAA</b>
-            <span>PEOPLE PORTAL</span>
-          </div>
-        </div>
-        <div className="boot-loader">
-          <div className="boot-line">
-            <i />
-          </div>
-          <span>Preparing your workspace</span>
-        </div>
+        <img src="/falchion-xeniaa-mark.svg" alt="" width={72} height={72} />
+        <b>Falchion Xeniaa</b>
+        <span className={styles.line} aria-hidden="true">
+          <i />
+        </span>
+        <span role="status">Preparing your workspace</span>
       </div>
     );
   }
@@ -49,15 +41,12 @@ export function PortalAuthGate({ children }: { children: React.ReactNode }) {
   if (bootError) {
     return (
       <div className={`${styles.loadingScreen} loading-screen`} role="alert">
-        <IconLogo />
-        <div className="card" style={{ maxWidth: 520, margin: '24px', textAlign: 'center' }}>
-          <div className="eyebrow">CONNECTION ISSUE</div>
-          <h1>We could not reach the portal.</h1>
-          <p>{bootError}</p>
-          <button className="button button-primary" onClick={retryBoot}>
-            Try again
-          </button>
-        </div>
+        <img src="/falchion-xeniaa-mark.svg" alt="" width={72} height={72} />
+        <h1>We could not reach the portal</h1>
+        <p>{bootError}</p>
+        <button className="button button-primary" onClick={retryBoot}>
+          Try again
+        </button>
       </div>
     );
   }

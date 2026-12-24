@@ -2,9 +2,164 @@
   position: fixed;
   inset: 0;
   z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--space-4) var(--space-4);
+  background: rgba(10, 10, 12, 0.5);
+  animation: fade var(--dur-micro) var(--ease-standard);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
 
 .palette {
   display: flex;
   flex-direction: column;
+  width: min(620px, 100%);
+  max-height: min(560px, 76dvh);
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-feature);
+  background: var(--ui-surface);
+  box-shadow: var(--elev-4);
+}
+
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-5);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+/* The brand's one gold line. */
+.head::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--fx-gold), rgba(218, 175, 81, 0) 65%);
+}
+
+.head svg {
+  flex: 0 0 auto;
+  color: var(--ui-text-muted);
+}
+
+.head input {
+  flex: 1;
+  min-width: 0;
+  height: 60px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ui-text);
+  font-size: 17px;
+}
+
+/* The whole search row is the field, so the row shows the focus, not a box inside it. */
+.head input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.head:has(input:focus-visible) {
+  border-bottom-color: var(--ui-focus);
+  box-shadow: 0 1px 0 var(--ui-focus);
+}
+
+.head input::placeholder {
+  color: var(--ui-text-muted);
+  opacity: 1;
+}
+
+.head button {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-compact);
+  background: none;
+  color: var(--ui-text-muted);
+  font-size: var(--text-compact);
+  font-weight: 500;
+}
+
+.head button:hover {
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+}
+
+.results {
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+
+.results p {
+  margin: 0;
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  color: var(--ui-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.results h2 {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ui-text-muted);
+}
+
+.results button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--btn-radius);
+  background: none;
+  color: var(--ui-text);
+  font-size: var(--text-body);
+  text-align: left;
+}
+
+.results button > span {
+  flex: 1;
+}
+
+.results button svg {
+  flex: 0 0 auto;
+  color: var(--ui-text-muted);
+}
+
+.results button small {
+  font-size: var(--text-caption);
+  color: var(--ui-text-muted);
+}
+
+.results .selected {
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+}
+
+.results .selected svg {
+  color: inherit;
+}
+
+@media (max-width: 760px) {
+  .overlay {
+    padding: var(--space-3);
+  }
+
+  .palette {
+    max-height: calc(100dvh - 24px);
+  }
 }

@@ -1,17 +1,72 @@
 .settingsPage {
-  display: block;
-}
-
-.layout {
   display: grid;
+  gap: var(--space-5);
 }
 
-.main {
-  display: flex;
-  flex-direction: column;
+.settingsPage h2 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-subhead);
+  line-height: var(--text-subhead-lh);
+  font-weight: 700;
 }
 
-.side {
+.settingsPage h2 + p {
+  max-width: 62ch;
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+  color: var(--ui-text-muted);
+}
+
+.head {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.head + p {
+  margin: 0;
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.head ~ button {
+  margin-top: var(--space-4);
+}
+
+.error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-compact);
+  color: var(--sem-danger-fg);
+}
+
+.more {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-border);
+  font-size: var(--text-compact);
+}
+
+.more summary {
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.more p {
+  max-width: 72ch;
+  margin: var(--space-2) 0 0;
+  line-height: var(--text-compact-lh);
+  color: var(--ui-text-muted);
+}
+
+@media (min-width: 761px) {
+  .settingsPage :global(.form-stack) > button {
+    justify-self: start;
+    align-self: start;
+  }
 }

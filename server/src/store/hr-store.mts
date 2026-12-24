@@ -29,6 +29,7 @@ import { attendanceBetween } from './attendance-months.mts';
 
 const fs = () => dataBackend === 'firestore';
 const OPEN_CASES = ['OPEN', 'IN_PROGRESS'];
+const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
 const compare = (a: unknown, b: unknown) =>
   String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
@@ -184,7 +185,7 @@ export async function getHrOverview() {
       headcount: {
         total: everyone.length,
         active: active.length,
-        admins: active.filter((e) => e.role === 'ADMIN').length,
+        admins: active.filter((e) => ADMIN_ROLES.includes(e.role)).length,
       },
       departments: [...departments.values()]
         .sort((a, b) => b.total - a.total || a.department.localeCompare(b.department))
@@ -243,7 +244,7 @@ export async function getHrOverview() {
     missingDocuments,
   ] = await Promise.all([
     query(
-      `SELECT COUNT(*) total,SUM(status='ACTIVE') active,SUM(role='ADMIN' AND status='ACTIVE') admins FROM employees`,
+      `SELECT COUNT(*) total,SUM(status='ACTIVE') active,SUM(role IN ('ADMIN','SUPER_ADMIN') AND status='ACTIVE') admins FROM employees`,
     ),
     query(
       `SELECT COALESCE(NULLIF(department,''),'Unassigned') department,COUNT(*) total FROM employees WHERE status='ACTIVE' GROUP BY COALESCE(NULLIF(department,''),'Unassigned') ORDER BY total DESC,department LIMIT 12`,
@@ -1350,7 +1351,7 @@ export async function getSecuritySummary() {
       countOf(people),
       countOf(people.where('status', '==', 'ACTIVE')),
       countOf(people.where('status', '==', 'INACTIVE')),
-      countOf(people.where('role', '==', 'ADMIN').where('status', '==', 'ACTIVE')),
+      countOf(people.where('role', 'in', ADMIN_ROLES).where('status', '==', 'ACTIVE')),
       firestore()
         .collection('audit_logs')
         .where('created_at', '>=', utcNow(-7 * 86400000))
@@ -1378,7 +1379,7 @@ export async function getSecuritySummary() {
   }
   const [people, recent] = await Promise.all([
     query(
-      "SELECT COUNT(*) total,SUM(status='ACTIVE') active,SUM(status='INACTIVE') inactive,SUM(role='ADMIN' AND status='ACTIVE') admins FROM employees",
+      "SELECT COUNT(*) total,SUM(status='ACTIVE') active,SUM(status='INACTIVE') inactive,SUM(role IN ('ADMIN','SUPER_ADMIN') AND status='ACTIVE') admins FROM employees",
     ),
     query(
       'SELECT action,COUNT(*) total,MAX(created_at) last_at FROM audit_logs WHERE created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY) GROUP BY action ORDER BY total DESC,action LIMIT 12',

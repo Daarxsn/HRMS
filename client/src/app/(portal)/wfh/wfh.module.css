@@ -1,105 +1,44 @@
-.wfhLayout {
-  width: 100%;
-  margin-top: 15px;
-}
-
-.wfhTableCard {
-  width: 100%;
-}
-
-/* Status: one card, one line of usage, one action. Same pattern as Attendance. */
-.status.status {
+/* Work from home: where you stand, one form, then your requests. */
+.hero {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 18px 28px;
-  min-height: 0;
-  margin-bottom: 0;
+  gap: var(--space-5) var(--space-8);
 }
 
-.statusCopy {
-  flex: 1 1 320px;
+.hero > div {
+  flex: 1 1 340px;
   min-width: 0;
 }
 
-.status.status h2 {
-  margin: 10px 0 4px;
-  font-size: 20px;
-  letter-spacing: normal;
-  color: var(--color-text) !important;
+.hero h2 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-section);
+  font-weight: 700;
+  line-height: var(--text-section-lh);
 }
 
-.status.status p {
+.hero p {
   margin: 0;
-  max-width: none;
-  font-size: 14px;
-  color: var(--color-text-muted) !important;
+  color: var(--ui-text-muted);
 }
 
-.pill.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
+.formCard form {
+  margin-top: var(--space-5);
 }
 
-.pill i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+.formCard form > button {
+  align-self: flex-start;
+  min-width: 200px;
 }
 
-.pill.pending {
-  background: var(--badge-pending-bg);
-  color: var(--badge-pending-text) !important;
-}
-
-.pill.active {
-  background: var(--badge-active-bg);
-  color: var(--badge-active-text) !important;
-}
-
-.pill.neutral {
-  background: var(--badge-neutral-bg);
-  color: var(--badge-neutral-text) !important;
-}
-
-@media (max-width: 640px) {
-  .status.status > a {
-    width: 100%;
-    justify-content: center;
+@media (max-width: 760px) {
+  .hero > a {
+    flex: 1 1 100%;
   }
-}
 
-/* Remote work rules: one plain list instead of a numbered guideline card and a quote. */
-.rules {
-  align-self: start;
-  padding: 18px 20px;
-}
-
-.rules h3 {
-  margin: 0 0 10px;
-  font-size: 16px;
-}
-
-.rules ul {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--color-text-muted);
-}
-
-.rules b {
-  display: block;
-  color: var(--color-text);
-  font-weight: 600;
+  .formCard form > button {
+    align-self: stretch;
+  }
 }

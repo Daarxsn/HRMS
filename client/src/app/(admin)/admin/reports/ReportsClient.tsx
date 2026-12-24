@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/Modal';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
 import { dayShare, isRemoteDay, lateDecisionLabels } from '@/lib/attendance-day';
+import { leaveLabel } from '@/lib/words';
 import { StatusPill } from '@/components/ui/StatusPill';
 import styles from './reports.module.css';
 
@@ -27,17 +28,6 @@ const workedMinutes = (r: any) =>
 // An absent day has no hours; only an open check-in is still in progress.
 const workedLabel = (r: any) =>
   r.check_out_at ? formatMinutes(workedMinutes(r)) : r.check_in_at ? 'In progress' : '—';
-
-const LEAVE_LABELS: Record<string, string> = {
-  CASUAL: 'Casual + sick',
-  SICK: 'Casual + sick',
-  EARNED: 'Earned',
-  FLOATING: 'Floating',
-  LEARNING: 'Learning',
-};
-// Falls back to the raw type: a leave type with no label should show itself rather than be
-// silently filed under another category.
-const leaveLabel = (type: string) => LEAVE_LABELS[type] ?? type;
 
 // Display and CSV numbers: round off float noise, keep halves (3.5).
 const dec = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
@@ -73,6 +63,7 @@ export default function ReportsClient() {
   const reportsRequest = useRef(0);
   const [exporting, setExporting] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [view, setView] = useState<'summary' | 'attendance' | 'leave'>('summary');
   const [summary, setSummary] = useState<any>(null);
   const [summaryError, setSummaryError] = useState('');
   const [query, setQuery] = useState('');
@@ -363,21 +354,23 @@ export default function ReportsClient() {
 
   const count = (n: number) => (loading || !attendanceReportLoaded ? '—' : n);
   const leaveCount = (n?: number) => (loading || !leaveReportLoaded ? '—' : n || 0);
-  // Status colours sit on the dot; the number stays plain text.
-  const stats: [string, number, string][] = [
-    ['PRESENT DAYS', presentDays, styles.neutral],
-    ['ON TIME', onTime, styles.ok],
-    ['LATE ENTRIES', late, styles.warn],
-    ['OPEN SHIFTS', open, styles.info],
-    ['ABSENT', absent, styles.bad],
-    ['ON LEAVE', onLeave, styles.neutral],
-    ['WFH', wfh, styles.info],
+  // The dot carries the status colour; the number stays plain text.
+  const stats: [string, number, string?][] = [
+    ['Present days', presentDays],
+    ['On time', onTime, 'var(--status-green)'],
+    ['Late entries', late, 'var(--status-yellow)'],
+    ['Open shifts', open, 'var(--sem-info-fg)'],
+    ['Absent', absent, 'var(--status-red)'],
+    ['On leave', onLeave],
+    ['WFH', wfh, 'var(--sem-info-fg)'],
   ];
+  const shortDate = (value: string) => formatDate(value, { day: 'numeric', month: 'short' });
+  const dateRange = (r: any) =>
+    shortDate(r.start_date) + (r.start_date !== r.end_date ? ` to ${shortDate(r.end_date)}` : '');
 
   return (
     <div className={styles.reportsPage}>
       <PageTitle
-        eyebrow="ATTENDANCE & LEAVE"
         title="Reports"
         action={
           <Button
@@ -417,486 +410,395 @@ export default function ReportsClient() {
           </Link>
         </div>
       )}
-      <Card className={`${styles.filter} report-filter-card`}>
-        <label>
-          From
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label>
-          To
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        </label>
-        <Button size="small" variant="soft" onClick={load}>
-          Apply
-        </Button>
-      </Card>
-      <Card className={styles.stats}>
-        {stats.map(([label, value, tone]) => (
-          <div key={label}>
-            <span className={styles.label}>
-              <i className={`${styles.dot} ${tone}`} aria-hidden="true" />
-              {label}
-            </span>
-            <b>{count(value)}</b>
-          </div>
-        ))}
-      </Card>
-      <Card className={styles.trend}>
-        <div className={styles.trendHead}>
-          <h2>Attendance trend</h2>
-          <span>
-            {loading || !attendanceReportLoaded ? '—' : reportAttendanceRate + '%'} average
-          </span>
-        </div>
-        {loading ? (
-          <div className={styles.trendEmpty}>
-            <Spinner />
-          </div>
-        ) : attendanceTrend.length ? (
-          <div className={styles.bars}>
-            {attendanceTrend.map((day) => (
-              <div
-                className={styles.col}
-                key={day.date}
-                title={`${day.present} of ${day.total} present`}
-              >
-                <span>{day.rate}%</span>
-                <div className={styles.bar}>
-                  <i style={{ height: Math.max(8, day.rate) + '%' }} />
-                </div>
-                <small>{formatDate(day.date, { day: '2-digit', month: 'short' })}</small>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className={styles.trendEmpty}>
-            Choose a wider reporting range to see a daily trend.
-          </div>
-        )}
-      </Card>
-      <div className="section-head">
-        <div>
-          <h2>Leave & attendance summary</h2>
-          <p>
-            Balances are as of today. Attendance counts cover{' '}
-            {formatDate(summary?.from || from, { day: 'numeric', month: 'short' })} to{' '}
-            {formatDate(summary?.to || to, { day: 'numeric', month: 'short' })}.
-          </p>
-        </div>
-      </div>
-      {summaryError ? (
-        <div className="admin-page-error" role="alert">
-          <CircleAlert size={16} />
-          <span>{summaryError}</span>
-          <button
-            type="button"
-            className="button button-soft button-small"
-            onClick={() => void load()}
-            disabled={loading}
-          >
-            Retry summary
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className={styles.summaryTools}>
-            <div className="search-box">
-              <Search size={15} />
+      <Card className={`${styles.overview} report-filter-card`}>
+        <div className="fx-toolbar">
+          <div className="fx-dates">
+            <label>
+              From
               <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search name or code…"
-                aria-label="Search leave and attendance summary"
+                className="input"
+                type="date"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
               />
-            </div>
-            <Button
-              size="small"
-              variant="soft"
-              icon={Download}
-              onClick={downloadSummaryCsv}
-              disabled={loading || !visibleSummary.length}
-            >
-              Download CSV
+            </label>
+            <label>
+              To
+              <input
+                className="input"
+                type="date"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </label>
+            <Button variant="soft" onClick={load}>
+              Show dates
             </Button>
           </div>
-          <Card className={`table-card ${styles.summaryCard}`}>
+        </div>
+        <div className={styles.stats}>
+          {stats.map(([label, value, tone]) => (
+            <div className="fx-reading" key={label}>
+              <span>
+                {tone && <i style={{ '--tone': tone } as React.CSSProperties} aria-hidden="true" />}
+                {label}
+              </span>
+              <b>{count(value)}</b>
+            </div>
+          ))}
+        </div>
+        <section className={styles.trend} aria-label="Daily attendance">
+          <h2>
+            Daily attendance
+            <span>
+              {loading || !attendanceReportLoaded ? '—' : reportAttendanceRate + '%'} on average
+            </span>
+          </h2>
+          {loading ? (
+            <div className="loading-panel">
+              <Spinner />
+            </div>
+          ) : attendanceTrend.length ? (
+            <ul className={styles.bars}>
+              {attendanceTrend.map((day) => (
+                <li key={day.date}>
+                  <i style={{ height: day.rate + '%' }} aria-hidden="true" />
+                  <small>{shortDate(day.date)}</small>
+                  <span className={styles.tip}>
+                    <b>{day.rate}%</b> {day.present} of {day.total} present
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="table-message">Choose a wider date range to see each day.</p>
+          )}
+        </section>
+      </Card>
+      <Card className={styles.tables}>
+        <div className="fx-toolbar">
+          <div className="fx-segments" role="group" aria-label="Table to show">
+            {(
+              [
+                ['summary', 'By person'],
+                ['attendance', 'Attendance'],
+                ['leave', 'Leave'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={view === key}
+                onClick={() => setView(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {view === 'summary' && (
+            <div className="fx-toolbar-end">
+              <div className="search-box">
+                <Search size={16} />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search name or code"
+                  aria-label="Search leave and attendance summary"
+                />
+              </div>
+              <Button
+                variant="soft"
+                icon={Download}
+                onClick={downloadSummaryCsv}
+                disabled={loading || !visibleSummary.length}
+              >
+                Download CSV
+              </Button>
+            </div>
+          )}
+          {view === 'attendance' && (
+            <Link className="text-link fx-toolbar-end" href="/admin/attendance">
+              Open attendance
+            </Link>
+          )}
+        </div>
+        {view === 'summary' &&
+          (summaryError ? (
+            <div className={styles.inCard}>
+              <div className="admin-page-error" role="alert">
+                <CircleAlert size={16} />
+                <span>{summaryError}</span>
+                <button
+                  type="button"
+                  className="button button-soft button-small"
+                  onClick={() => void load()}
+                  disabled={loading}
+                >
+                  Retry summary
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="table-scroll">
+                <table aria-label="Leave and attendance summary data" className={styles.numbers}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Person</th>
+                      <th scope="col">Earned leave left</th>
+                      <th scope="col">Casual and sick left</th>
+                      <th scope="col">Floating left</th>
+                      <th scope="col">Present</th>
+                      <th scope="col">Late</th>
+                      <th scope="col">Half days</th>
+                      <th scope="col">Absent</th>
+                      <th scope="col">Leave days</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={9} className="table-message">
+                          <Spinner />
+                        </td>
+                      </tr>
+                    ) : visibleSummary.length ? (
+                      visibleSummary.map((r) => (
+                        <tr key={r.employeeId}>
+                          <td>
+                            <b>{r.fullName}</b>
+                            <small className="table-subline">{r.employeeCode}</small>
+                          </td>
+                          <td title={elFormula(r.earned)}>{num(r.earned?.remaining)}</td>
+                          <td>{num(r.casualSick?.remaining)}</td>
+                          <td>{num(r.floating?.remaining)}</td>
+                          <td>{num(r.attendance?.present)}</td>
+                          <td>{num(r.attendance?.late)}</td>
+                          <td>{num(r.attendance?.halfDays)}</td>
+                          <td>{num(r.attendance?.absent)}</td>
+                          <td>{num(r.attendance?.leaveDays)}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={9}>
+                          <div className="table-message">
+                            {q ? 'No one matches that search.' : 'No people in this report range.'}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="fx-rows">
+                {loading ? (
+                  <div className="loading-panel">
+                    <Spinner />
+                  </div>
+                ) : visibleSummary.length ? (
+                  visibleSummary.map((r) => (
+                    <details className={styles.person} key={'mobile-summary-' + r.employeeId}>
+                      <summary>
+                        <b>{r.fullName}</b>
+                        <small>
+                          {num(r.attendance?.present)} present, {num(r.attendance?.absent)} absent
+                        </small>
+                      </summary>
+                      <dl className="fx-facts">
+                        {[
+                          ['Earned leave left', r.earned?.remaining],
+                          ['Casual and sick left', r.casualSick?.remaining],
+                          ['Floating left', r.floating?.remaining],
+                          ['Late', r.attendance?.late],
+                          ['Half days', r.attendance?.halfDays],
+                          ['Leave days', r.attendance?.leaveDays],
+                        ].map(([label, value]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{num(value)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p>{elFormula(r.earned)}</p>
+                    </details>
+                  ))
+                ) : (
+                  <p className="table-message">
+                    {q ? 'No one matches that search.' : 'No people in this range.'}
+                  </p>
+                )}
+              </div>
+              <p className="fx-foot">
+                Balances are as of today. Attendance counts cover {shortDate(summary?.from || from)}{' '}
+                to {shortDate(summary?.to || to)}.
+              </p>
+            </>
+          ))}
+        {view === 'attendance' && (
+          <>
             <div className="table-scroll">
-              <table aria-label="Leave and attendance summary data">
+              <table aria-label="Attendance report data">
                 <thead>
                   <tr>
-                    <th scope="col">PERSON</th>
-                    <th scope="col" className={styles.num}>
-                      EL LEFT
-                    </th>
-                    <th scope="col" className={styles.num}>
-                      CL + SL LEFT
-                    </th>
-                    <th scope="col" className={styles.num}>
-                      FLOATING LEFT
-                    </th>
-                    <th scope="col" className={styles.num}>
-                      PRESENT
-                    </th>
-                    <th scope="col" className={styles.num}>
-                      LATE
-                    </th>
-                    <th scope="col" className={styles.num}>
-                      HALF DAYS
-                    </th>
-                    <th scope="col" className={styles.num}>
-                      ABSENT
-                    </th>
-                    <th scope="col" className={styles.num}>
-                      LEAVE DAYS
-                    </th>
+                    <th scope="col">Person</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Check in</th>
+                    <th scope="col">Check out</th>
+                    <th scope="col">Worked</th>
+                    <th scope="col">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={9} className="table-message">
+                      <td colSpan={6} className="table-message">
                         <Spinner />
                       </td>
                     </tr>
-                  ) : visibleSummary.length ? (
-                    visibleSummary.map((r) => (
-                      <tr key={r.employeeId}>
+                  ) : rows.length ? (
+                    rows.slice(0, 20).map((r) => (
+                      <tr key={r.id}>
                         <td>
-                          <div className="person-cell">
-                            <span>
-                              <b>{r.fullName}</b>
-                              <small>{r.employeeCode}</small>
-                            </span>
-                          </div>
+                          <b className="fx-date">{r.full_name}</b>
+                          <small className="table-subline">{r.employee_code}</small>
                         </td>
-                        <td className={styles.num} title={elFormula(r.earned)}>
-                          {num(r.earned?.remaining)}
+                        <td>{shortDate(r.attendance_date)}</td>
+                        <td>{formatTime(r.check_in_at)}</td>
+                        <td>{formatTime(r.check_out_at)}</td>
+                        <td>{workedLabel(r)}</td>
+                        <td>
+                          <StatusPill value={r.status} />
+                          {r.late_review && (
+                            <small className="table-subline">
+                              {lateDecisionLabels[r.late_review]}
+                            </small>
+                          )}
                         </td>
-                        <td className={styles.num}>{num(r.casualSick?.remaining)}</td>
-                        <td className={styles.num}>{num(r.floating?.remaining)}</td>
-                        <td className={styles.num}>{num(r.attendance?.present)}</td>
-                        <td className={styles.num}>{num(r.attendance?.late)}</td>
-                        <td className={styles.num}>{num(r.attendance?.halfDays)}</td>
-                        <td className={styles.num}>{num(r.attendance?.absent)}</td>
-                        <td className={styles.num}>{num(r.attendance?.leaveDays)}</td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={9}>
-                        <div className="table-message">
-                          {q ? 'No one matches that search.' : 'No people in this report range.'}
-                        </div>
+                      <td colSpan={6}>
+                        <div className="table-message">No records in this report range.</div>
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-          </Card>
-          <div className="mobile-report-list">
-            {loading ? (
-              <Card className="mobile-request-empty">
-                <Spinner />
-              </Card>
-            ) : visibleSummary.length ? (
-              visibleSummary.map((r) => (
-                <Card className="mobile-report-card" key={'mobile-summary-' + r.employeeId}>
-                  <div className="mobile-report-card-top">
-                    <div className="person-cell">
-                      <span>
-                        <b>{r.fullName}</b>
-                        <small>{r.employeeCode}</small>
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mobile-report-grid">
-                    <span>
-                      <small>EL LEFT</small>
-                      <b>{num(r.earned?.remaining)}</b>
-                    </span>
-                    <span>
-                      <small>CL + SL LEFT</small>
-                      <b>{num(r.casualSick?.remaining)}</b>
-                    </span>
-                    <span>
-                      <small>FLOATING LEFT</small>
-                      <b>{num(r.floating?.remaining)}</b>
-                    </span>
-                    <span>
-                      <small>PRESENT</small>
-                      <b>{num(r.attendance?.present)}</b>
-                    </span>
-                    <span>
-                      <small>LATE</small>
-                      <b>{num(r.attendance?.late)}</b>
-                    </span>
-                    <span>
-                      <small>HALF DAYS</small>
-                      <b>{num(r.attendance?.halfDays)}</b>
-                    </span>
-                    <span>
-                      <small>ABSENT</small>
-                      <b>{num(r.attendance?.absent)}</b>
-                    </span>
-                    <span>
-                      <small>LEAVE DAYS</small>
-                      <b>{num(r.attendance?.leaveDays)}</b>
-                    </span>
-                  </div>
-                  <p className={styles.elNote}>{elFormula(r.earned)}</p>
-                </Card>
-              ))
-            ) : (
-              <Card className={styles.emptyCard}>
-                {q ? 'No one matches that search.' : 'No people in this range.'}
-              </Card>
-            )}
-          </div>
-        </>
-      )}
-      <div className="section-head">
-        <div>
-          <h2>Attendance report</h2>
-          <p>Worked time excludes a 30-minute lunch.</p>
-        </div>
-        <Link className="text-link" href="/admin/attendance">
-          Open attendance management
-        </Link>
-      </div>
-      <Card className="table-card report-attendance-table">
-        <div className="table-scroll">
-          <table aria-label="Attendance report data">
-            <thead>
-              <tr>
-                <th scope="col">PERSON</th>
-                <th scope="col">DATE</th>
-                <th scope="col">CHECK IN</th>
-                <th scope="col">CHECK OUT</th>
-                <th scope="col">WORKED</th>
-                <th scope="col">STATUS</th>
-              </tr>
-            </thead>
-            <tbody>
+            <div className="fx-rows">
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="table-message">
-                    <Spinner />
-                  </td>
-                </tr>
+                <div className="loading-panel">
+                  <Spinner />
+                </div>
               ) : rows.length ? (
                 rows.slice(0, 20).map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <div className="person-cell">
-                        <span>
-                          <b>{r.full_name}</b>
-                          <small>{r.employee_code}</small>
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      {formatDate(r.attendance_date, {
-                        day: 'numeric',
-                        month: 'short',
-                        year: '2-digit',
-                      })}
-                    </td>
-                    <td>{formatTime(r.check_in_at)}</td>
-                    <td>{formatTime(r.check_out_at)}</td>
-                    <td>{workedLabel(r)}</td>
-                    <td>
-                      <StatusPill value={r.status} />
-                      {r.late_review && (
-                        <span className="correction-mark">{lateDecisionLabels[r.late_review]}</span>
-                      )}
-                    </td>
-                  </tr>
+                  <div className="fx-row" key={'mobile-att-report-' + r.id}>
+                    <b>{r.full_name}</b>
+                    <StatusPill value={r.status} />
+                    <p>
+                      {shortDate(r.attendance_date)}
+                      {r.check_in_at &&
+                        `, ${formatTime(r.check_in_at)} to ${r.check_out_at ? formatTime(r.check_out_at) : 'now'}, ${workedLabel(r).toLowerCase()}`}
+                      {r.late_review && `. ${lateDecisionLabels[r.late_review]}`}
+                    </p>
+                  </div>
                 ))
               ) : (
-                <tr>
-                  <td colSpan={6}>
-                    <div className="table-message">No records in this report range.</div>
-                  </td>
-                </tr>
+                <p className="table-message">No records in this range.</p>
               )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      <div className="mobile-report-list">
-        {loading ? (
-          <Card className="mobile-request-empty">
-            <Spinner />
-          </Card>
-        ) : rows.length ? (
-          rows.slice(0, 20).map((row) => (
-            <Card className="mobile-report-card" key={'mobile-att-report-' + row.id}>
-              <div className="mobile-report-card-top">
-                <div className="person-cell">
-                  <span>
-                    <b>{row.full_name}</b>
-                    <small>{row.employee_code}</small>
-                  </span>
-                </div>
-                <StatusPill value={row.status} />
-              </div>
-              {row.late_review && (
-                <span className="correction-mark">{lateDecisionLabels[row.late_review]}</span>
-              )}
-              <div className="mobile-report-grid">
-                <span>
-                  <small>DATE</small>
-                  <b>
-                    {formatDate(row.attendance_date, {
-                      day: 'numeric',
-                      month: 'short',
-                      year: '2-digit',
-                    })}
-                  </b>
-                </span>
-                <span>
-                  <small>CHECK IN</small>
-                  <b>{formatTime(row.check_in_at)}</b>
-                </span>
-                <span>
-                  <small>CHECK OUT</small>
-                  <b>{formatTime(row.check_out_at)}</b>
-                </span>
-                <span>
-                  <small>WORKED</small>
-                  <b>{workedLabel(row)}</b>
-                </span>
-              </div>
-            </Card>
-          ))
-        ) : (
-          <Card className={styles.emptyCard}>No records in this range.</Card>
+            </div>
+            <p className="fx-foot">
+              Worked time excludes a 30-minute lunch.
+              {rows.length > 20 &&
+                ` Showing the latest 20 of ${rows.length} records. The PDF export includes all of them.`}
+            </p>
+          </>
         )}
-      </div>
-      {rows.length > 20 && (
-        <p className={styles.note}>
-          Showing the latest 20 of {rows.length} records. The PDF export includes all of them.
-        </p>
-      )}
-      <div className="section-head">
-        <div>
-          <h2>Leave & time off</h2>
-          <p>
-            {leaveCount(leaveSummary.requested)} requests · {leaveCount(leaveSummary.approved)}{' '}
-            approved · {leaveCount(leaveSummary.pending)} pending ·{' '}
-            {leaveCount(leaveSummary.approvedDays)} days approved
-          </p>
-        </div>
-      </div>
-      <Card className="table-card report-leave-card">
-        <div className="table-scroll">
-          <table aria-label="Leave report data">
-            <thead>
-              <tr>
-                <th scope="col">PERSON</th>
-                <th scope="col">LEAVE</th>
-                <th scope="col">DATES</th>
-                <th scope="col">DAYS</th>
-                <th scope="col">STATUS</th>
-              </tr>
-            </thead>
-            <tbody>
+        {view === 'leave' && (
+          <>
+            <div className="table-scroll">
+              <table aria-label="Leave report data">
+                <thead>
+                  <tr>
+                    <th scope="col">Person</th>
+                    <th scope="col">Leave</th>
+                    <th scope="col">Dates</th>
+                    <th scope="col">Days</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={5} className="table-message">
+                        <Spinner />
+                      </td>
+                    </tr>
+                  ) : leaveReport.requests?.length ? (
+                    leaveReport.requests.slice(0, 30).map((r: any) => (
+                      <tr key={r.id}>
+                        <td>
+                          <b className="fx-date">{r.full_name}</b>
+                          <small className="table-subline">{r.employee_code}</small>
+                        </td>
+                        <td>{leaveLabel(r.leave_type)}</td>
+                        <td>{dateRange(r)}</td>
+                        <td>{num(r.days)}</td>
+                        <td>
+                          <StatusPill value={r.status} />
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5}>
+                        <div className="table-message">No leave requests in this report range.</div>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="fx-rows">
               {loading ? (
-                <tr>
-                  <td colSpan={5} className="table-message">
-                    <Spinner />
-                  </td>
-                </tr>
+                <div className="loading-panel">
+                  <Spinner />
+                </div>
               ) : leaveReport.requests?.length ? (
                 leaveReport.requests.slice(0, 30).map((r: any) => (
-                  <tr key={r.id}>
-                    <td>
-                      <div className="person-cell">
-                        <span>
-                          <b>{r.full_name}</b>
-                          <small>{r.employee_code}</small>
-                        </span>
-                      </div>
-                    </td>
-                    <td>{leaveLabel(r.leave_type)}</td>
-                    <td>
-                      {formatDate(r.start_date, { day: 'numeric', month: 'short' })}
-                      {r.start_date !== r.end_date
-                        ? ` – ${formatDate(r.end_date, { day: 'numeric', month: 'short' })}`
-                        : ''}
-                    </td>
-                    <td>{r.days}</td>
-                    <td>
-                      <StatusPill value={r.status} />
-                    </td>
-                  </tr>
+                  <div className="fx-row" key={'mobile-leave-report-' + r.id}>
+                    <b>{r.full_name}</b>
+                    <StatusPill value={r.status} />
+                    <p>
+                      {leaveLabel(r.leave_type)}, {dateRange(r)} ({num(r.days)}{' '}
+                      {Number(r.days) === 1 ? 'day' : 'days'})
+                    </p>
+                  </div>
                 ))
               ) : (
-                <tr>
-                  <td colSpan={5}>
-                    <div className="table-message">No leave requests in this report range.</div>
-                  </td>
-                </tr>
+                <p className="table-message">No leave requests in this range.</p>
               )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      <div className="mobile-report-list">
-        {loading ? (
-          <Card className="mobile-request-empty">
-            <Spinner />
-          </Card>
-        ) : leaveReport.requests?.length ? (
-          leaveReport.requests.slice(0, 30).map((row: any) => (
-            <Card className="mobile-report-card" key={'mobile-leave-report-' + row.id}>
-              <div className="mobile-report-card-top">
-                <div className="person-cell">
-                  <span>
-                    <b>{row.full_name}</b>
-                    <small>{row.employee_code}</small>
-                  </span>
-                </div>
-                <StatusPill value={row.status} />
-              </div>
-              <div className="mobile-report-leave-main">
-                <b>{leaveLabel(row.leave_type)}</b>
-                <span>
-                  {formatDate(row.start_date, { day: 'numeric', month: 'short' })}
-                  {row.start_date !== row.end_date
-                    ? ' – ' + formatDate(row.end_date, { day: 'numeric', month: 'short' })
-                    : ''}
-                </span>
-              </div>
-              <div className="mobile-report-grid">
-                <span>
-                  <small>DAYS</small>
-                  <b>{row.days}</b>
-                </span>
-                <span>
-                  <small>REQUESTED</small>
-                  <b>
-                    {row.created_at
-                      ? formatDate(String(row.created_at).slice(0, 10), {
-                          day: 'numeric',
-                          month: 'short',
-                        })
-                      : '—'}
-                  </b>
-                </span>
-              </div>
-            </Card>
-          ))
-        ) : (
-          <Card className={styles.emptyCard}>No leave requests in this range.</Card>
+            </div>
+            <p className="fx-foot">
+              <span>
+                {leaveCount(leaveSummary.requested)} requests: {leaveCount(leaveSummary.approved)}{' '}
+                approved, {leaveCount(leaveSummary.pending)} pending.{' '}
+                {num(leaveCount(leaveSummary.approvedDays))} days approved in all.
+              </span>
+              {leaveReport.requests?.length > 30 && (
+                <span>Showing the latest 30. The PDF export includes all of them.</span>
+              )}
+            </p>
+          </>
         )}
-      </div>
+      </Card>
       {exportOpen && (
         <Modal title="Export report" close={() => setExportOpen(false)}>
           <p className={styles.exportNote}>
-            Attendance and leave records as a PDF, {from} to {to} ({rows.length} attendance
-            records).
+            Attendance and leave from {shortDate(from)} to {shortDate(to)} as a PDF, with{' '}
+            {rows.length} attendance records.
           </p>
           <div className="form-modal-actions">
             <Button variant="soft" type="button" onClick={() => setExportOpen(false)}>

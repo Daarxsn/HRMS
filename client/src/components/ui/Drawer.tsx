@@ -26,6 +26,11 @@ export function Drawer({
   width = 'min(100vw, 560px)',
 }: DrawerProps) {
   const drawerRef = useRef<HTMLDivElement>(null);
+  // The latest onClose, so a parent that redraws while someone types does not move their cursor.
+  const closeNow = useRef(onClose);
+  useEffect(() => {
+    closeNow.current = onClose;
+  });
   const previousActiveElement = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -38,7 +43,7 @@ export function Drawer({
       if (document.querySelector('.modal-overlay')) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        closeNow.current();
         return;
       }
 
@@ -78,7 +83,7 @@ export function Drawer({
       document.body.style.overflow = '';
       previousActiveElement.current?.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

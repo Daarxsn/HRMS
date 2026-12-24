@@ -1,34 +1,165 @@
-.loginPage {
-  min-height: 100svh;
+/* Sign in: the brand on one side, one action on the other. */
+.page {
   display: grid;
+  grid-template-columns: 59fr 41fr;
+  min-height: 100svh;
+  background: var(--ui-surface);
 }
 
-.loginArt {
-  position: relative;
-  overflow: hidden;
-}
-
-.loginPanel {
-  position: relative;
+.art {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: clamp(32px, 4.5vw, 72px);
+  background:
+    linear-gradient(200deg, rgba(8, 8, 10, 0) 45%, rgba(8, 8, 10, 0.86)),
+    linear-gradient(90deg, rgba(8, 8, 10, 0.72), rgba(8, 8, 10, 0) 70%),
+    url('/login-architectural-scene.webp') center / cover no-repeat #0b0b0d;
 }
 
-.rememberToggle {
+.art img {
+  width: clamp(190px, 19vw, 280px);
+  height: auto;
+}
+
+.art h1 {
+  max-width: 11ch;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(34px, 5vw, 76px);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.panel {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  padding: var(--space-8) var(--space-6);
+}
+
+/* The one gold line, as on every other screen's main surface. */
+.panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: linear-gradient(var(--fx-gold), rgba(218, 175, 81, 0) 65%);
+}
+
+.form {
+  align-self: center;
+  width: 100%;
+  max-width: 320px;
+}
+
+.form h2 {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.form > p {
+  text-wrap: balance;
+  margin: var(--space-2) 0 var(--space-8);
+  color: var(--ui-text-muted);
+}
+
+.google {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: var(--space-5);
+  /* Google's frame is light; without this it shows a white box on the dark theme. */
+  color-scheme: light;
+}
+
+.busy {
   display: flex;
   align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  margin: 14px 0 8px;
-  font-size: 14px;
-  color: rgba(242, 241, 235, 0.85);
-  user-select: none;
+  gap: var(--space-3);
+  color: var(--ui-text-muted);
+  font-size: var(--text-compact);
 }
 
-.rememberCheckbox {
-  width: 16px;
-  height: 16px;
+.note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--btn-radius);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+}
+
+.remember {
+  text-wrap: balance;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: 24px;
+  color: var(--ui-text);
+  font-size: var(--text-compact);
+  line-height: 20px;
   cursor: pointer;
-  accent-color: var(--fx-gold, #daaf51);
+}
+
+.remember input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+}
+
+.footer {
+  width: 100%;
+  max-width: 320px;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+}
+
+.footer p {
+  margin: 0;
+}
+
+.footer p + p {
+  margin-top: 2px;
+}
+
+/* On a phone the picture is a banner, so the sign-in button is on the first screen. */
+@media (max-width: 860px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(260px, 38svh) 1fr;
+  }
+
+  .art {
+    padding: var(--space-6);
+    background-position:
+      center,
+      center,
+      62% 22%;
+  }
+
+  .panel::before {
+    inset: 0 0 auto;
+    width: auto;
+    height: 2px;
+    background: linear-gradient(90deg, var(--fx-gold), rgba(218, 175, 81, 0) 65%);
+  }
+
+  .form {
+    align-self: start;
+  }
 }

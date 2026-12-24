@@ -10,7 +10,8 @@ export function PageTitle({
   action,
   children,
 }: {
-  eyebrow: React.ReactNode;
+  /** Only for a real fact about the page, such as today's date. Never a slogan. */
+  eyebrow?: React.ReactNode;
   title: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
@@ -19,7 +20,7 @@ export function PageTitle({
   return (
     <div className={`${styles.pageTitle} page-title`}>
       <div>
-        <div className="eyebrow">{eyebrow}</div>
+        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
         <h1>{title}</h1>
         {description && <p>{description}</p>}
         {children}

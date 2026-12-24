@@ -1,8 +1,11 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CircleAlert, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Check, ChevronRight, CircleAlert, FileText, RefreshCw } from 'lucide-react';
 import { formatDate, get, post } from '@/lib/api';
+import { InlineError } from '@/components/ui/InlineError';
+import { PageTitle } from '@/components/ui/PageTitle';
+import { sentence } from '@/lib/words';
 import styles from './policies.module.css';
 
 export function EmployeePoliciesPage() {
@@ -65,9 +68,7 @@ export function EmployeePoliciesPage() {
       setPolicies((current) =>
         current.map((policy) => (policy.id === id ? { ...policy, acknowledged: 1 } : policy)),
       );
-      setSuccessMessage(
-        'Your digital policy signature has been recorded with timestamp and IP audit trail.',
-      );
+      setSuccessMessage('Signed. The date, time and network address were recorded.');
     } catch (e: any) {
       setActionError(e.message || 'Could not acknowledge this policy. Please try again.');
     } finally {
@@ -75,192 +76,129 @@ export function EmployeePoliciesPage() {
     }
   };
 
-  return (
-    <div className={`${styles.page} enterprise-page employee-policy-page`}>
-      <section className="enterprise-hero employee-policy-hero">
-        <div>
-          <div className="eyebrow" style={{ color: 'var(--ui-accent-text)' }}>
-            PEOPLE · 14 OFFICIAL POLICIES
-          </div>
-          <h1>Policies that stay clear.</h1>
-          <p>
-            Read current company policies across ethics, attendance, safety, benefits, and workplace
-            standards. Provide your digital acknowledgement with verified legal authenticity.
-          </p>
-        </div>
-        <div className="employee-policy-hero-mark" aria-hidden="true">
-          <ShieldCheck size={34} />
-          <span>
-            FALCHION
-            <br />
-            XENIAA
-          </span>
-        </div>
-      </section>
+  const signedCount = policies.length - pendingCount;
 
-      <section className="card employee-policies-panel" aria-busy={loading}>
-        <div className="employee-policy-panel-head">
+  return (
+    <div className="fx-stack">
+      <PageTitle
+        title="Policy center"
+        description="Open a policy to read it, then sign to confirm you have."
+        action={
+          <button
+            className="button button-soft"
+            type="button"
+            onClick={() => void load()}
+            disabled={loading || busyId !== null}
+          >
+            <RefreshCw size={16} /> Refresh
+          </button>
+        }
+      />
+
+      {loadError && (
+        <div className="employee-policy-error" role="alert">
+          <CircleAlert size={18} />
           <div>
-            <div className="eyebrow">POLICY DIRECTORY</div>
-            <h2>Company Policies ({policies.length})</h2>
-            <p>14 official governance, safety, and operational standards.</p>
+            <h2>We couldn’t load your policies</h2>
+            <p>{loadError}</p>
+            <p>
+              Retry the request. If the problem continues, share the error reference with your HR
+              administrator.
+            </p>
           </div>
           <button
             className="button button-soft button-small"
             type="button"
             onClick={() => void load()}
-            disabled={loading || busyId !== null}
+            disabled={loading}
           >
-            <RefreshCw size={15} /> Refresh
+            <RefreshCw size={14} /> Try again
           </button>
         </div>
+      )}
+      {actionError && <InlineError>{actionError}</InlineError>}
+      {successMessage && (
+        <div className="inline-alert alert-success" role="status">
+          <Check size={16} />
+          <span>{successMessage}</span>
+        </div>
+      )}
 
-        {!loading && !loadError && (
-          <div className="employee-policy-summary" aria-label="Policy summary">
-            <div>
-              <span>Total Policies</span>
-              <b>{policies.length}</b>
-              <small>Official corporate standards</small>
-            </div>
-            <div>
-              <span>Awaiting Signature</span>
-              <b style={{ color: pendingCount > 0 ? 'var(--fx-red, #931314)' : undefined }}>
-                {pendingCount}
-              </b>
-              <small>{pendingCount === 1 ? 'One policy' : 'Policies'} pending review</small>
-            </div>
-            <div>
-              <span>Signed & Verified</span>
-              <b>{policies.length - pendingCount}</b>
-              <small>Digital signature recorded</small>
-            </div>
-          </div>
-        )}
-
-        {/* Category Filter Chips */}
-        {!loading && categories.length > 1 && (
-          <div className={styles.filterBar}>
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                className={`button button-small ${selectedCategory === cat ? 'button-primary' : 'button-soft'}`}
-                onClick={() => setSelectedCategory(cat)}
-              >
-                {cat.replaceAll('_', ' ')}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {loadError && (
-          <div className="employee-policy-error" role="alert">
-            <span className="employee-policy-error-icon">
-              <CircleAlert size={20} />
-            </span>
-            <div>
-              <h2>We couldn’t load your policies</h2>
-              <p>{loadError}</p>
-              <p className="employee-policy-error-help">
-                Retry the request. If the problem continues, share the error reference with your HR
-                administrator.
+      <section className="card employee-policies-panel" aria-busy={loading}>
+        {!loading && !loadError && policies.length > 0 && (
+          <div className={styles.head}>
+            <div className={styles.progress}>
+              <h2>
+                {pendingCount
+                  ? `${pendingCount} ${pendingCount === 1 ? 'policy' : 'policies'} to sign`
+                  : 'Every policy is signed'}
+              </h2>
+              <p>
+                {signedCount} of {policies.length} signed
               </p>
-              <button
-                className="button button-soft button-small"
-                type="button"
-                onClick={() => void load()}
-                disabled={loading}
-              >
-                <RefreshCw size={14} /> Try again
-              </button>
+              <span className="fx-meter" aria-hidden="true">
+                <i style={{ transform: `scaleX(${signedCount / policies.length})` }} />
+              </span>
             </div>
-          </div>
-        )}
-        {actionError && (
-          <div className="employee-policy-inline-error" role="alert">
-            <CircleAlert size={16} />
-            <span>{actionError}</span>
-          </div>
-        )}
-        {successMessage && (
-          <div className="employee-policy-inline-success" role="status">
-            <Check size={16} />
-            <span>{successMessage}</span>
+            {categories.length > 2 && (
+              <div className={`${styles.filter} select-wrap`}>
+                <select
+                  aria-label="Policy category"
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                >
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat === 'ALL' ? 'Every category' : sentence(cat)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         )}
 
         {loading ? (
-          <div className="loading-panel employee-policy-loading" role="status">
+          <div className="loading-panel" role="status">
             <span className="spinner" />
-            <p>Loading official policies…</p>
+            <p>Loading policies…</p>
           </div>
         ) : !loadError && filtered.length ? (
-          <div className={`${styles.policyList} employee-policy-list`}>
-            {filtered.map((p) => {
-              const isAck = acknowledged(p);
-              return (
-                <article className="employee-policy-card" key={p.id}>
-                  <div className="employee-policy-content">
-                    <div className="employee-policy-meta">
-                      <span className="eyebrow" style={{ color: 'var(--ui-accent-text)' }}>
-                        {p.category || 'POLICY'}
-                      </span>
-                      <span className="policy-version">v{p.version || '2026.1'}</span>
-                    </div>
-                    <h2>{p.title}</h2>
-                    <p className="policy-body" style={{ lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-                      {p.body}
-                    </p>
-                    <div
-                      style={{
-                        marginTop: '12px',
-                        display: 'flex',
-                        gap: '16px',
-                        flexWrap: 'wrap',
-                        fontSize: '13px',
-                        color: 'var(--color-text-muted, #777)',
-                      }}
-                    >
-                      {p.published_at && <span>Published: {formatDate(p.published_at)}</span>}
+          filtered.map((p) => {
+            const isAck = acknowledged(p);
+            return (
+              <details className={`${styles.policy} employee-policy-card`} key={p.id}>
+                <summary>
+                  <ChevronRight size={18} aria-hidden="true" />
+                  <span>
+                    <b>{p.title}</b>
+                    <small>
+                      {sentence(p.category || 'Policy')}, version {p.version || '2026.1'}
+                    </small>
+                  </span>
+                  <span className={`status ${isAck ? 'status-success' : 'status-warning'}`}>
+                    <i className="status-dot" aria-hidden="true" />
+                    {isAck ? 'Signed' : 'To sign'}
+                  </span>
+                </summary>
+                <div className={styles.body}>
+                  <p>{p.body}</p>
+                  <div>
+                    <small>
+                      {p.published_at && <>Published {formatDate(p.published_at)}. </>}
                       {isAck && p.acknowledged_at && (
-                        <span style={{ color: 'var(--fx-success-text)', fontWeight: 600 }}>
-                          ✓ Digitally signed on {formatDate(p.acknowledged_at)}
-                          {p.ip_address ? ` · IP: ${p.ip_address}` : ''}
-                        </span>
+                        <>
+                          You signed on {formatDate(p.acknowledged_at)}
+                          {p.ip_address ? ` from ${p.ip_address}` : ''}.
+                        </>
                       )}
-                    </div>
-                  </div>
-                  <div
-                    className="policy-actions"
-                    style={{
-                      minWidth: '160px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'flex-end',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {isAck ? (
-                      <span
-                        className="employee-policy-acknowledged"
-                        style={{
-                          background: 'rgba(22, 163, 74, 0.1)',
-                          color: 'var(--fx-success-text)',
-                          padding: '8px 14px',
-                          borderRadius: '8px',
-                          fontWeight: 700,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                        }}
-                      >
-                        <Check size={16} /> Signed
-                      </span>
-                    ) : (
+                      {!isAck && 'Signing records the date, time and network address.'}
+                    </small>
+                    {!isAck && (
                       <button
                         className="button button-primary"
                         type="button"
-                        disabled={busyId === p.id || busyId !== null}
+                        disabled={busyId !== null}
                         aria-busy={busyId === p.id || undefined}
                         onClick={() => void ack(p.id)}
                       >
@@ -269,28 +207,39 @@ export function EmployeePoliciesPage() {
                             <span className="spinner" /> Signing…
                           </>
                         ) : (
-                          'Acknowledge & Sign'
+                          <>
+                            <Check size={16} /> I have read this, sign
+                          </>
                         )}
                       </button>
                     )}
                   </div>
-                </article>
-              );
-            })}
-          </div>
+                </div>
+              </details>
+            );
+          })
         ) : !loadError ? (
           <div className="empty-state employee-policy-empty">
             <span className="empty-icon">
               <FileText size={21} />
             </span>
-            <h3>No policies found in this category</h3>
-            <button
-              className="button button-soft button-small"
-              type="button"
-              onClick={() => setSelectedCategory('ALL')}
-            >
-              View all policies
-            </button>
+            {policies.length ? (
+              <>
+                <h3>No policies in this category</h3>
+                <button
+                  className="button button-soft button-small"
+                  type="button"
+                  onClick={() => setSelectedCategory('ALL')}
+                >
+                  View all policies
+                </button>
+              </>
+            ) : (
+              <>
+                <h3>No policies published yet</h3>
+                <p>Policies appear here as soon as HR publishes them.</p>
+              </>
+            )}
           </div>
         ) : null}
       </section>

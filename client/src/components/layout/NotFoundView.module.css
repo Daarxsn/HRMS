@@ -1,48 +1,25 @@
 .wrap {
-  max-width: 540px;
-  margin: 48px auto;
-  padding: 0 20px;
+  display: grid;
+  justify-items: center;
+  max-width: 520px;
+  margin: 12vh auto 0;
   text-align: center;
 }
 
-.card {
-  padding: 48px 32px;
-  border-radius: 16px;
-  border: 1px solid var(--color-border, #e4e4e7);
+.wrap h1 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-title);
+  line-height: var(--text-title-lh);
 }
 
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 14px;
-  border-radius: 999px;
-  background: rgba(218, 175, 81, 0.14);
-  color: var(--ui-accent-text);
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  margin-bottom: 18px;
-}
-
-.title {
-  font-family: var(--font-display, 'Sansation', sans-serif);
-  font-size: 28px;
-  color: var(--color-text, #18181b);
-  margin: 0 0 12px;
-  letter-spacing: -0.03em;
-}
-
-.body {
-  color: var(--color-text-muted, #52525b);
-  font-size: 14px;
-  line-height: 1.6;
-  margin: 0 0 28px;
+.wrap p {
+  margin: 0 0 var(--space-6);
+  color: var(--ui-text-muted);
 }
 
 .actions {
   display: flex;
-  justify-content: center;
-  gap: 12px;
   flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
 }

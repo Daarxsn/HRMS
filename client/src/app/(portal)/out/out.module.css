@@ -1,11 +1,29 @@
-.outLayout {
-  width: 100%;
+.main h2 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-section);
+  font-weight: 700;
+  line-height: var(--text-section-lh);
 }
 
-.outMainCard {
-  position: relative;
+.main p {
+  margin: 0 0 var(--space-5);
+  color: var(--ui-text-muted);
 }
 
-.outExplainer {
-  position: relative;
+.main label {
+  max-width: 560px;
+  margin-bottom: var(--space-4);
+}
+
+.main > small {
+  display: block;
+  margin-top: var(--space-3);
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+@media (max-width: 760px) {
+  .main > button {
+    width: 100%;
+  }
 }

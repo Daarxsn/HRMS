@@ -4,12 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
-  ArrowRight,
   ArrowUpRight,
   CalendarDays,
   ClipboardCheck,
   Clock3,
-  Command,
+  CornerDownLeft,
   Fingerprint,
   House,
   Moon,
@@ -111,6 +110,30 @@ export function CommandPalette({
   }, [close, flatItems, selectedIndex]);
 
   let cursor = 0;
+  const row = (
+    key: string,
+    label: string,
+    Icon: React.ElementType,
+    run: () => void,
+    current = false,
+  ) => {
+    const idx = cursor++;
+    const isSelected = selectedIndex === idx;
+    return (
+      <button
+        className={isSelected ? styles.selected : ''}
+        key={key}
+        onClick={run}
+        onMouseEnter={() => setSelectedIndex(idx)}
+        aria-current={current ? 'page' : undefined}
+      >
+        <Icon size={18} aria-hidden="true" />
+        <span>{label}</span>
+        {current && <small>You are here</small>}
+        {isSelected && <CornerDownLeft size={15} aria-hidden="true" />}
+      </button>
+    );
+  };
 
   return (
     <div
@@ -123,105 +146,43 @@ export function CommandPalette({
         aria-modal="true"
         aria-label="HRMS command menu"
       >
-        <div className="command-head">
-          <Command size={18} />
+        <div className={styles.head}>
+          <Search size={20} aria-hidden="true" />
           <input
             autoFocus
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
-            placeholder="Search pages and actions…"
+            placeholder="Search pages and actions"
             aria-label="Search pages and actions"
           />
-          <kbd>ESC</kbd>
+          <button type="button" onClick={close}>
+            Close
+          </button>
         </div>
-        <div className="command-results">
-          {noResults && (
-            <div className="command-empty">
-              <Search size={18} />
-              <span>Nothing matches “{queryText.trim()}”.</span>
-            </div>
-          )}
+        <div className={styles.results}>
+          {noResults && <p>Nothing matches “{queryText.trim()}”.</p>}
           {filteredActions.length > 0 && (
-            <div className="command-section">
-              <span>QUICK ACTIONS</span>
-              {filteredActions.map(([to, label, Icon]) => {
-                const idx = cursor++;
-                const isSelected = selectedIndex === idx;
-                return (
-                  <button
-                    className={`command-item${isSelected ? ' selected' : ''}`}
-                    key={to}
-                    onClick={() => go(to)}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                  >
-                    <span className="command-item-icon">
-                      <Icon size={16} />
-                    </span>
-                    <span>{label}</span>
-                    <ArrowRight size={14} />
-                  </button>
-                );
-              })}
-            </div>
+            <section>
+              <h2>Actions</h2>
+              {filteredActions.map(([to, label, Icon]) => row(to, label, Icon, () => go(to)))}
+            </section>
           )}
           {filtered.length > 0 && (
-            <div className="command-section">
-              <span>NAVIGATE</span>
-              {filtered.map((item) => {
-                const idx = cursor++;
-                const isSelected = selectedIndex === idx;
-                const Icon = item.icon;
-                return (
-                  <button
-                    className={`command-item${pathname === item.to ? ' active' : ''}${isSelected ? ' selected' : ''}`}
-                    key={item.to}
-                    onClick={() => go(item.to)}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                  >
-                    <span className="command-item-icon">
-                      <Icon size={16} />
-                    </span>
-                    <span>{item.label}</span>
-                    <ArrowRight size={14} />
-                  </button>
-                );
-              })}
-            </div>
+            <section>
+              <h2>Pages</h2>
+              {filtered.map((item) =>
+                row(item.to, item.label, item.icon, () => go(item.to), pathname === item.to),
+              )}
+            </section>
           )}
           {showTheme && (
-            <div className="command-section">
-              <span>PREFERENCES</span>
-              {(() => {
-                const idx = cursor++;
-                const isSelected = selectedIndex === idx;
-                return (
-                  <button
-                    className={`command-item${isSelected ? ' selected' : ''}`}
-                    onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                  >
-                    <span className="command-item-icon">
-                      {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-                    </span>
-                    <span>{themeLabel}</span>
-                    <kbd>{theme === 'dark' ? 'LIGHT' : 'DARK'}</kbd>
-                  </button>
-                );
-              })()}
-            </div>
+            <section>
+              <h2>Appearance</h2>
+              {row('theme', themeLabel, theme === 'dark' ? Sun : Moon, () =>
+                setTheme(theme === 'dark' ? 'light' : 'dark'),
+              )}
+            </section>
           )}
-        </div>
-        <div className="command-foot">
-          <span>
-            <kbd>↑</kbd>
-            <kbd>↓</kbd> navigate
-          </span>
-          <span>
-            <kbd>↵</kbd> select
-          </span>
-          <span>
-            <kbd>esc</kbd> close
-          </span>
         </div>
       </div>
     </div>

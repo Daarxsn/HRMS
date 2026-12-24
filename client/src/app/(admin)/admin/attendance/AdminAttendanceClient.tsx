@@ -1,21 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  ArrowRight,
-  CalendarDays,
-  ChevronDown,
-  CircleAlert,
-  Clock3,
-  Filter,
-  Fingerprint,
-  House,
-  MapPin,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { ChevronDown, CircleAlert, Filter, RefreshCw, Search } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { get, formatDate, formatTime, initials } from '@/lib/api';
 import { today } from '@/lib/app-context';
@@ -23,9 +9,10 @@ import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { Drawer } from '@/components/ui/Drawer';
 import { LateDecisionModal } from '@/components/hr/LateDecisionModal';
 import { dayShare, isRemoteDay, lateDecisionLabels } from '@/lib/attendance-day';
+import { methodLabel } from '@/lib/words';
 import { StatusPill } from '@/components/ui/StatusPill';
 import styles from './admin-attendance.module.css';
 
@@ -154,12 +141,10 @@ export default function AdminAttendanceClient() {
   return (
     <div className={styles.attendancePage}>
       <PageTitle
-        eyebrow="ATTENDANCE, WITH CONTEXT"
         title="Attendance"
-        description="Review the working day without losing the human context behind the record."
         action={
           <Button variant="soft" icon={RefreshCw} onClick={() => void load()} disabled={loading}>
-            {loading ? 'Refreshing…' : 'Refresh records'}
+            {loading ? 'Refreshing…' : 'Refresh'}
           </Button>
         }
       />
@@ -177,77 +162,71 @@ export default function AdminAttendanceClient() {
           </button>
         </div>
       )}
-      <div className={`${styles.summary} admin-attendance-summary`}>
-        <div>
-          <span className="admin-attendance-summary-icon green">
-            <Fingerprint size={17} />
-          </span>
-          <b>{loading ? '—' : present}</b>
-          <small>Present</small>
-        </div>
-        <div>
-          <span className="admin-attendance-summary-icon rose">
-            <Clock3 size={17} />
-          </span>
-          <b>{loading ? '—' : late}</b>
-          <small>Late</small>
-        </div>
-        <div>
-          <span className="admin-attendance-summary-icon gold">
-            <CalendarDays size={17} />
-          </span>
-          <b>{loading ? '—' : absent}</b>
-          <small>Absent</small>
-        </div>
-        <div>
-          <span className="admin-attendance-summary-icon blue">
-            <House size={17} />
-          </span>
-          <b>{loading ? '—' : remote}</b>
-          <small>Remote</small>
-        </div>
+      <div className="fx-cluster" role="group" aria-label="Totals for these dates">
+        {(
+          [
+            ['Present', present, 'var(--status-green)'],
+            ['Late', late, 'var(--status-yellow)'],
+            ['Absent', absent, 'var(--status-red)'],
+            ['Remote', remote, 'var(--sem-info-fg)'],
+          ] as const
+        ).map(([label, value, tone]) => (
+          <div className="fx-reading" key={label}>
+            <span>
+              <i style={{ '--tone': tone } as React.CSSProperties} aria-hidden="true" />
+              {label}
+            </span>
+            <b>{loading ? '—' : value}</b>
+          </div>
+        ))}
       </div>
       <Card className={`${styles.card} admin-attendance-card`}>
-        <div className="filter-toolbar admin-attendance-toolbar">
-          <div className="filter-date">
-            <CalendarDays size={16} />
-            <label>
-              <span>FROM</span>
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-            </label>
-            <ArrowRight size={14} />
-            <label>
-              <span>TO</span>
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-            </label>
+        <div className="fx-toolbar">
+          <div className="search-box">
+            <Search size={16} />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search people"
+              aria-label="Search people"
+            />
           </div>
-          <div className="admin-attendance-filters">
-            <div className="search-box">
-              <Search size={15} />
+          <div className="select-wrap">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter attendance by status"
+            >
+              <option value="ALL">Any status</option>
+              <option value="PRESENT">Present</option>
+              <option value="LATE">Late</option>
+              <option value="ABSENT">Absent</option>
+              <option value="WFH">Remote</option>
+              <option value="LEAVE">On leave</option>
+            </select>
+            <ChevronDown size={14} />
+          </div>
+          <div className="fx-toolbar-end fx-dates">
+            <label>
+              From
               <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search people"
-                aria-label="Search people"
+                className="input"
+                type="date"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
               />
-            </div>
-            <div className="select-wrap select-small">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label="Filter attendance by status"
-              >
-                <option value="ALL">All status</option>
-                <option value="PRESENT">Present</option>
-                <option value="LATE">Late</option>
-                <option value="ABSENT">Absent</option>
-                <option value="WFH">Remote</option>
-                <option value="LEAVE">On leave</option>
-              </select>
-              <ChevronDown size={14} />
-            </div>
-            <Button size="small" onClick={load} icon={Filter}>
-              Apply
+            </label>
+            <label>
+              To
+              <input
+                className="input"
+                type="date"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </label>
+            <Button variant="soft" onClick={load}>
+              Show dates
             </Button>
           </div>
         </div>
@@ -255,83 +234,61 @@ export default function AdminAttendanceClient() {
           <table aria-label="Workforce attendance management records">
             <thead>
               <tr>
-                <th scope="col" className={styles.num}>
-                  #
-                </th>
-                <th scope="col" className={styles.code}>
-                  ID
-                </th>
-                <th scope="col">PERSON</th>
-                <th scope="col">DATE</th>
-                <th scope="col">CHECK IN</th>
-                <th scope="col">CHECK OUT</th>
-                <th scope="col">VERIFY</th>
-                <th scope="col">LOCATION CHECK</th>
-                <th scope="col">STATUS</th>
-                <th scope="col">EXITS</th>
+                <th scope="col">Person</th>
+                <th scope="col">Date</th>
+                <th scope="col">Check in</th>
+                <th scope="col">Check out</th>
+                <th scope="col">Checked by</th>
+                <th scope="col">Exits</th>
+                <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="table-message">
+                  <td colSpan={7} className="table-message">
                     <Spinner />
                   </td>
                 </tr>
               ) : filteredRows.length ? (
-                filteredRows.map((r, index) => (
-                  <tr key={r.id} className="table-row-click" onClick={() => selectRecord(r)}>
-                    <td className={styles.num}>{index + 1}</td>
-                    <td className={styles.code}>{r.employee_code}</td>
+                filteredRows.map((r) => (
+                  <tr key={r.id} onClick={() => selectRecord(r)}>
                     <td>
                       <div className="person-cell">
-                        <span className="avatar avatar-table">{initials(r.full_name)}</span>
+                        <span className="avatar">{initials(r.full_name)}</span>
                         <span>
-                          <b>{r.full_name}</b>
-                          <small>{designation(r)}</small>
+                          <button type="button" className="fx-row-open">
+                            {r.full_name}
+                          </button>
+                          <small>
+                            {r.employee_code}, {designation(r)}
+                          </small>
                         </span>
                       </div>
                     </td>
-                    <td>{formatDate(r.attendance_date, { day: 'numeric', month: 'short' })}</td>
+                    <td className="fx-date">
+                      {formatDate(r.attendance_date, { day: 'numeric', month: 'short' })}
+                    </td>
                     <td>{formatTime(r.check_in_at)}</td>
                     <td>{formatTime(r.check_out_at)}</td>
                     <td>
-                      <span className="verify-tag">
-                        <i />
-                        {r.check_in_method || '—'}
-                      </span>
-                    </td>
-                    <td>
-                      {r.check_in_distance_m == null ? (
-                        '—'
-                      ) : (
-                        <span className="location-audit">
-                          <MapPin size={13} />
-                          {Math.round(r.check_in_distance_m)} m
-                          <small>±{Math.round(r.check_in_accuracy_m || 0)} m</small>
-                        </span>
+                      {methodLabel(r.check_in_method)}
+                      {r.check_in_distance_m != null && (
+                        <small className="table-subline">
+                          {Math.round(r.check_in_distance_m)} m from the office
+                        </small>
                       )}
                     </td>
+                    <td>{r.exit_count || '—'}</td>
                     <td>
-                      <div className={styles.statusCell}>
-                        <StatusPill value={r.status} />
-                        {/* MySQL sends 0/1; `0 && …` would print a stray "0". */}
-                        {Boolean(r.correction_pending) && (
-                          <span className="correction-mark">Correction</span>
-                        )}
-                        {r.late_review && (
-                          <span className="correction-mark">
-                            {lateDecisionLabels[r.late_review]}
-                          </span>
-                        )}
-                      </div>
+                      <StatusPill value={r.status} />
+                      <DayNotes row={r} />
                     </td>
-                    <td>{r.exit_count || 0}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={10}>
+                  <td colSpan={7}>
                     <div className="table-message">No attendance records match these filters.</div>
                   </td>
                 </tr>
@@ -339,103 +296,43 @@ export default function AdminAttendanceClient() {
             </tbody>
           </table>
         </div>
-        <div className="admin-attendance-foot">
-          <span>
-            <ShieldCheck size={14} /> GPS coordinates are stored only when the employee checks in or
-            out.
-          </span>
-          <span>{filteredRows.length} visible records</span>
-        </div>
-      </Card>
-      <div className="mobile-admin-attendance-list">
-        {loading ? (
-          <Card className="mobile-request-empty">
-            <Spinner />
-          </Card>
-        ) : filteredRows.length ? (
-          filteredRows.map((r) => (
-            <button
-              type="button"
-              key={'mobile-' + r.id}
-              className="mobile-admin-attendance-card"
-              onClick={() => selectRecord(r)}
-            >
-              <div className="mobile-admin-attendance-top">
-                <div className="person-cell">
-                  <span className="avatar avatar-table">{initials(r.full_name)}</span>
-                  <span>
-                    <b>{r.full_name}</b>
-                    <small>
-                      {r.employee_code} · {designation(r)}
-                    </small>
-                  </span>
-                </div>
+        <div className="fx-rows">
+          {loading ? (
+            <div className="loading-panel">
+              <Spinner />
+            </div>
+          ) : filteredRows.length ? (
+            filteredRows.map((r) => (
+              <button
+                type="button"
+                key={'mobile-' + r.id}
+                className="fx-row"
+                onClick={() => selectRecord(r)}
+              >
+                <b>{r.full_name}</b>
                 <StatusPill value={r.status} />
-              </div>
-              {Boolean(r.correction_pending) && <span className="correction-mark">Correction</span>}
-              {r.late_review && (
-                <span className="correction-mark">{lateDecisionLabels[r.late_review]}</span>
-              )}
-              <div className="mobile-admin-attendance-grid">
-                <span>
-                  <small>DATE</small>
-                  <b>{formatDate(r.attendance_date, { day: 'numeric', month: 'short' })}</b>
-                </span>
-                <span>
-                  <small>IN</small>
-                  <b>{formatTime(r.check_in_at)}</b>
-                </span>
-                <span>
-                  <small>OUT</small>
-                  <b>{formatTime(r.check_out_at)}</b>
-                </span>
-                <span>
-                  <small>VERIFY</small>
-                  <b>{r.check_in_method || '—'}</b>
-                </span>
-              </div>
-              <div className="mobile-admin-attendance-foot">
-                {r.check_in_distance_m != null ? (
-                  <span>
-                    <MapPin size={13} />
-                    {Math.round(r.check_in_distance_m)} m from HQ
-                  </span>
-                ) : (
-                  <span>
-                    <ShieldCheck size={13} />
-                    No location record
-                  </span>
-                )}
-                {r.exit_count > 0 && (
-                  <span>
-                    {r.exit_count} exit{r.exit_count === 1 ? '' : 's'}
-                  </span>
-                )}
-                <ArrowRight size={14} />
-              </div>
-            </button>
-          ))
-        ) : (
-          <EmptyState
-            icon={Fingerprint}
-            title="No attendance records match."
-            body="Try a different date, person or status filter."
-          />
-        )}
-      </div>
-      <div className="attendance-audit-note">
-        <div className="audit-note-icon">
-          <Fingerprint size={18} />
+                <p>
+                  {formatDate(r.attendance_date, { day: 'numeric', month: 'short' })}
+                  {r.check_in_at &&
+                    `, ${formatTime(r.check_in_at)} to ${r.check_out_at ? formatTime(r.check_out_at) : 'now'}`}
+                  <DayNotes row={r} />
+                </p>
+              </button>
+            ))
+          ) : (
+            <p className="table-message">No attendance records match these filters.</p>
+          )}
         </div>
-        <div>
-          <b>What the location record means</b>
-          <p>
-            For a GPS check-in, the system stores a one-time latitude/longitude, reported accuracy
-            and distance from the office so the attendance decision can be reviewed. WFH check-ins
-            do not create office location records.
-          </p>
-        </div>
-      </div>
+        <p className="fx-foot">
+          <span>
+            Location is stored only at the moment someone checks in or out. Remote check-ins store
+            no location.
+          </span>
+          <span>
+            {filteredRows.length} {filteredRows.length === 1 ? 'record' : 'records'}
+          </span>
+        </p>
+      </Card>
       {selected && !deciding && (
         <AdminAttendanceDrawer
           row={selected}
@@ -465,6 +362,21 @@ export default function AdminAttendanceClient() {
   );
 }
 
+/** Anything still open on a day, under its status. MySQL sends 0/1, so test it as a boolean. */
+function DayNotes({ row }: { row: any }) {
+  if (!row.correction_pending && !row.late_review) return null;
+  return (
+    <small className="table-subline">
+      {[
+        row.correction_pending ? 'Correction waiting' : '',
+        row.late_review ? lateDecisionLabels[row.late_review] : '',
+      ]
+        .filter(Boolean)
+        .join(', ')}
+    </small>
+  );
+}
+
 function AdminAttendanceDrawer({
   row,
   close,
@@ -474,114 +386,60 @@ function AdminAttendanceDrawer({
   close: () => void;
   onDecide: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        close();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [close]);
-
   return (
-    <div className="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <aside
-        className={`${styles.drawer} person-drawer admin-attendance-drawer`}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Attendance record details"
-      >
-        <div className="drawer-cover">
-          <button className="icon-button drawer-close" onClick={close} aria-label="Close">
-            <X size={18} />
-          </button>
-          <div className="drawer-attendance-mark">
-            <Fingerprint size={24} />
-          </div>
+    <Drawer
+      isOpen
+      onClose={close}
+      title={row.full_name}
+      subtitle={`${row.employee_code}, ${formatDate(row.attendance_date, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })}`}
+      badge={<StatusPill value={row.status} />}
+      width="min(100vw, 480px)"
+    >
+      <dl className="fx-facts">
+        <div>
+          <dt>Check-in</dt>
+          <dd>{formatTime(row.check_in_at)}</dd>
         </div>
-        <div className="drawer-body">
-          <div className="drawer-heading">
-            <div>
-              <span className="eyebrow">ATTENDANCE RECORD</span>
-              <h2>{row.full_name}</h2>
-              <p>
-                {row.employee_code} ·{' '}
-                {formatDate(row.attendance_date, {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </p>
-            </div>
-            <StatusPill value={row.status} />
-          </div>
-          <div className="drawer-section">
-            <span className="eyebrow">DAY DETAIL</span>
-            <div className="drawer-facts">
-              <div>
-                <small>Check-in</small>
-                <b>{formatTime(row.check_in_at)}</b>
-              </div>
-              <div>
-                <small>Check-out</small>
-                <b>{formatTime(row.check_out_at)}</b>
-              </div>
-              <div>
-                <small>Verification</small>
-                <b>{row.check_in_method || '—'}</b>
-              </div>
-              <div>
-                <small>Location</small>
-                <b>
-                  {row.check_in_distance_m == null
-                    ? 'Not recorded'
-                    : Math.round(row.check_in_distance_m) + ' m from HQ'}
-                </b>
-              </div>
-              <div>
-                <small>GPS accuracy</small>
-                <b>
-                  {row.check_in_accuracy_m == null
-                    ? '—'
-                    : Math.round(row.check_in_accuracy_m) + ' m'}
-                </b>
-              </div>
-              <div>
-                <small>Exit records</small>
-                <b>{row.exit_count || 0}</b>
-              </div>
-            </div>
-          </div>
-          {row.late_review && (
-            <div className="drawer-section">
-              <span className="eyebrow">LATE ARRIVAL</span>
-              <p>
-                <b>{lateDecisionLabels[row.late_review]}</b>
-              </p>
-              <p>Reason: {row.late_reason || 'None given yet.'}</p>
-              {row.late_review_note && <p>Note: {row.late_review_note}</p>}
-              <Button size="small" variant="soft" onClick={onDecide}>
-                {row.late_review === 'PENDING' ? 'Decide' : 'Change decision'}
-              </Button>
-            </div>
-          )}
-          <div className="drawer-section">
-            <span className="eyebrow">REVIEW STATE</span>
-            <div className="attendance-review-state">
-              <span className={row.correction_pending ? 'review-attention' : 'review-ok'}>
-                <i />
-                {row.correction_pending ? 'Correction pending' : 'No correction pending'}
-              </span>
-              <small>
-                Technical verification details remain available to administrators for audit review.
-              </small>
-            </div>
-          </div>
+        <div>
+          <dt>Check-out</dt>
+          <dd>{formatTime(row.check_out_at)}</dd>
         </div>
-      </aside>
-    </div>
+        <div>
+          <dt>Checked by</dt>
+          <dd>{methodLabel(row.check_in_method)}</dd>
+        </div>
+        <div>
+          <dt>Distance from office</dt>
+          <dd>
+            {row.check_in_distance_m == null
+              ? 'Not recorded'
+              : `${Math.round(row.check_in_distance_m)} m, accurate to ${Math.round(row.check_in_accuracy_m || 0)} m`}
+          </dd>
+        </div>
+        <div>
+          <dt>Times left the office</dt>
+          <dd>{row.exit_count || 0}</dd>
+        </div>
+        <div>
+          <dt>Correction</dt>
+          <dd>{row.correction_pending ? 'Waiting for a decision' : 'None'}</dd>
+        </div>
+      </dl>
+      {row.late_review && (
+        <section className={styles.late}>
+          <h3>Late arrival: {lateDecisionLabels[row.late_review]}</h3>
+          <p>Reason: {row.late_reason || 'None given yet.'}</p>
+          {row.late_review_note && <p>Note: {row.late_review_note}</p>}
+          <Button size="small" variant="soft" onClick={onDecide}>
+            {row.late_review === 'PENDING' ? 'Decide' : 'Change decision'}
+          </Button>
+        </section>
+      )}
+    </Drawer>
   );
 }

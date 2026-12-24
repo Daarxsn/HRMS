@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { formatDate, get, post } from '@/lib/api';
-import { EnterpriseModal, Status } from './EnterpriseShared';
-import styles from './HrEncashmentsTab.module.css';
+import { DeclineModal, LoadError, SectionHead, Status } from './EnterpriseShared';
+import styles from './hr.module.css';
 
 export function AdminLeaveEncashmentsTab({
   runAction,
@@ -13,15 +13,17 @@ export function AdminLeaveEncashmentsTab({
 }) {
   const [encashments, setEncashments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [rejectionModal, setRejectionModal] = useState<any>(null);
-  const [rejectionReason, setRejectionReason] = useState('');
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await get('/leave/admin/encashments');
       setEncashments(res.encashments || []);
-    } catch {
+    } catch (e: any) {
+      setError(e.message || 'The requests could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -36,18 +38,16 @@ export function AdminLeaveEncashmentsTab({
       await post(`/leave/admin/encashments/${id}/review`, { status, rejection_reason: reason });
       await load();
       setRejectionModal(null);
-      setRejectionReason('');
     });
   };
 
   return (
-    <div className={`${styles.grid} enterprise-grid`}>
-      <section className="card enterprise-wide">
-        <div className="card-heading">
-          <div>
-            <h2>Earned Leave (EL) Encashment Applications</h2>
-            <p>Annual encashment applications for confirmed employees with 12+ months service.</p>
-          </div>
+    <>
+      <section className={`card ${styles.card}`}>
+        <SectionHead
+          title="Leave encashment"
+          note="Requests to be paid for unused earned leave, from people with a year or more of service."
+        >
           <button
             className="button button-soft button-small"
             type="button"
@@ -55,123 +55,79 @@ export function AdminLeaveEncashmentsTab({
           >
             <RefreshCw size={14} /> Refresh
           </button>
-        </div>
-
+        </SectionHead>
         {loading ? (
           <div className="loading-panel">
-            <span className="spinner" /> Loading applications…
+            <span className="spinner" /> Loading requests…
           </div>
+        ) : error ? (
+          <LoadError message={error} retry={() => void load()} />
         ) : encashments.length === 0 ? (
-          <div className="enterprise-empty-row">No leave encashment requests found.</div>
+          <p className={styles.empty}>No one has asked for an encashment yet.</p>
         ) : (
-          <div className="table-scroll">
-            <table aria-label="Leave encashment review queue">
-              <thead>
-                <tr>
-                  <th scope="col">Employee</th>
-                  <th scope="col">Days Requested</th>
-                  <th scope="col">Reason</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Submitted</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {encashments.map((e) => (
-                  <tr key={e.id}>
-                    <td>
-                      <b>{e.full_name}</b>
-                      <div className="table-subline">
-                        {e.employee_code} · {e.department || 'General'}
-                      </div>
-                    </td>
-                    <td>
-                      <b style={{ fontSize: '15px', color: 'var(--ui-accent-text)' }}>
-                        {e.days} day(s)
-                      </b>
-                    </td>
-                    <td>{e.reason || <span className="table-subline">None specified</span>}</td>
-                    <td>
-                      <Status value={e.status} />
-                    </td>
-                    <td>{formatDate(e.created_at)}</td>
-                    <td>
-                      {e.status === 'PENDING' ? (
-                        <div className={styles.actionRow} style={{ display: 'flex', gap: '6px' }}>
-                          <button
-                            className="button button-primary button-small"
-                            type="button"
-                            onClick={() => void review(e.id, 'APPROVED')}
-                          >
-                            Approve
-                          </button>
-                          <button
-                            className="button button-danger button-small"
-                            type="button"
-                            onClick={() => {
-                              setRejectionModal(e);
-                              setRejectionReason('');
-                            }}
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="table-subline">
-                          {e.status === 'APPROVED'
-                            ? `Approved ${formatDate(e.reviewed_at)}`
-                            : e.rejection_reason || 'Rejected'}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul
+            className={styles.rows}
+            style={
+              {
+                '--columns': 'minmax(0, 1fr) 90px minmax(0, 1.4fr) 190px',
+                '--columns-phone': 'minmax(0, 1fr) auto',
+              } as React.CSSProperties
+            }
+          >
+            {encashments.map((e) => (
+              <li key={e.id} className={styles.row}>
+                <span>
+                  <b>{e.full_name}</b>
+                  <small>Sent {formatDate(e.created_at)}</small>
+                </span>
+                <span className={styles.amount}>
+                  {e.days} {Number(e.days) === 1 ? 'day' : 'days'}
+                </span>
+                <span className={`${styles.muted} ${styles.wide}`}>
+                  {e.reason || 'No reason given'}
+                </span>
+                {e.status === 'PENDING' ? (
+                  <span className={`${styles.actions} ${styles.end} ${styles.wide}`}>
+                    <button
+                      className="button button-soft button-small"
+                      type="button"
+                      aria-label={`Decline ${e.full_name}’s encashment`}
+                      onClick={() => setRejectionModal(e)}
+                    >
+                      Decline
+                    </button>
+                    <button
+                      className="button button-primary button-small"
+                      type="button"
+                      aria-label={`Approve ${e.full_name}’s encashment`}
+                      onClick={() => void review(e.id, 'APPROVED')}
+                    >
+                      Approve
+                    </button>
+                  </span>
+                ) : (
+                  <span className={styles.wide}>
+                    <Status value={e.status} />
+                    <small>
+                      {e.status === 'APPROVED' ? formatDate(e.reviewed_at) : e.rejection_reason}
+                    </small>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
-
       {rejectionModal && (
-        <EnterpriseModal
-          title={`Reject Encashment · ${rejectionModal.full_name}`}
+        <DeclineModal
+          title="Decline this encashment?"
+          subtitle={`${rejectionModal.days} days, for ${rejectionModal.full_name}`}
+          placeholder="e.g. Not enough earned leave left."
           close={() => setRejectionModal(null)}
-        >
-          <div className="form-stack">
-            <p>
-              Provide a reason for rejecting the encashment request for{' '}
-              <b>{rejectionModal.days} day(s)</b>:
-            </p>
-            <textarea
-              className="input"
-              aria-label="Rejection reason"
-              placeholder="e.g. Encashment quota exceeded, or insufficient earned balance."
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-            />
-            <div
-              className={styles.modalFooter}
-              style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}
-            >
-              <button
-                className="button button-soft"
-                type="button"
-                onClick={() => setRejectionModal(null)}
-              >
-                Cancel
-              </button>
-              <button
-                className="button button-danger"
-                type="button"
-                onClick={() => void review(rejectionModal.id, 'REJECTED', rejectionReason)}
-              >
-                Confirm rejection
-              </button>
-            </div>
-          </div>
-        </EnterpriseModal>
+          confirm={(reason) => review(rejectionModal.id, 'REJECTED', reason)}
+        />
       )}
-    </div>
+    </>
   );
 }
 

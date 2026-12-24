@@ -39,31 +39,14 @@ test('login reference composition is measured and captured on desktop', async ({
     page.getByRole('heading', { name: /THE WORKPLACE BUILDS PEOPLE\.|Good work/i }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: /Welcome back|Welcome in/i })).toBeVisible();
-  await expect(page.locator('.login-feature')).toHaveCount(3);
   await expect(page.locator('.login-auth-card')).toBeVisible();
-  await expect(page.locator('.login-art-footer')).toContainText(
-    /(CULTURE TODAY\. STRONGER TOMORROW\.|FAIRNESS IN EVERY SHIFT)/,
-  );
-  await expect(page.locator('.login-panel-inner .login-trust')).toHaveCount(0);
-  const desktopTrustBox = await page.locator('.login-trust').boundingBox();
-  const desktopFooterBox = await page.locator('.login-footer').boundingBox();
-  expect(desktopTrustBox).not.toBeNull();
-  expect(desktopFooterBox).not.toBeNull();
-  expect(desktopFooterBox!.y).toBeGreaterThanOrEqual(
-    desktopTrustBox!.y + desktopTrustBox!.height - 1,
-  );
+  await expect(page.locator('.login-footer')).toContainText('Contact your administrator');
   const desktopBackground = await page
     .locator('.login-art')
     .evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(desktopBackground).toContain('login-architectural-scene.webp');
   await expect(page.locator('.fx-architectural-scene')).toHaveCount(0);
   await expect(page.locator('.art-orbit')).toHaveCount(0);
-  expect(
-    await page
-      .locator('.login-feature')
-      .first()
-      .evaluate((el) => getComputedStyle(el, '::after').content),
-  ).toBe('none');
   const geometry = await page.locator('.login-page').evaluate((root) => {
     const page = root.getBoundingClientRect();
     const art = root.querySelector('.login-art')!.getBoundingClientRect();
@@ -109,14 +92,8 @@ test('login reference composition is captured and readable on mobile', async ({
     page.getByRole('heading', { name: /THE WORKPLACE BUILDS PEOPLE\.|Good work/i }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: /Welcome back|Welcome in/i })).toBeVisible();
-  await expect(page.locator('.login-feature')).toHaveCount(3);
   await expect(page.locator('.login-auth-card')).toBeVisible();
-  await expect(page.locator('.login-panel-inner .login-trust')).toHaveCount(0);
-  const mobileTrustBox = await page.locator('.login-trust').boundingBox();
-  const mobileFooterBox = await page.locator('.login-footer').boundingBox();
-  expect(mobileTrustBox).not.toBeNull();
-  expect(mobileFooterBox).not.toBeNull();
-  expect(mobileFooterBox!.y).toBeGreaterThanOrEqual(mobileTrustBox!.y + mobileTrustBox!.height - 1);
+  await expect(page.locator('.login-footer')).toContainText('Contact your administrator');
   const mobileBackground = await page
     .locator('.login-art')
     .evaluate((element) => getComputedStyle(element).backgroundImage);
@@ -128,11 +105,13 @@ test('login reference composition is captured and readable on mobile', async ({
     documentWidth: document.documentElement.scrollWidth,
     documentHeight: document.documentElement.scrollHeight,
     artHeight: document.querySelector('.login-art')!.getBoundingClientRect().height,
-    panelHeight: document.querySelector('.login-panel')!.getBoundingClientRect().height,
+    cardBottom: document.querySelector('.login-auth-card')!.getBoundingClientRect().bottom,
+    viewportHeight: window.innerHeight,
   }));
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
-  expect(layout.artHeight).toBeGreaterThan(500);
-  expect(layout.panelHeight).toBeGreaterThan(500);
+  expect(layout.artHeight).toBeGreaterThan(200);
+  // Signing in must not need a scroll.
+  expect(layout.cardBottom).toBeLessThanOrEqual(layout.viewportHeight);
   await testInfo.attach('login-reference-mobile.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
     contentType: 'image/png',
@@ -282,60 +261,65 @@ async function openSidebarLink(page: any, name: string) {
   }
 }
 
+// What the eye sees: the text colour over whatever is painted behind it, and their contrast.
+async function readSurface(locator: any) {
+  return locator.evaluate((el: HTMLElement) => {
+    const parse = (value: string) => (value.match(/[\d.]+/g) || []).map(Number);
+    let background = [255, 255, 255];
+    const layers: number[][] = [];
+    for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+      const [r, g, b, a = 1] = parse(getComputedStyle(node).backgroundColor);
+      if (a > 0) layers.push([r, g, b, a]);
+      if (a === 1) break;
+    }
+    for (const [r, g, b, a] of layers.reverse())
+      background = [r, g, b].map((channel, i) => channel * a + background[i] * (1 - a));
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.slice(0, 3).map((channel) => {
+        const c = channel / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const back = luminance(background);
+    const text = luminance(parse(getComputedStyle(el).color));
+    return {
+      back,
+      contrast: (Math.max(back, text) + 0.05) / (Math.min(back, text) + 0.05),
+    };
+  });
+}
+
+/* Theme changes animate surfaces briefly, so these wait for the settled state. */
+async function expectReadable(locator: any, theme: 'light' | 'dark') {
+  await expect(locator).toBeVisible();
+  await expect
+    .poll(async () => {
+      const { back, contrast } = await readSurface(locator);
+      return (theme === 'dark' ? back < 0.1 : back > 0.8) && contrast >= 4.5;
+    })
+    .toBe(true);
+}
+
 test('profile and calendar surfaces remain readable when switching themes', async ({ page }) => {
   await signInDev(page, 'employee');
+  const profileValue = page.locator('.profile-info-grid > div').first().locator('dd, b').first();
+  const calendarDate = page
+    .locator('.calendar-day:not(.calendar-day-empty):not(.calendar-today) b')
+    .first();
 
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-
   await openSidebarLink(page, 'My profile');
-  const profileCell = page.locator('.profile-info-grid > div').first();
-  await expect(profileCell).toBeVisible();
-  await expect(profileCell).toHaveCSS('background-color', 'rgb(27, 27, 27)');
-  const darkProfile = await profileCell.evaluate((el) => ({
-    background: getComputedStyle(el).backgroundColor,
-    color: getComputedStyle(el.querySelector('b') || el).color,
-  }));
-  expect(darkProfile.background).toBe('rgb(27, 27, 27)');
-  expect(darkProfile.color).toBe('rgb(255, 255, 255)');
-
+  await expectReadable(profileValue, 'dark');
   await openSidebarLink(page, 'Holiday calendar');
-  const calendarCell = page
-    .locator('.calendar-day:not(.calendar-day-empty):not(.calendar-today)')
-    .first();
-  await expect(calendarCell).toBeVisible();
-  await expect(calendarCell).toHaveCSS('background-color', 'rgb(27, 27, 27)');
-  await expect(calendarCell.locator('b')).toHaveCSS('color', 'rgb(199, 199, 199)');
-  const darkCalendar = await calendarCell.evaluate((el) => ({
-    background: getComputedStyle(el).backgroundColor,
-    color: getComputedStyle(el.querySelector('b') || el).color,
-  }));
-  expect(darkCalendar.background).toBe('rgb(27, 27, 27)');
-  expect(darkCalendar.color).toBe('rgb(199, 199, 199)');
+  await expectReadable(calendarDate, 'dark');
 
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  /* Theme changes animate surfaces briefly; assert the settled state, not an intermediate frame. */
-  await expect(calendarCell).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await expect(calendarCell.locator('b')).toHaveCSS('color', 'rgb(85, 85, 85)');
-  const lightCalendar = await calendarCell.evaluate((el) => ({
-    background: getComputedStyle(el).backgroundColor,
-    color: getComputedStyle(el.querySelector('b') || el).color,
-  }));
-  expect(lightCalendar.background).toBe('rgb(255, 255, 255)');
-  expect(lightCalendar.color).toBe('rgb(85, 85, 85)');
-
+  await expectReadable(calendarDate, 'light');
   await openSidebarLink(page, 'My profile');
-  const lightProfileCell = page.locator('.profile-info-grid > div').first();
-  await expect(lightProfileCell).toBeVisible();
-  await expect(lightProfileCell).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await expect(lightProfileCell.locator('b')).toHaveCSS('color', 'rgb(17, 17, 17)');
-  const lightProfile = await lightProfileCell.evaluate((el) => ({
-    background: getComputedStyle(el).backgroundColor,
-    color: getComputedStyle(el.querySelector('b') || el).color,
-  }));
-  expect(lightProfile.background).toBe('rgb(255, 255, 255)');
-  expect(lightProfile.color).toBe('rgb(17, 17, 17)');
+  await expectReadable(profileValue, 'light');
 });
 
 test('policy center loads with a useful empty or published state', async ({ page }) => {
@@ -347,7 +331,7 @@ test('policy center loads with a useful empty or published state', async ({ page
   await openSidebarLink(page, 'Policy center');
   const response = await responsePromise;
   expect(response.status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Policies that stay clear.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Policy center' })).toBeVisible();
   await expect(page.locator('.employee-policies-panel')).toBeVisible();
   await expect(page.locator('.employee-policy-error')).toHaveCount(0);
   await expect(page.locator('.employee-policy-card, .employee-policy-empty')).not.toHaveCount(0);

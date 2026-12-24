@@ -94,8 +94,9 @@ export function formatDate(
   return new Intl.DateTimeFormat('en-IN', options).format(date);
 }
 
-export function formatTime(value?: string | number | Date | null) {
-  if (value == null || value === '') return '—';
+/** The moment a stored time stands for, or null when there is none. */
+export function toInstant(value?: string | number | Date | null): Date | null {
+  if (value == null || value === '') return null;
   let normalized: string | number | Date = value;
   if (typeof value === 'string') {
     const input = value.trim();
@@ -104,12 +105,26 @@ export function formatTime(value?: string | number | Date | null) {
     normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(input) ? input : `${input.replace(' ', 'T')}Z`;
   }
   const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return '—';
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatTime(value?: string | number | Date | null) {
+  const date = toInstant(value);
+  if (!date) return '—';
   return new Intl.DateTimeFormat('en-IN', {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: 'Asia/Kolkata',
   }).format(date);
+}
+
+/** The calendar day in India (YYYY-MM-DD) a stored UTC timestamp falls on. */
+export function indiaDay(value: string) {
+  const input = value.trim();
+  const iso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(input) ? input : `${input.replace(' ', 'T')}Z`;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return input.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date);
 }
 
 export function toTimeInputValue(value?: string | number | Date | null): string {

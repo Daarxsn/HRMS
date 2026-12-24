@@ -1,9 +1,8 @@
+/* Look comes from .modal-* in system.css. */
 .overlay {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  overscroll-behavior: contain;
 }
 
 .card {
-  border-radius: 14px;
+  min-width: 0;
 }
