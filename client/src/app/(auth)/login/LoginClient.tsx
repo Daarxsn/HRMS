@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { GoogleLogin } from '@react-oauth/google';
 import { CalendarDays, CircleAlert, MapPin, ShieldCheck, Users } from 'lucide-react';
@@ -10,6 +10,13 @@ import { getSafeReturnUrl } from '@/lib/auth-utils';
 import { IconLogo } from '@/components/ui/IconLogo';
 import { Spinner } from '@/components/ui/Spinner';
 import styles from './login.module.css';
+
+// Google draws its button at a fixed width. Below 476px the full 320px does not fit, so it gets what
+// is left after the side spacing set for phones in login.module.css (58px a side).
+const googleButtonWidth = () =>
+  typeof window === 'undefined' || window.innerWidth >= 476
+    ? 320
+    : Math.max(200, Math.min(320, window.innerWidth - 116));
 
 function LockKeyholeIcon() {
   return <ShieldCheck size={14} />;
@@ -21,6 +28,13 @@ export default function LoginClient() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [buttonWidth, setButtonWidth] = useState(googleButtonWidth);
+
+  useEffect(() => {
+    const fit = () => setButtonWidth(googleButtonWidth());
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
 
   const googleClientId =
     typeof process !== 'undefined'
@@ -160,7 +174,7 @@ export default function LoginClient() {
                     shape="rectangular"
                     theme="outline"
                     text="continue_with"
-                    width="320"
+                    width={String(buttonWidth)}
                   />
                 )}
               </div>

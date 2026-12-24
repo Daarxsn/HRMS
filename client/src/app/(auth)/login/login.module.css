@@ -1471,3 +1471,21 @@
 .loginPage :global(.login-feature) {
   backdrop-filter: blur(8px);
 }
+
+/* Phones narrower than the page's natural width: same design, fitted to the screen. */
+@media (max-width: 475px) {
+  .loginPage.loginPage {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .loginPage .loginPanel:global(.login-panel) {
+    padding-right: 16px !important;
+    padding-left: 16px !important;
+  }
+  .loginPage .loginPanel :global(.login-panel-inner) {
+    padding-right: 20px !important;
+    padding-left: 20px !important;
+  }
+  .loginPage .rememberCheckbox {
+    flex-shrink: 0;
+  }
+}

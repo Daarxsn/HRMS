@@ -141,6 +141,23 @@ test('login reference composition is captured and readable on mobile', async ({
     body: Buffer.from(JSON.stringify(layout, null, 2)),
     contentType: 'application/json',
   });
+  // The page hides what runs past the screen, so its width alone does not show a cut-off edge.
+  for (const width of [320, 360, 390, 412]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const part of [
+      '.login-feature-row',
+      '.login-panel-inner',
+      '.google-login-wrap, .setup-note',
+    ])
+      await expect
+        .poll(() =>
+          page
+            .locator(part)
+            .first()
+            .evaluate((el) => el.getBoundingClientRect().right),
+        )
+        .toBeLessThanOrEqual(width);
+  }
 });
 
 function todayInIndia() {
