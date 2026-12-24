@@ -112,6 +112,7 @@ test('leave balance summary: shared CL+SL pool, yearly floating/learning, intern
       'CASUAL:PENDING': 0.5,
       'FLOATING:APPROVED': 1,
     },
+    casualSinceJoining: { used: 3.5, pending: 0.5 },
     earnedUsed: 2,
     earnedPending: 1,
     encashed: 0,
@@ -126,6 +127,35 @@ test('leave balance summary: shared CL+SL pool, yearly floating/learning, intern
   const intern = leaveBalanceSummary({ ...base, isIntern: true, joinedOn: '2026-07-26' });
   assert.equal(intern.earned.remaining, 0);
   assert.equal(intern.casualSick.entitlement, 3); // 2 completed months + 1
+});
+
+test("an intern's leave carries on over 1 January and stays at most 12 days in one year", () => {
+  const intern = (asOfDate: string, joinedOn: string, used: number, usedThisYear: number) =>
+    leaveBalanceSummary({
+      asOfDate,
+      isIntern: true,
+      joinedOn,
+      probationEndDate: null,
+      yearUsage: { 'CASUAL:APPROVED': usedThisYear },
+      casualSinceJoining: { used, pending: 0 },
+      earnedUsed: 0,
+      earnedPending: 0,
+      encashed: 0,
+      encashmentPending: 0,
+    }).casualSick.remaining;
+  // Joined 1 September, took 3 of 4 days: one is left on 31 December, and two on 1 January.
+  assert.equal(intern('2026-12-31', '2026-09-01', 3, 3), 1);
+  assert.equal(intern('2027-01-01', '2026-09-01', 3, 0), 2);
+  // Nothing taken: the days stay.
+  assert.equal(intern('2027-01-01', '2026-09-01', 0, 0), 5);
+  // Accrual does not stop after a year of service.
+  assert.equal(intern('2027-12-31', '2026-01-01', 12, 0), 12);
+  assert.equal(intern('2027-12-31', '2026-01-01', 20, 8), 4);
+  // 24 days earned and none taken, but no more than 12 in one year.
+  assert.equal(intern('2027-12-31', '2026-01-01', 0, 0), 12);
+  assert.equal(intern('2027-12-31', '2026-01-01', 5, 5), 7);
+  // More taken than earned never shows below zero.
+  assert.equal(intern('2027-01-01', '2026-12-01', 5, 0), 0);
 });
 
 // 2026-10-02 is a national holiday (Fri), 10-04 a Sunday. Times are UTC: 03:30Z = 09:00 IST.

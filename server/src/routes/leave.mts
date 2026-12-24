@@ -116,7 +116,7 @@ async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear = null)
     : 0;
   const carryFromDate = `${carryFromYear}-01-01`;
   const data = await getBalanceData(employee, year, carryFromDate, ctx);
-  const { requests, earnedRows, encashmentRows } = data;
+  const { requests, earnedRows, casualRows, encashmentRows } = data;
   const userRows = data.user ? [data.user] : [];
   const yearUsage: Record<string, number> = {};
   for (const row of requests as any[])
@@ -153,6 +153,10 @@ async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear = null)
     maxCarryForward,
     openingBalance: Number(userRows[0]?.el_opening_balance || 0),
     yearUsage,
+    casualSinceJoining: {
+      used: sumByStatus(casualRows as any[], 'APPROVED'),
+      pending: sumByStatus(casualRows as any[], 'PENDING'),
+    },
     earnedUsed: sumByStatus(earnedRows as any[], 'APPROVED'),
     earnedPending: sumByStatus(earnedRows as any[], 'PENDING'),
     encashed: sumByStatus(encashmentRows as any[], 'APPROVED'),
@@ -160,7 +164,7 @@ async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear = null)
   });
   const { earned, casualSick, floating, learning } = summary;
   const casualNote = isIntern
-    ? 'Intern leave accrues at 1 day per month worked (up to 12 days/year).'
+    ? 'Intern leave accrues at 1 day per month worked (up to 12 days/year) and carries on into the next year.'
     : 'Casual and sick leave share one 8-day annual balance.';
   const earnedNote = earned.reviewRequired
     ? 'HR review required: this employee is inactive but has no recorded last working date. The displayed accrual is provisional.'

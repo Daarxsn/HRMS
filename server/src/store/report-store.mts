@@ -12,6 +12,7 @@ import {
   isStaffMember,
   staffFilter,
   staffSql,
+  worksAsIntern,
 } from '../people.mts';
 import { dataBackend, firestore } from './firestore.mts';
 import { byId, docs, exitsForRecords, newestFirst } from './admin-store.mts';
@@ -324,6 +325,24 @@ export async function getLeaveSummaryData(s: {
         scope('separation_cases').get(),
         fixedHolidays(s.from, s.to),
       ]);
+    // An intern's leave is counted from their joining date, which can be before `earliest`.
+    const interns = new Map(
+      people.filter(worksAsIntern).map((e) => [e.id, day(e.joined_on) || '']),
+    );
+    const internLeave = s.employeeId
+      ? docs(leaveSnap)
+      : (
+          await Promise.all(
+            // Firestore takes at most 30 values in one `in`.
+            Array.from({ length: Math.ceil(interns.size / 30) }, (_, i) =>
+              db
+                .collection('leave_requests')
+                .where('employee_id', 'in', [...interns.keys()].slice(i * 30, i * 30 + 30))
+                .get()
+                .then(docs),
+            ),
+          )
+        ).flat();
     const lastWorking = new Map<string, string>();
     for (const c of docs(separationSnap)) {
       const last = day(c.last_working_date);
@@ -372,6 +391,16 @@ export async function getLeaveSummaryData(s: {
         counted.filter((l) => l.leave_type === 'EARNED' && String(l.start_date) >= s.carryFrom),
         ['employee_id', 'status'],
       ),
+      casualUsage: totals(
+        internLeave.filter(
+          (l) =>
+            interns.has(l.employee_id) &&
+            ['CASUAL', 'SICK'].includes(l.leave_type) &&
+            ['APPROVED', 'PENDING'].includes(l.status) &&
+            String(l.start_date) >= interns.get(l.employee_id)!,
+        ),
+        ['employee_id', 'status'],
+      ),
       encashments: totals(
         docs(encashmentSnap).filter(
           (e) => ['APPROVED', 'PENDING'].includes(e.status) && String(e.created_at) >= s.carryFrom,
@@ -406,7 +435,7 @@ export async function getLeaveSummaryData(s: {
   const byEmployee = s.employeeId ? ' AND employee_id=:employeeId' : '';
   const scoped = (params: Record<string, unknown>) =>
     s.employeeId ? { ...params, employeeId: s.employeeId } : params;
-  const [people, yearUsage, earnedUsage, encashments, records, leaves, holidayRows] =
+  const [people, yearUsage, earnedUsage, casualUsage, encashments, records, leaves, holidayRows] =
     await Promise.all([
       query(
         `SELECT e.id, e.employee_code, e.full_name, e.department, e.user_type, e.role, e.works_as, e.status, e.el_opening_balance, ${attendanceFromSql('e.')} AS attendance_from,
@@ -436,6 +465,13 @@ export async function getLeaveSummaryData(s: {
         scoped({ carryFrom: s.carryFrom }),
       ),
       query(
+        `SELECT r.employee_id, r.status, SUM(r.days) AS days FROM leave_requests r JOIN employees e ON e.id=r.employee_id
+        WHERE r.leave_type IN ('CASUAL','SICK') AND r.status IN ('APPROVED','PENDING')
+        AND (e.role='INTERN' OR e.user_type='INTERN' OR e.works_as='INTERN') AND (e.joined_on IS NULL OR r.start_date>=e.joined_on)${s.employeeId ? ' AND r.employee_id=:employeeId' : ''}
+        GROUP BY r.employee_id, r.status`,
+        scoped({}),
+      ),
+      query(
         `SELECT employee_id, status, SUM(days) AS days FROM leave_encashments
         WHERE status IN ('APPROVED','PENDING') AND created_at>=:carryFrom${byEmployee}
         GROUP BY employee_id, status`,
@@ -453,5 +489,5 @@ export async function getLeaveSummaryData(s: {
       ),
       fixedHolidays(s.from, s.to),
     ]);
-  return { people, yearUsage, earnedUsage, encashments, records, leaves, holidayRows };
+  return { people, yearUsage, earnedUsage, casualUsage, encashments, records, leaves, holidayRows };
 }

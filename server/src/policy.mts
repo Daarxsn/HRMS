@@ -309,11 +309,15 @@ export function isEligibleForLeaveEncashment(
 export function internLeaveEntitlement(
   joinedOn: string | Date | null | undefined,
   asOf: Date | string = new Date(),
+  /** Days taken or asked for since joining that fall in other calendar years. */
+  otherYears = 0,
 ): number {
   if (!joinedOn) return 1;
   const tenureMonths = calculateTenureMonths(joinedOn, asOf);
-  // Interns accrue leave at 1 day per month worked, min 1 day upon joining, capped at 12 days per year.
-  return Math.max(1, Math.min(12, tenureMonths + 1));
+  // Interns accrue leave at 1 day per month worked, min 1 day upon joining. The balance carries on
+  // over 1 January: every day taken since joining counts against it. At most 12 days fall in one
+  // calendar year, so days that belong to other years do not use up this year's 12.
+  return Math.max(1, Math.min(12 + otherYears, tenureMonths + 1));
 }
 
 export function getCalendarQuarter(dateStr: string): number {
@@ -425,7 +429,8 @@ export function earnedLeaveBalance(
 export type LeaveUsage = Record<string, number>;
 
 /**
- * Every leave pool for one employee as of `asOfDate`. CL and SL share one pool; Floating and
+ * Every leave pool for one employee as of `asOfDate`. CL and SL share one pool, which starts again
+ * each calendar year for employees and carries on from the joining date for interns; Floating and
  * Learning reset each calendar year; Earned Leave carries forward (see lifetimeEarnedLeave).
  */
 export function leaveBalanceSummary(input: {
@@ -443,6 +448,8 @@ export function leaveBalanceSummary(input: {
   /** Ceiling on carried Earned Leave; 0 or absent means no ceiling. */
   maxCarryForward?: number;
   yearUsage: LeaveUsage;
+  /** Casual and sick days since joining, every year together. Only interns are measured by it. */
+  casualSinceJoining: { used: number; pending: number };
   /** Approved / pending EARNED leave days with a start year on or after carryFromYear. */
   earnedUsed: number;
   earnedPending: number;
@@ -457,8 +464,20 @@ export function leaveBalanceSummary(input: {
     pending,
     remaining: Math.max(0, round2(entitlement - used - pending)),
   });
+  const casualYear = {
+    used: usage('CASUAL', 'APPROVED') + usage('SICK', 'APPROVED'),
+    pending: usage('CASUAL', 'PENDING') + usage('SICK', 'PENDING'),
+  };
+  // An intern's leave does not start again each year, so all of it is counted.
+  const casual = input.isIntern
+    ? {
+        used: asDays(input.casualSinceJoining.used),
+        pending: asDays(input.casualSinceJoining.pending),
+      }
+    : casualYear;
+  const otherYears = casual.used + casual.pending - casualYear.used - casualYear.pending;
   const casualEntitlement = input.isIntern
-    ? internLeaveEntitlement(input.joinedOn, input.asOfDate)
+    ? internLeaveEntitlement(input.joinedOn, input.asOfDate, Math.max(0, otherYears))
     : (input.casualSlEntitlement ?? POLICY.leaveEntitlements.CASUAL);
   const earnedEntitlement = input.isIntern
     ? 0
@@ -491,11 +510,7 @@ export function leaveBalanceSummary(input: {
       });
   return {
     earned: { entitlement: earnedEntitlement, ...earned },
-    casualSick: pool(
-      casualEntitlement,
-      usage('CASUAL', 'APPROVED') + usage('SICK', 'APPROVED'),
-      usage('CASUAL', 'PENDING') + usage('SICK', 'PENDING'),
-    ),
+    casualSick: pool(casualEntitlement, casual.used, casual.pending),
     floating: pool(
       input.floatingEntitlement ?? POLICY.leaveEntitlements.FLOATING,
       usage('FLOATING', 'APPROVED'),

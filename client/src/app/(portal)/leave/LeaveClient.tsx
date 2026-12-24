@@ -274,7 +274,7 @@ export default function LeaveClient() {
     type === 'CASUAL' || type === 'SICK'
       ? `${
           isIntern
-            ? 'Both use the same shared balance: 1 day for each month worked, up to 12 a year.'
+            ? 'Both use the same shared balance: 1 day for each month worked, up to 12 a year. What is left carries on into the next year.'
             : 'Both use the same shared 8-day annual balance.'
         }${type === 'SICK' ? ' Sick leave of 3+ consecutive calendar days requires a doctor’s note.' : ''}`
       : type === 'EARNED'
@@ -614,7 +614,9 @@ export default function LeaveClient() {
               <div>
                 <dt>Casual + sick</dt>
                 <dd>
-                  {isIntern ? '1 day for each month worked, up to 12 a year' : '8 days a year'},
+                  {isIntern
+                    ? '1 day for each month worked, up to 12 a year. What is left carries on into the next year. Sick and casual leave are'
+                    : '8 days a year,'}{' '}
                   shared. No note needed for up to 2 sick days in a row.
                 </dd>
               </div>

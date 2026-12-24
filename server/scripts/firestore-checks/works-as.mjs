@@ -110,6 +110,59 @@ const absent = JSON.stringify(await report(day(-7), day(-1)));
 check('they are in the attendance report', absent.includes(`WA-${run}-boss`));
 check('an administrator who is not tracked is not', !absent.includes(`WA-${run}-plain`));
 
+// ---- an intern's leave carries on over 1 January; an employee's starts again
+const thisYear = Number(today.slice(0, 4));
+const lastYear = {};
+for (const kind of ['INTERN', 'EMPLOYEE']) {
+  const person = await create(`old-${kind.toLowerCase()}`, kind);
+  await call(om, 'PATCH', `/admin/users/${person.id}`, { joinedOn: `${thisYear - 1}-11-03` });
+  // Three days taken in December, and two before joining, which never count.
+  for (const [ahead, date, days] of [
+    [20, `${thisYear - 1}-12-10`, '3.00'],
+    [30, `${thisYear - 1}-10-08`, '2.00'],
+  ]) {
+    const r = await ask(person.cookie, 'CASUAL', weekday(ahead));
+    if (r.status !== 201) throw new Error(`leave for ${kind}: ${JSON.stringify(r)}`);
+    await patchRow('leave_requests', r.body.id, {
+      start_date: date,
+      end_date: date,
+      days,
+      status: 'APPROVED',
+    });
+  }
+  const own = (await call(person.cookie, 'GET', '/leave/balances')).body.balances.find(
+    (b) => b.type === 'CASUAL',
+  );
+  const list = (await call(om, 'GET', '/admin/leave-attendance-summary')).body.rows;
+  lastYear[kind] = {
+    own,
+    inList: list.find((r) => r.employeeId === person.id)?.casualSick,
+    alone: (await summary(person.id)).casualSick,
+  };
+}
+const worked =
+  Number(today.slice(5, 7)) + 1 + (Number(today.slice(8)) >= 3 ? 1 : 0); /* one more on joining */
+check(
+  "an intern's leave taken last year is still subtracted",
+  lastYear.INTERN.own.used === 3 &&
+    lastYear.INTERN.own.remaining === Math.max(0, Math.min(worked, 15) - 3),
+  { worked, ...lastYear.INTERN },
+);
+check(
+  "an employee's is not",
+  lastYear.EMPLOYEE.own.used === 0 && lastYear.EMPLOYEE.own.remaining === 8,
+  lastYear.EMPLOYEE,
+);
+check(
+  'administrators see the same numbers, in the list and for one person',
+  Object.values(lastYear).every((p) =>
+    [p.inList, p.alone].every(
+      (s) => s?.remaining === p.own.remaining && s.used === p.own.used && s.pending === 0,
+    ),
+  ),
+  lastYear,
+);
+
 // ---- claims are guarded too
 const madeClaim = await call(boss.cookie, 'POST', '/enterprise/learning/claims', {
   title: 'Course',

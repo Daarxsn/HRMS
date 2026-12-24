@@ -46,7 +46,8 @@ the agent that built it. Independent review has not happened.
 
 ## For the owner to decide
 
-- Interns' leave starts again on 1 January.
+- (Decided 24 December) Interns' leave carries on over 1 January. It is built on this branch and
+  only takes effect once it is live.
 - The 30-day Earned Leave ceiling counts everything ever earned, not the balance left.
 - Approved leave cannot be cancelled in the app.
 - Adding a fixed holiday does not change leave that was already requested.

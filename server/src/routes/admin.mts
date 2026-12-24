@@ -1339,7 +1339,7 @@ async function leaveAttendanceSummary(
     ? Number(setting('leave_el_max_carry_forward'))
     : 0;
   const carryFrom = `${carryFromYear}-01-01`;
-  const { people, yearUsage, earnedUsage, encashments, records, leaves, holidayRows } =
+  const { people, yearUsage, earnedUsage, casualUsage, encashments, records, leaves, holidayRows } =
     await getLeaveSummaryData({ from, to, year, carryFrom, employeeId, includeInactive });
   const group = (rows: any[]) => {
     const groups = new Map<string, any[]>();
@@ -1352,6 +1352,7 @@ async function leaveAttendanceSummary(
   };
   const yearUsageBy = group(yearUsage);
   const earnedBy = group(earnedUsage);
+  const casualBy = group(casualUsage);
   const encashmentsBy = group(encashments);
   const recordsBy = group(records);
   const leavesBy = group(leaves);
@@ -1377,6 +1378,10 @@ async function leaveAttendanceSummary(
       maxCarryForward,
       openingBalance: Number(person.el_opening_balance || 0),
       yearUsage: usage,
+      casualSinceJoining: {
+        used: days(casualBy.get(person.id), 'APPROVED'),
+        pending: days(casualBy.get(person.id), 'PENDING'),
+      },
       earnedUsed: days(earnedBy.get(person.id), 'APPROVED'),
       earnedPending: days(earnedBy.get(person.id), 'PENDING'),
       encashed: days(encashmentsBy.get(person.id), 'APPROVED'),

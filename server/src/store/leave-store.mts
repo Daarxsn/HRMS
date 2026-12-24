@@ -64,7 +64,8 @@ export async function getLeaveSettings(ctx: Ctx = null): Promise<Record<string, 
 
 /**
  * Everything the balance calculation needs for one employee: this year's usage by type and status,
- * Earned Leave and encashment totals since the carry-forward start, and the employee's own fields.
+ * casual and sick totals since joining, Earned Leave and encashment totals since the carry-forward
+ * start, and the employee's own fields.
  * Firestore has no SUM ... GROUP BY, so totals are summed here from the employee's own documents
  * (a few dozen per person), which also needs no extra indexes.
  */
@@ -100,6 +101,16 @@ export async function getBalanceData(
       ),
       (l) => l.status,
     );
+    const joined = String(user?.joined_on || '').slice(0, 10);
+    const casualTotals = group(
+      leaves.filter(
+        (l) =>
+          ['CASUAL', 'SICK'].includes(l.leave_type) &&
+          ACTIVE.includes(l.status) &&
+          String(l.start_date) >= joined,
+      ),
+      (l) => l.status,
+    );
     const encashTotals = group(
       encashments.filter(
         (e) => ACTIVE.includes(e.status) && String(e.created_at).slice(0, 10) >= carryFromDate,
@@ -117,6 +128,7 @@ export async function getBalanceData(
         return { leave_type, status, days };
       }),
       earnedRows: [...earnedTotals].map(([status, days]) => ({ status, days })),
+      casualRows: [...casualTotals].map(([status, days]) => ({ status, days })),
       encashmentRows: [...encashTotals].map(([status, days]) => ({ status, days })),
       user: user
         ? {
@@ -132,7 +144,7 @@ export async function getBalanceData(
         : null,
     };
   }
-  const [requests, earnedRows, encashmentRows, userRows] = await Promise.all([
+  const [requests, earnedRows, casualRows, encashmentRows, userRows] = await Promise.all([
     rows(
       ctx,
       `SELECT leave_type, status, SUM(days) AS days FROM leave_requests WHERE employee_id=:employee AND YEAR(start_date)=:year GROUP BY leave_type, status`,
@@ -142,6 +154,11 @@ export async function getBalanceData(
       ctx,
       `SELECT status, SUM(days) AS days FROM leave_requests WHERE employee_id=:employee AND leave_type='EARNED' AND status IN ('APPROVED','PENDING') AND start_date>=:carryFrom GROUP BY status`,
       { employee, carryFrom: carryFromDate },
+    ),
+    rows(
+      ctx,
+      `SELECT r.status, SUM(r.days) AS days FROM leave_requests r JOIN employees e ON e.id=r.employee_id WHERE r.employee_id=:employee AND r.leave_type IN ('CASUAL','SICK') AND r.status IN ('APPROVED','PENDING') AND (e.joined_on IS NULL OR r.start_date>=e.joined_on) GROUP BY r.status`,
+      { employee },
     ),
     rows(
       ctx,
@@ -156,7 +173,7 @@ export async function getBalanceData(
       { employee },
     ),
   ]);
-  return { requests, earnedRows, encashmentRows, user: userRows[0] || null };
+  return { requests, earnedRows, casualRows, encashmentRows, user: userRows[0] || null };
 }
 
 /** Learning Time Off already used or requested in the same calendar quarter as `start`. */

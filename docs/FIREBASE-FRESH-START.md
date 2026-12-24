@@ -43,8 +43,9 @@ How leave behaves after a fresh start:
   off any Earned Leave already planned for the rest of December.
 - **Casual, sick and floating leave** show the full yearly amount until 31 December, because leave already
   taken in 2026 is not recorded. They start again on 1 January, so they are right from then on.
-- **Interns** get one day for each month worked, counted from their joining date, so leave they have
-  already taken is not deducted.
+- **Interns** get one day for each month worked, counted from their joining date, at most 12 in a year.
+  It carries on over 1 January: every day taken since joining is subtracted. Leave taken before the
+  fresh start is not recorded, so it is not subtracted.
 
 ## 2. Create the Firebase project
 
