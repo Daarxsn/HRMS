@@ -218,13 +218,6 @@ html[data-theme='dark'] .alert-warning {
 html[data-theme='dark'] .alert-warning svg {
   color: #e8c070;
 }
-.mini-circle {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-}
 .checkbox-line {
   display: flex;
   align-items: center;
@@ -271,27 +264,6 @@ html[data-theme='dark'] .alert-warning svg {
   margin-left: 8px;
   vertical-align: middle;
 }
-.dot-return {
-  background: #83a48a;
-}
-.profile-details-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px 12px;
-}
-.profile-details-grid span,
-.profile-details-grid b {
-  display: block;
-}
-.profile-details-grid span {
-  font-size: 12px;
-  color: #9ba69f;
-}
-.profile-details-grid b {
-  font-size: 13px;
-  color: #5a6c62;
-  margin-top: 4px;
-}
 .people-table-card {
   overflow: hidden;
 }
@@ -326,21 +298,6 @@ html[data-theme='dark'] .alert-warning svg {
 .toggle-on i {
   transform: translateX(13px);
 }
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(7px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@media (max-width: 720px) {
-  .profile-details-grid {
-    gap: 12px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -351,12 +308,6 @@ html[data-theme='dark'] .alert-warning svg {
     transition-duration: 0.01ms !important;
   }
 }
-
-/* Phase 9 â€” employee action center */
-
-/* Phase 9 â€” employee notifications */
-
-/* Phase 10 â€” administrator workplace pulse */
 
 /* Falchion Xeniaa brand system â€” source: FX Brand Guidelines */
 
@@ -395,25 +346,12 @@ html[data-theme='dark'] .alert-warning svg {
   color: #ffffff;
 }
 
-/* Profile page â€” fixed layout, aligned with Falchion Xeniaa brand */
-.profile-details-grid span {
-  font-size: 13px;
-  color: #777;
-}
-.profile-details-grid b {
-  font-size: 15px;
-  color: #111;
-  margin-top: 8px;
-  font-weight: 700;
-}
-
 /* Profile page v2: clean, non-overlapping layout */
 .profile-value-wrap {
   font-size: 14px !important;
 }
 
 /* -------------------------------------------------------------------------- */
-/* HRMS PREMIUM UI SYSTEM Â· 2026                                              */
 /* -------------------------------------------------------------------------- */
 :root {
   --ink: #17231f;
@@ -452,38 +390,10 @@ html {
   scrollbar-color: #c8d4cd transparent;
 }
 
-/* typography */
-
 /* global controls */
 .button svg {
   flex: 0 0 auto;
 }
-
-/* shell + sidebar */
-
-/* topbar */
-
-/* page canvas */
-@keyframes pageIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* cards */
-
-/* employee hero */
-
-/* overview data cards */
-
-/* admin */
-
-/* tables */
 
 /* forms */
 .checkbox-line {
@@ -502,25 +412,6 @@ html {
   }
 }
 
-/* notifications */
-
-/* profile / people */
-
-/* micro-interactions */
-@keyframes pulseDot {
-  0%,
-  100% {
-    box-shadow: 0 0 0 3px rgba(97, 173, 131, 0.12);
-  }
-  50% {
-    box-shadow: 0 0 0 7px rgba(97, 173, 131, 0.02);
-  }
-}
-
-/* login polish */
-
-/* useful states */
-
 /* better mobile behavior */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -534,181 +425,19 @@ html {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Brand lockup + finishing polish                                             */
 /* -------------------------------------------------------------------------- */
 
 /* -------------------------------------------------------------------------- */
-/* Final visual polish Â· calendar + hero                                       */
 /* -------------------------------------------------------------------------- */
-
-/* Employee overview: make the first viewport feel like a flagship dashboard */
-
-/* Critical contrast + final flagship tuning */
-
-/* Attendance history Â· compact monthly explorer */
-.history-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 24px 24px 16px;
-  border-bottom: 1px solid #efeff0;
-}
-.history-toolbar h3 {
-  margin: 4px 0 0;
-  font-family: 'Sansation', sans-serif;
-  font-size: 24px;
-  letter-spacing: -0.04em;
-  color: #21352e;
-}
-.history-month-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.history-summary {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 16px 24px;
-  border-bottom: 1px solid #efeff0;
-  background: #fafcf9;
-}
-.history-summary > div {
-  display: grid;
-  grid-template-columns: 10px 1fr auto;
-  align-items: center;
-  column-gap: 8px;
-  padding: 4px 16px;
-  border-right: 1px solid #efeff0;
-}
-.history-summary > div:first-child {
-  padding-left: 0;
-}
-.history-summary > div:last-child {
-  border-right: 0;
-}
-.history-summary small {
-  font-size: 13px;
-  color: #7f8e86;
-}
-.history-summary b {
-  font-family: 'Sansation', sans-serif;
-  font-size: 20px;
-  color: #2c4339;
-}
-.history-stat-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  grid-row: span 2;
-}
-.history-present {
-  background: #f1f8f2;
-  border-color: #e3e3e4;
-  color: #356b50;
-}
-.history-present i {
-  background: #67af7a;
-}
-.history-late-entry {
-  background: #fcf2f0;
-  border-color: #f3ddda;
-  color: #9e5b54;
-}
-.history-late-entry i {
-  background: #d98278;
-}
-.history-absent {
-  background: #fbf5f4;
-  border-color: #f1e4e2;
-  color: #a66f68;
-}
-.history-absent i {
-  background: #d98278;
-}
-.history-wfh,
-.history-working-remotely {
-  background: #fbf8ef;
-  border-color: #eee4c9;
-  color: #806c3a;
-}
-.history-wfh i,
-.history-working-remotely i {
-  background: #c4a35d;
-}
-.history-on-leave {
-  background: #f3f7f9;
-  border-color: #dfe9ee;
-  color: #5e7785;
-}
-.history-on-leave i {
-  background: #7d9bad;
-}
-.history-detail-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.history-year {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #7c8b83;
-  font-size: 13px;
-}
-@media (max-width: 640px) {
-  .history-toolbar {
-    padding: 20px;
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .history-toolbar h3 {
-    font-size: 21px;
-  }
-  .history-summary {
-    grid-template-columns: repeat(2, 1fr);
-    padding: 12px 12px;
-  }
-  .history-summary > div,
-  .history-summary > div:first-child {
-    padding: 8px 12px;
-  }
-  .history-summary > div:nth-child(2) {
-    border-right: 0;
-  }
-}
-
-/* Today pulse: separate utility strip so it never competes with the date tile */
-
-/* Product layer Â· command center + theme + flagship finishing */
-@keyframes commandIn {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 /* Dark appearance */
-html[data-theme='dark'] .table td > b,
-html[data-theme='dark'] .history-toolbar h3 {
+html[data-theme='dark'] .table td > b {
   color: #f0f0f1;
-}
-html[data-theme='dark'] .history-summary {
-  background: #111916 !important;
-  border-color: #2a3731 !important;
-  color: #e0e0e1;
 }
 /* Scale and premium admin surfaces */
 .people-table-card {
   border-radius: 16px !important;
   box-shadow: var(--shadow-md) !important;
 }
-
-/* Executive admin hero + activity + health */
 
 /* People directory Â· cards + detail drawer */
 @keyframes drawerIn {
@@ -721,82 +450,6 @@ html[data-theme='dark'] .history-summary {
     opacity: 1;
   }
 }
-
-/* Attendance pattern / health */
-
-/* Profile preferences */
-
-/* Workplace announcements */
-
-/* Leave Â· approved time-away rail */
-
-/* WFH Â· usage at a glance */
-/* Notifications Â· richer hierarchy */
-
-/* Reports + settings executive polish */
-
-/* Dedicated mobile bottom bar */
-
-/* Admin attendance Â· operational review workspace */
-
-/* Accessibility */
-
-/* Requests / approvals Â· premium review desk */
-
-/* Audit explorer */
-/* Generic shimmer surface for premium perceived performance */
-@keyframes skeleton-shimmer {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-/* Employee today drawer */
-
-/* Reports Â· compact daily signal */
-
-/* Notification display preferences */
-
-/* Branded application bootstrap */
-@keyframes boot-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes boot-progress {
-  0% {
-    transform: translateX(-120%);
-  }
-  55% {
-    transform: translateX(120%);
-  }
-  100% {
-    transform: translateX(270%);
-  }
-}
-
-/* Global status language */
-@keyframes pageIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Export workflow */
-
-/* Calm system states */
-
-/* Admin self attendance */
 
 /* Responsive product system v2 â€” mobile-first without sacrificing desktop */
 html[data-theme='light'] {
@@ -812,65 +465,13 @@ html {
 img {
   max-width: 100%;
 }
-@media (max-width: 720px) {
-  @keyframes drawerUp {
-    from {
-      transform: translateY(32px);
-      opacity: 0.7;
-    }
-    to {
-      transform: none;
-      opacity: 1;
-    }
-  }
-  @keyframes sheetUp {
-    from {
-      transform: translateY(28px);
-      opacity: 0.7;
-    }
-    to {
-      transform: none;
-      opacity: 1;
-    }
-  }
-}
 @media (max-width: 420px) {
   .form-three {
     grid-template-columns: 1fr;
   }
 }
 
-/* Mobile thumb-zone attendance dock */
-
-/* Mobile interaction quality */
-
-/* Mobile command surfaces */
-
-/* Mobile request cards + iOS form ergonomics */
-
-/* Mobile admin attendance review cards */
-
-/* Profile Â· Notifications Â· Requests responsive product pass */
-
-/* Tablet + iPad workspace mode */
-
-/* Landscape phone / small tablet */
-
-/* Touch devices without hover: remove hover-only movement */
-
-/* Attendance daily action system */
-
-/* Leave request confidence layer */
-
-/* WFH mobile request confidence layer */
-
-/* Reports: mobile executive workspace */
-
-/* Performance: defer off-screen mobile surfaces */
-
 /* -------------------------------------------------------------------------- */
-/* Falchion Xeniaa brand correction + mobile overlap fix                     */
-/* Source: supplied FX Brand Guidelines                                       */
 /* -------------------------------------------------------------------------- */
 :root {
   --fx-gold: #daaf51;
@@ -889,23 +490,6 @@ img {
 }
 
 /* Enterprise HR workspace â€” Phases 44â€“48 */
-.mini-active,
-.mini-published,
-.mini-completed,
-.mini-available {
-  background: rgba(103, 175, 122, 0.12);
-}
-.mini-inactive,
-.mini-archived,
-.mini-retired,
-.mini-cancelled {
-  background: rgba(242, 81, 56, 0.1);
-}
-.mini-assigned,
-.mini-in-progress,
-.mini-open {
-  background: rgba(245, 194, 92, 0.15);
-}
 .check-label {
   display: flex;
   gap: 8px;
@@ -1044,7 +628,7 @@ html[data-theme] :is(.profile-details-grid) {
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
-html[data-theme] :is(.table thead, .table tbody, .table tr, .profile-details-grid > div) {
+html[data-theme] :is(.table thead, .table tbody, .table tr) {
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
@@ -1066,34 +650,6 @@ html[data-theme] :is(.table tbody tr:hover) {
   background-color: var(--ui-hover);
 }
 
-/* Holiday calendar: do not allow the calendar grid or individual days to stay white in dark mode. */
-
-/* High-specificity overrides for legacy calendar rules that used !important. */
-
-/* Critical compatibility guard: explicit theme-scoped surfaces for legacy cells. */
-html[data-theme='light'] .profile-details-grid > div {
-  background-color: #ffffff !important;
-  color: #111111 !important;
-}
-html[data-theme='light'] .profile-details-grid span {
-  color: #555555 !important;
-}
-html[data-theme='light'] .profile-details-grid b {
-  color: #111111 !important;
-}
-
-html[data-theme='dark'] .profile-details-grid > div {
-  background-color: #1b1b1b !important;
-  color: #ffffff !important;
-  border-color: rgba(244, 244, 245, 0.22) !important;
-}
-html[data-theme='dark'] .profile-details-grid span {
-  color: #c7c7c7 !important;
-}
-html[data-theme='dark'] .profile-details-grid b {
-  color: #ffffff !important;
-}
-
 /* Buttons, navigation, selection and status pills follow brand semantics. */
 html[data-theme]
   :is(.status-assigned, .mini-pending, .mini-assigned, .mini-in-progress, .mini-open) {
@@ -1112,8 +668,6 @@ html[data-theme] :is(.mini-active, .mini-published, .mini-completed, .mini-avail
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
-
-/* Notifications, overlays, and recovery states. */
 
 /* Common spacing and interaction polish shared by both appearances. */
 html[data-theme] :is(input, select, textarea, .input):focus {
@@ -1152,20 +706,10 @@ html[data-theme] :is(input, select, textarea, .input):focus {
   }
 }
 
-/* Sign-in masthead refinement: the logo must never collapse to the global avatar size. */
-
-/* Theme changes should switch calendar surfaces immediately; only geometry/details animate. */
-
 /* ==========================================================================
    PHASE 2 Â· EMPLOYEE PROFILE, HOLIDAY CALENDAR AND POLICY CENTER
    Shared semantic tokens keep both themes correct without page-specific palettes.
    ========================================================================== */
-
-/* Profile: stronger identity hierarchy, refined data cells and resilient states. */
-
-/* Calendar: stable theme-aware event surfaces, loading feedback and retry states. */
-
-/* Policy Center: usable loading/error/retry states and readable long-form policy copy. */
 
 /* ==========================================================================
    PHASE 3 Â· EMPLOYEE WORKSPACE RELIABILITY & VISUAL FINISH
@@ -1179,16 +723,6 @@ html[data-theme] :is(input, select, textarea, .input):focus {
 .people-table-card {
   border-color: var(--ui-border);
 }
-
-/* Enterprise HR UX refinement â€” accessible, responsive, Falchion brand */
-
-/* Employee workspace polish â€” consistent rhythm, legibility and mobile ergonomics */
-
-/* Onboarding operations: progress, due dates and task states */
-
-/* Dashboard lifecycle alerts are real navigation controls */
-
-/* HR document expiry visibility */
 
 /* --------------------------------------------------------------------------
    HRMS product polish pass â€” unified brand, hierarchy, responsiveness,
@@ -1246,10 +780,6 @@ html[data-theme='dark'] {
   }
 }
 
-/* Employee and admin portal finishing pass */
-
-/* Theme consistency pass: remove legacy fixed-light surfaces from HR operations and policy center. */
-
 /* Final legacy-dashboard theme overrides. Older dashboard rules used fixed white/green
    surfaces and were winning over the shared tokens on admin and employee screens. */
 html[data-theme] :is(.people-table-card) {
@@ -1257,8 +787,6 @@ html[data-theme] :is(.people-table-card) {
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
-
-/* Approved remote-day state: keep the primary remote action clear on desktop and mobile. */
 
 /* Step 7: semantic theme tokens and resilient table/accessibility defaults.
    Kept as a final override layer while legacy selectors are migrated incrementally. */
@@ -1301,7 +829,7 @@ html[data-theme] :is(.people-table-card) {
   overscroll-behavior-inline: contain;
 }
 html[data-theme] :is(.status-success) {
-  color: var(--color-success);
+  color: var(--sem-success-fg);
 }
 html[data-theme] :is(.status-warning) {
   color: var(--color-warning);
@@ -1343,40 +871,6 @@ html {
   );
 }
 
-/* 2. Primary, Soft & Danger Buttons */
-
-/* 3. Cards & Surfaces (Linear / Stripe Clean 1px Border Standard) */
-
-/* 4. Executive Day Hero & Admin Hero (Falchion Sovereign Canvas) */
-
-/* 5. Navigation & Sidebar Craftsmanship */
-
-/* 6. Form Controls & Focus States */
-
-/* 7. Tables & Data Grids */
-
-/* 8. Stat Cards */
-
-/* 9. Status Badges & Pills */
-
-/* 10. Shimmer Skeleton Loader (CLS Prevention) */
-
-@keyframes skeleton-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
-}
-
-/* 11. Metric Card & Balance Refinements */
-
-.mini-gold {
-  background: rgba(218, 175, 81, 0.14) !important;
-  color: #b45309 !important;
-}
-
 /* Phase 10: 4-Tier Hierarchical RBAC & Dynamic Role Management */
 .role-super-admin {
   background: #fdf6e2 !important;
@@ -1409,8 +903,6 @@ html {
   cursor: default;
 }
 
-/* Photorealistic Falchion login background & geometry overrides */
-
 /* ==========================================================================
    ENTERPRISE HRMS LOGIN REFERENCE RESTORATION (Pre-Merge State)
    ========================================================================== */
@@ -1420,10 +912,6 @@ html {
    Eliminates all light leaks and guarantees flawless theme transitions.
    ========================================================================== */
 
-/* 1. App Shell, Canvas & Typography */
-
-/* 2. Navigation, Sidebar Chips & Controls */
-
 /* 3. Cards, Panels, Modals, Drawers & Popovers */
 html[data-theme='dark'] .people-table-card {
   background: #18181b !important;
@@ -1431,8 +919,6 @@ html[data-theme='dark'] .people-table-card {
   color: #f4f4f5 !important;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35) !important;
 }
-
-/* 4. Notification Drawer & Notification Center */
 
 /* 5. Status Badges & Pills */
 html[data-theme='dark'] :is(.mini-approved, .mini-completed, .mini-pass, .mini-active) {
@@ -1461,61 +947,14 @@ html[data-theme='dark'] :is(.mini-cancelled, .mini-resolved, .mini-draft) {
   border: 1px solid rgba(113, 113, 122, 0.32) !important;
 }
 
-/* 6. Form Inputs, Select Dropdowns & Buttons */
-
-/* 7. Tables & Data Lists */
-
-/* 8. Action Items, Metrics & Highlights */
-
 /* ==========================================================================
    FALCHION SOVEREIGN LUXURY DESIGN SYSTEM: SLIDE-IN INSPECTOR DRAWERS & UI
    ========================================================================== */
-
-@keyframes drawerFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes drawerSlideIn {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-/* Tabular Numerals & High-Precision Metrics */
-
-/* Sovereign Table Column Squeeze Protection (768px-1024px) */
 
 /* ==========================================================================
    Falchion HRMS â€” Executive Workspace Navigation & Collapsible Shell
    Full-featured luxury collapsible left sidebar + Top utility hub.
    ========================================================================== */
-
-/* Main Shell layout with dynamic sidebar margin */
-
-/* Executive Persistent & Collapsible Desktop Sidebar */
-
-/* Collapsed Desktop Sidebar (68px icon-rail) */
-
-/* Desktop Sidebar Toggle Buttons */
-
-/* Mobile Sidebar Drawer */
-
-/* Sidebar Navigation Items & Active Luxury Indicators */
-
-/* Executive Top Hub Header */
-
-/* Header fit (audit F-01/F-02): the top bar must never be wider than its container.
-   Content is dropped in tiers as the bar narrows, so bell, theme and profile stay on screen. */
-
-/* Quick Punch Widget */
 
 /* ==========================================================================
    Falchion HRMS â€” Employee Portal Visual Overhaul (Phase 2)
@@ -1523,72 +962,11 @@ html[data-theme='dark'] :is(.mini-cancelled, .mini-resolved, .mini-draft) {
    with Champagne Gold (#DAAF51), Obsidian Charcoal (#111111), and full-width depth.
    ========================================================================== */
 
-/* 1. Dashboard / Home Hero Card */
-
-/* 2. Overview Attendance Action Card */
-
-/* 3. Action Center & Next Holiday */
-
-/* 4. Leave Balances & Week at a Glance */
-
-.mini-circle.mini-gold {
-  background: rgba(218, 175, 81, 0.18) !important;
-  color: var(--fx-gold) !important;
-}
-
-/* 5. Full Attendance Console */
-
-/* 6. Leave Management Surface */
-
-/* 7. WFH & Step Out (Out) */
-
-/* 8. Full-Width Holiday Calendar Grid */
-
-/* 9. Profile & Identity Surface */
-
-.profile-details-grid {
-  border-radius: 16px !important;
-}
-
 /* ==========================================================================
    Falchion HRMS â€” Admin Command Center Overhaul (Phase 3)
    Beautifies Overview, Approvals, Attendance Register, Team RBAC, Reports,
    Settings, and Audit Trail with Executive Command Styling.
    ========================================================================== */
-
-/* 1. Admin Hero Brief */
-
-/* 2. Executive Stat Grid */
-
-/* 3. Workplace Pulse & Review Preview */
-
-/* 4. Presence Donut & Headquarters Pulse */
-
-/* 5. Approvals Hub & Segmented Tabs */
-
-/* 6. Master Attendance Register & Table Rows */
-
-/* 7. People Directory & Dossier Drawer */
-
-/* 8. Reports, Settings & Audit Trail */
-
-/* Enhanced Glassmorphism & Header */
-
-/* Sidebar Refinement */
-
-/* Navigation Links with Gold Accent Bar */
-
-/* Card Elevation & Hover Transitions */
-
-/* Elevated Stat Cards */
-
-/* Buttons Polish */
-
-/* Clean Form Controls */
-
-/* Status Badges */
-
-/* High-Contrast Modals */
 
 /* ==========================================================================
    PHASE 4: MOBILE & MICRO-INTERACTIONS HARDENING
@@ -1604,35 +982,11 @@ html,
     box-shadow 0.15s ease;
 }
 
-/* 2. Theme Toggle Micro-Interactions */
-
 /* 3. Luxury Mobile Bottom Navigation Dock (< 768px) */
 @media (max-width: 760px) {
   /* iPhones zoom the page when a focused field is under 16px. */
   main :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
     font-size: 16px !important;
-  }
-}
-
-/* 4. Executive Command Palette (âŒ˜K) Spotlight */
-
-@keyframes commandOverlayIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes commandCardIn {
-  from {
-    opacity: 0;
-    transform: translateY(-12px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
@@ -1664,46 +1018,18 @@ html,
   background: rgba(218, 175, 81, 0.5);
 }
 
-/* 7. Button Press Micro-Interactions */
-
 /* ==========================================================================
    ADDITIONAL POLISH: TOASTS, ALERTS, NO-ACCESS & POPOVERS
    ========================================================================== */
-
-/* Toast Notifications Elevation */
-
-/* No-Access State Hardening */
-
-/* Notification Popover Luxury Finishing */
-
-/* Inline Alerts Luxury Finishing */
 
 /* ==========================================================================
    Falchion HRMS â€” Executive Visual Revamp & Interactive Fidelity Enhancements
    ========================================================================== */
 
-/* 1. Harmonized Light/Dark Executive Heroes */
-
-/* 2. Universal Form Controls, Accessible Selects & Filter Menus */
-
-/* Compact Filter Selects (Team directory, Attendance register, Audit trail) */
-
-/* Enterprise HR Select Elements (Onboarding, Assets, Offboarding, Grievances) */
-
-/* 3. Date Range Filter Controls with High-Contrast Dark Mode */
-
-/* 4. Table Elevated Row Hover & Typography */
-
 /* ==========================================================================
    Falchion HRMS â€” Executive Overview & Attendance Command Suite Refinements
    Polishes Admin Self-Attendance, Hero, Stat Grid, Pulse, and Employee Cards
    ========================================================================== */
-
-/* 1. Admin Self-Attendance Command Card */
-
-/* Check-in and check-out buttons here use the standard button styles (audit: one primary look). */
-
-/* 2. Employee Overview Attendance Card Polish */
 
 /* 3. Pulsing Ambient Live Indicators */
 
@@ -1718,22 +1044,6 @@ html,
     opacity: 0.85;
   }
 }
-
-/* 4. Stat Grid & Overview Cards Glass Polish */
-
-/* People stats strip: let the four tiles shrink instead of overflowing at 360px (audit follow-up). */
-
-/* Modal footers stay reachable on short desktop screens (audit F-03); mobile already has its own sticky rule above. */
-
-/* Muted-text contrast, eighth pass (audit F-17). Light theme only. */
-
-/* Muted-text contrast, ninth pass (audit F-17). Light theme only. */
-
-/* Command palette: one scroll region (audit F-15). The sections used to scroll individually, giving up to three nested scrollbars. */
-
-/* Sidebar (audit F-09): when the viewport is shorter than the sidebar, scroll it instead of squeezing the workspace chip. */
-
-/* Target size (audit F-19): standalone text links and buttons were 18-23px tall. WCAG 2.2 AA minimum is 24px; 44px on phones. */
 
 /* Inline form validation (audit F-11). Rendered by ValidatedForm. */
 .field-error {
@@ -1842,10 +1152,6 @@ html[data-theme='dark'] .form-error-summary {
   }
 }
 
-/* These screens have their own phone cards, so the table would list everybody twice. */
-
-/* All HR sections stay visible where there is room for a second line. */
-
 /* Button scale (audit T-20): three sizes, one radius, two weights.
    Sizes: sm 32, md 40, lg 48 (phones: 36 / 44 / 48 so touch targets stay large). Radius 10px; the pill punch button keeps its own shape.
    Weight 600 by default, 700 for primary. The selector is html .app-shell .button so it outranks the older per-section overrides. */
@@ -1899,65 +1205,11 @@ html[data-theme='dark'] {
   --sem-neutral-fg: #d4d4d8;
   --sem-neutral-border: rgba(255, 255, 255, 0.14);
 }
-/* Pills: the border is an inset ring so badge sizes do not change. */
-/* Alerts: error and success follow the same tones (success was gold, which read as a warning). */
-
-/* Touch target (audit T-31): the menu button is the only navigation below 1025px, so give it the full 44px. */
-
-/* HR tab strip (audit T-39): soft edge shadow on the side where more tabs are hidden. The two "cover" gradients are
-   local to the scrolling content and hide the shadows once the strip is scrolled to that end. */
-
-/* HR add-task row now has a visible label above each field (audit T-38): keep the button level with the inputs. */
-
-/* Cards on the HR and employee workplace pages (audit T-41): .card has no padding of its own anywhere in this stylesheet,
-   so headings and values sat flush against the border. :where() keeps specificity at 0, so a card that sets its own
-   padding (any selector) still wins. */
-
-/* HR overview: cards in one grid row no longer stretch to the tallest neighbour (a one-row "Organization shape" card
-   was rendering as a large empty panel next to the Readiness list). */
-
-/* Readiness / activity lists: two columns on wide screens so the card is not three times the height of its neighbour. */
-
-/* Metric tile labels: with the card padding in place the longest label ("Onboarding completion") no longer fit five-up and
-   was cut with an ellipsis. Slightly tighter, and wrap rather than truncate on narrower windows. */
-
-/* Metric rows hold 4 or 5 tiles depending on the tab (Assets has 4); a fixed five-column grid left the right side empty. */
-
-/* Grievance page: report form beside the tracker. This was an inline two-column grid with no responsive rule, so at
-   phone width the form was squeezed to ~166px and its fields ran outside the card. Stack under 900px. */
-
-/* Placeholders on the HR and workplace forms inherited the bold weight of typed values, so an empty field looked filled in. */
-
-/* ── Brand accent pass (Dec 2026) ───────────────────────────────────────────
-   Override layer on top of the older gold-based rules. Client direction: simple UI in
-   brand colours, with little gold. Saffron Red is the accent (actions, selection, links,
-   icons); status uses the brand green / yellow / red; gold stays only on the logo and the
-   active-nav marker.
-   Token values live in the :root and html[data-theme='dark'] sections at the top of this
-   file (--accent*, --status-*, --color-primary*); --ui-hover / --ui-selected / --fx-active-*
-   sit in the "single semantic theme" block. The html / html body prefixes and !important
-   below are deliberate: they beat the older rules above, so keep them. */
 
 /* Primary actions: Saffron Red. */
 html .button-primary svg {
   color: currentColor !important;
 }
-
-/* Navigation: red-tinted selection with a thin gold marker. */
-
-/* Small labels: Saffron Red. */
-
-/* Presence = status, so green, not gold. */
-
-/* Stat cards: brand status tints, no corner arcs or gold hover. */
-
-/* Selected tabs and segments: Saffron Red pill. */
-
-/* Banners and hero cards: plain surfaces. */
-
-/* Calendar: today is a charcoal ring; holidays use soft status tints. */
-
-/* Progress bars and small marks: neutral. */
 
 /* ============================================================================
    CONTRAST REMEDIATION — audit steps 1+2 (appended last; wins by order).
@@ -1972,10 +1224,8 @@ html .button-primary svg {
 html[data-theme='light'] :is(.checkbox-line, .checkbox-line span) {
   color: var(--ui-text-muted) !important;
 }
-/* calendar day numbers / inline dots were dimmed by opacity, not colour */
 
 /* ---- Gold accent TEXT -> deeper gold (keeps bright #daaf51 for borders/icons/large) ---- */
-/* cream chips stay cream in both themes -> deeper gold in both */
 
 /* ---- Semantic chips & avatar initials (light-tinted in both themes) ---- */
 html[data-theme='light'] .avatar-admin,
@@ -1988,7 +1238,6 @@ html[data-theme='dark'] .avatar-admin {
 /* ---- Login panel (dark surface even in light theme) ---- */
 
 /* ============================ DARK THEME ============================ */
-/* Light cards/panels that never re-themed: give them a dark surface + token text */
 
 /* Hard-coded slate / grey / dark-on-dark text -> tokens */
 html[data-theme='dark'] :is(td b, .checkbox-line, .checkbox-line span) {
@@ -2001,23 +1250,7 @@ html[data-theme='dark'] #modal-title {
 html[data-theme='dark'] :is(footer span) {
   color: var(--ui-text-muted) !important;
 }
-
-/* Brand red / saffron that dropped below 4.5:1 on dark -> lighter brand tones */
-
-/* Home hero CTA rendered dark-on-dark in dark theme */
-
-/* Dark hero date tile */
 /* ---------- WAVE 2: straggler fixes after first recheck ---------- */
-
-/* LIGHT: remaining muted / gold text */
-
-/* Hero date tile — raise specificity (.hero-art ancestor) to beat responsive rules at every width */
-
-/* Login panel keeps its dark surface in BOTH themes -> light text on it */
-
-/* DARK: light cards / toggles / chips that never re-themed -> dark surface */
-
-/* DARK: semantic approve/decline chips -> dark-tinted with light text */
 
 /* DARK: form labels / switches / secondary text sitting on dark surfaces */
 html[data-theme='dark'] :is(label > span, form label span) {
@@ -2027,29 +1260,7 @@ html[data-theme='dark'] :is(.card b) {
   color: var(--ui-text) !important;
 }
 
-/* DARK: presence donut inner circle is white -> darken it, lighten its text */
-
-/* DARK: saffron / status colour bumps */
-
 /* ---------- WAVE 3: final stragglers after second recheck ---------- */
-
-/* Decorative aria-hidden date tile duplicates the page header; hide on mobile (fixes 390 contrast, both themes) */
-
-/* Mobile leave request date: keep deep gold (the broad `.card b` rule had turned it white in dark) */
-
-/* Leave type switch: the active chip has a red fill -> white label */
-
-/* Settings map label sits on a light stylised map in both themes -> dark label */
-
-/* Attendance selected-day detail list (slate text on dark surface) */
-
-/* Login panel is a fixed dark surface in both themes -> force readable text.
-   Specificity html[data-theme] body .login-panel .x = (0,3,2) beats the earlier (0,3,1) eyebrow rule. */
-
-/* Collapsed sidebar: brand logo link is the only target -> guarantee a 40x40 hit area */
-
-/* Calendar day numbers stay muted in dark (the `.card b` catch-all above would otherwise whiten them;
-   the smoke contract pins #c7c7c7, and muted already passes contrast at ~10:1 on the dark surface). */
 /* ===================== END CONTRAST REMEDIATION ===================== */
 
 /* ============================================================================
@@ -2078,11 +1289,6 @@ html[data-theme='dark'] body input[type='date'] {
 input[type='date']:not(:disabled) {
   cursor: pointer;
 }
-
-/* Holiday calendar legend: "Today" matches the gold dot on today's cell; red already means "Fixed". */
-
-/* Search boxes: the input sits inside the box's own border, so it gets no ring of its own
-   (that drew a second, gold box inside the first). The box shows focus with its border instead. */
 
 /* ==========================================================================
    FALCHION DESIGN SYSTEM 2.0 — token layer

@@ -20,6 +20,29 @@
   width: 52%;
 }
 
+.when {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Each day is named once, above its events. */
+.day th {
+  padding: var(--space-3) var(--space-5);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+  font-size: var(--text-compact);
+  font-weight: 700;
+  text-align: left;
+}
+
+.dayTitle {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--ui-surface-muted);
+  font-size: var(--text-compact);
+  font-weight: 700;
+}
+
 .network {
   font-family: var(--font-mono);
   font-size: var(--text-caption);

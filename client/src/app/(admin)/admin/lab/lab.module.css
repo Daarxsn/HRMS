@@ -1,0 +1,96 @@
+.card {
+  padding: var(--space-6);
+}
+
+.card > :first-child {
+  margin-bottom: var(--space-4);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.gap {
+  margin-top: var(--space-5);
+}
+
+.note {
+  color: var(--ui-text-muted);
+  font-size: var(--text-compact);
+}
+
+.states {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: var(--space-4);
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+}
+
+.timings,
+.colours {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.timings > div {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  align-items: center;
+}
+
+.track {
+  container-type: inline-size;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--ui-surface-muted);
+}
+
+.track i {
+  display: block;
+  width: 24px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--accent);
+  animation: travel both var(--ease-standard);
+}
+
+@keyframes travel {
+  to {
+    transform: translateX(calc(100cqw - 24px));
+  }
+}
+
+.colours {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.colours i {
+  display: block;
+  height: 44px;
+  margin-bottom: var(--space-1);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-compact);
+}
+
+.sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+  margin: var(--space-4) 0 0;
+}
+
+.timings code,
+.colours code,
+.sample code {
+  color: var(--ui-text-muted);
+  font-size: var(--text-caption);
+}

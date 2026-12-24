@@ -537,6 +537,34 @@
     background: var(--fx-gold);
   }
 
+  /* One marker that moves to the page you open. */
+  @supports (anchor-scope: --mark) and (left: anchor(left)) {
+    .bottomNav {
+      anchor-scope: --page;
+    }
+
+    .isActive {
+      anchor-name: --page;
+    }
+
+    .isActive::before {
+      content: none;
+    }
+
+    .bottomNav:has(.isActive)::before {
+      content: '';
+      position: absolute;
+      position-anchor: --page;
+      top: -1px;
+      left: calc(anchor(center) - 17px);
+      width: 34px;
+      height: 3px;
+      border-radius: 0 0 3px 3px;
+      background: var(--fx-gold);
+      transition: left var(--dur-spatial) var(--ease-standard);
+    }
+  }
+
   .bottomItem i {
     position: absolute;
     top: 6px;

@@ -63,6 +63,18 @@
   overflow-wrap: anywhere;
 }
 
+.main .sameDays {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-2);
+  color: var(--sem-warning-fg);
+}
+
+.sameDays svg {
+  flex: 0 0 auto;
+}
+
 .main .meta {
   display: flex;
   flex-wrap: wrap;

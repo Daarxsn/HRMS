@@ -46,3 +46,33 @@
   height: 2px;
   background: var(--fx-gold);
 }
+
+/* The gold line moves to the section you open. */
+@supports (anchor-scope: --mark) and (left: anchor(left)) {
+  .tabs {
+    position: relative;
+    anchor-scope: --hr-tab;
+  }
+
+  .tabs button[aria-selected='true'] {
+    anchor-name: --hr-tab;
+  }
+
+  .tabs button[aria-selected='true']::after {
+    content: none;
+  }
+
+  .tabs::before {
+    content: '';
+    position: absolute;
+    position-anchor: --hr-tab;
+    bottom: 0;
+    left: calc(anchor(left) + var(--space-3));
+    right: calc(anchor(right) + var(--space-3));
+    height: 2px;
+    background: var(--fx-gold);
+    transition:
+      left var(--dur-spatial) var(--ease-standard),
+      right var(--dur-spatial) var(--ease-standard);
+  }
+}

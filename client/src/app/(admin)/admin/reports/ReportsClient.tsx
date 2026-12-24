@@ -15,6 +15,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { dayShare, isRemoteDay, lateDecisionLabels } from '@/lib/attendance-day';
 import { leaveLabel } from '@/lib/words';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { AttendanceMap } from './AttendanceMap';
 import styles from './reports.module.css';
 
 // Fixed 30-minute lunch is deducted from completed shifts.
@@ -152,20 +153,6 @@ export default function ReportsClient() {
   const open = attended.filter((r) => !r.check_out_at).length;
   const leaveSummary = leaveReport.summary || {};
   const reportAttendanceRate = rows.length ? Math.round((presentDays / rows.length) * 100) : 0;
-  const trendDates = [...new Set(rows.map((r) => String(r.attendance_date || '')).filter(Boolean))]
-    .sort()
-    .slice(-14);
-  const attendanceTrend = trendDates.map((date) => {
-    const dayRows = rows.filter((r) => r.attendance_date === date);
-    const presentDay = dayRows.reduce((sum, r) => sum + dayShare(r).present, 0);
-    return {
-      date,
-      rate: dayRows.length ? Math.round((presentDay / dayRows.length) * 100) : 0,
-      present: presentDay,
-      total: dayRows.length,
-    };
-  });
-
   const download = async () => {
     if (exporting || loading) return false;
     setExporting(true);
@@ -458,20 +445,10 @@ export default function ReportsClient() {
             <div className="loading-panel">
               <Spinner />
             </div>
-          ) : attendanceTrend.length ? (
-            <ul className={styles.bars}>
-              {attendanceTrend.map((day) => (
-                <li key={day.date}>
-                  <i style={{ height: day.rate + '%' }} aria-hidden="true" />
-                  <small>{shortDate(day.date)}</small>
-                  <span className={styles.tip}>
-                    <b>{day.rate}%</b> {day.present} of {day.total} present
-                  </span>
-                </li>
-              ))}
-            </ul>
+          ) : rows.length ? (
+            <AttendanceMap rows={rows} />
           ) : (
-            <p className="table-message">Choose a wider date range to see each day.</p>
+            <p className="table-message">No attendance is recorded for these dates.</p>
           )}
         </section>
       </Card>

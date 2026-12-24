@@ -7,6 +7,7 @@ import { get, post, patch, put, formatDate, initials, assetUrl } from '@/lib/api
 import { useApp, today, getToday } from '@/lib/app-context';
 import { isSuperAdminUser } from '@/lib/auth-utils';
 import { roleInfo } from '@/lib/role-info';
+import { withMotion } from '@/lib/motion';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +24,9 @@ const jobLine = (p: any) =>
   [p.position || p.title, p.department]
     .filter((part) => part && !['Employee', 'General'].includes(part))
     .join(', ') || p.employee_code;
+
+const listAvatar = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-person="${CSS.escape(String(id))}"] .avatar`);
 
 export default function TeamClient() {
   const { user, notify } = useApp();
@@ -92,18 +96,31 @@ export default function TeamClient() {
   }, [routePersonId, people]);
 
   const selectPerson = (p: any) => {
-    setSelected(p);
-    try {
-      if (p) router.push('/admin/team/' + p.id);
-      else router.push('/admin/team');
-    } catch {}
+    const avatar = listAvatar(p.id);
+    if (avatar) avatar.style.viewTransitionName = 'person-avatar';
+    withMotion('person', () => {
+      if (avatar) avatar.style.viewTransitionName = '';
+      setSelected(p);
+    });
+    router.push('/admin/team/' + p.id);
   };
 
   // Stable, so the shared Drawer does not re-run its focus handling on every render.
+  const openId = selected?.id;
   const closePerson = useCallback(() => {
-    setSelected(null);
+    const avatar = openId ? listAvatar(openId) : null;
+    withMotion(
+      'person',
+      () => {
+        if (avatar) avatar.style.viewTransitionName = 'person-avatar';
+        setSelected(null);
+      },
+      () => {
+        if (avatar) avatar.style.viewTransitionName = '';
+      },
+    );
     router.push('/admin/team');
-  }, [router]);
+  }, [router, openId]);
 
   const removed = async (person: any) => {
     notify(person.full_name + ' was removed. Their record stays under “Inactive / left”.');
@@ -347,6 +364,7 @@ export default function TeamClient() {
                     type="button"
                     className={styles.person}
                     key={p.id}
+                    data-person={p.id}
                     onClick={() => selectPerson(p)}
                   >
                     <span className="avatar">
@@ -409,7 +427,7 @@ export default function TeamClient() {
                             ? 'INTERN'
                             : 'EMPLOYEE';
                     return (
-                      <tr key={p.id} onClick={() => selectPerson(p)}>
+                      <tr key={p.id} data-person={p.id} onClick={() => selectPerson(p)}>
                         <td>
                           <div className="person-cell">
                             <label
@@ -813,7 +831,7 @@ function PersonDrawer({
         }
       >
         <div className={styles.profileTop}>
-          <span className={`avatar ${styles.drawerAvatar}`}>
+          <span className={`avatar ${styles.drawerAvatar}`} data-person-avatar>
             {photo ? <img src={photo} alt="" /> : initials(person.full_name)}
           </span>
           <div>

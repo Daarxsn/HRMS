@@ -1,0 +1,221 @@
+.scroller {
+  position: relative;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.map.map {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.map.map :is(th, td) {
+  height: auto;
+  min-width: 34px;
+  padding: 3px;
+  border: 0;
+  font-size: var(--text-caption);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.map.map thead th {
+  padding-bottom: var(--space-2);
+  color: var(--ui-text-muted);
+  font-weight: 500;
+  vertical-align: bottom;
+}
+
+/* The shared table header band would cut across the bars. */
+html .map.map :is(thead th, td) {
+  background: transparent;
+}
+
+/* Names stay put while the days scroll. */
+.map.map .name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 1%;
+  min-width: 0;
+  padding: 3px var(--space-4) 3px 0;
+  color: var(--ui-text);
+  font-size: var(--text-compact);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.map.map .rate {
+  padding-left: var(--space-3);
+  color: var(--ui-text);
+  font-size: var(--text-compact);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.map.map thead .rate {
+  color: var(--ui-text-muted);
+}
+
+html .map.map :is(thead, tbody) .name {
+  background: var(--ui-surface);
+}
+
+/* The day's rate, on a shared baseline with a line at 100%. */
+.bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 72px;
+  margin: 0 -3px var(--space-2);
+  border-top: 1px solid var(--ui-border);
+  border-bottom: 1px solid var(--ui-control-border);
+}
+
+.bar i {
+  width: min(26px, 68%);
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--ui-text) 62%, var(--ui-surface));
+  transform-origin: bottom;
+  animation: stand var(--dur-signature) var(--ease-standard) both;
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+
+@keyframes stand {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.map th:hover .bar i {
+  background: var(--accent-text);
+}
+
+.date {
+  display: grid;
+  justify-items: center;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.date small,
+.date em {
+  min-height: 1.35em;
+  color: var(--ui-text-muted);
+  font-size: var(--text-caption);
+  font-style: normal;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 44px;
+  height: 28px;
+  margin: 0 auto;
+  border-radius: 6px;
+  background: var(--sem-neutral-bg);
+  color: var(--sem-neutral-fg);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* A normal day recedes; the exceptions are what the eye should catch. */
+.mark[data-kind='office']::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-green);
+}
+
+.mark:is([data-kind='office'], [data-kind='remote']) {
+  background: var(--sem-success-bg);
+  color: var(--sem-success-fg);
+}
+
+.mark:is([data-kind='late'], [data-kind='waiting'], [data-kind='half']) {
+  background: var(--sem-warning-bg);
+  color: var(--sem-warning-fg);
+}
+
+.mark[data-kind='waiting'] {
+  outline: 1px dashed var(--sem-warning-fg);
+  outline-offset: -1px;
+}
+
+.mark[data-kind='absent'] {
+  background: var(--sem-danger-bg);
+  color: var(--sem-danger-fg);
+}
+
+.mark[data-kind='leave'] {
+  background: var(--sem-info-bg);
+  color: var(--sem-info-fg);
+}
+
+.map td:hover .mark {
+  box-shadow: 0 0 0 2px var(--ui-text);
+}
+
+.map tbody tr:hover .name {
+  font-weight: 700;
+}
+
+.foot {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text-muted);
+  font-size: var(--text-compact);
+}
+
+.foot p {
+  margin: 0;
+}
+
+.foot .note {
+  color: var(--ui-text);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.key .mark {
+  width: 24px;
+  height: 22px;
+}
+
+@media (max-width: 760px) {
+  .map.map .name {
+    max-width: 104px;
+    overflow: hidden;
+    padding-right: var(--space-2);
+    text-overflow: ellipsis;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar i {
+    animation: none;
+  }
+}

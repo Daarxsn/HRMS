@@ -81,7 +81,7 @@ export function AdminLeaveEncashmentsTab({
                   <small>Sent {formatDate(e.created_at)}</small>
                 </span>
                 <span className={styles.amount}>
-                  {e.days} {Number(e.days) === 1 ? 'day' : 'days'}
+                  {Number(e.days)} {Number(e.days) === 1 ? 'day' : 'days'}
                 </span>
                 <span className={`${styles.muted} ${styles.wide}`}>
                   {e.reason || 'No reason given'}
@@ -121,7 +121,7 @@ export function AdminLeaveEncashmentsTab({
       {rejectionModal && (
         <DeclineModal
           title="Decline this encashment?"
-          subtitle={`${rejectionModal.days} days, for ${rejectionModal.full_name}`}
+          subtitle={`${Number(rejectionModal.days)} ${Number(rejectionModal.days) === 1 ? 'day' : 'days'}, for ${rejectionModal.full_name}`}
           placeholder="e.g. Not enough earned leave left."
           close={() => setRejectionModal(null)}
           confirm={(reason) => review(rejectionModal.id, 'REJECTED', reason)}

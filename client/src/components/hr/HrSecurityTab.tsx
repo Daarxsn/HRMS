@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { formatDate, post } from '@/lib/api';
 import ValidatedForm from '@/components/ui/ValidatedForm';
-import { sentence } from '@/lib/words';
+import { eventLabel } from '@/lib/words';
 import { Metric, SectionHead, SystemChecks } from './EnterpriseShared';
 import styles from './hr.module.css';
 
@@ -59,7 +59,7 @@ export function Security({
               {security.recentActions.map((r: any) => (
                 <li key={r.action} className={styles.row}>
                   <span>
-                    <b>{sentence(r.action)}</b>
+                    <b>{eventLabel(r.action)}</b>
                     <small>Last on {formatDate(r.last_at)}</small>
                   </span>
                   <span className={styles.amount}>{r.total}</span>

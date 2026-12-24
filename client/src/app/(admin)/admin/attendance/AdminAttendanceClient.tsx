@@ -323,15 +323,17 @@ export default function AdminAttendanceClient() {
             <p className="table-message">No attendance records match these filters.</p>
           )}
         </div>
-        <p className="fx-foot">
-          <span>
-            Location is stored only at the moment someone checks in or out. Remote check-ins store
-            no location.
-          </span>
-          <span>
-            {filteredRows.length} {filteredRows.length === 1 ? 'record' : 'records'}
-          </span>
-        </p>
+        {!loading && (
+          <p className="fx-foot">
+            <span>
+              Location is stored only at the moment someone checks in or out. Remote check-ins store
+              no location.
+            </span>
+            <span>
+              {filteredRows.length} {filteredRows.length === 1 ? 'record' : 'records'}
+            </span>
+          </p>
+        )}
       </Card>
       {selected && !deciding && (
         <AdminAttendanceDrawer

@@ -24,7 +24,7 @@
   white-space: nowrap;
 }
 
-/* One bar a day on a shared baseline. The figure appears on hover or tap; the table below has every number. */
+/* Each day's rate over a map of who was in (AttendanceMap). */
 .trend {
   padding: var(--space-5) var(--space-5) var(--space-4);
   border-top: 1px solid var(--ui-border);
@@ -46,74 +46,6 @@
   font-size: var(--text-compact);
   font-weight: 500;
   color: var(--ui-text-muted);
-}
-
-.bars {
-  display: flex;
-  gap: 2px;
-  height: 150px;
-  margin: 0;
-  padding: 0 0 26px;
-  list-style: none;
-  background: linear-gradient(var(--ui-border), var(--ui-border)) 0 0 / 100% 1px no-repeat;
-}
-
-.bars li {
-  position: relative;
-  display: flex;
-  flex: 1 1 0;
-  align-items: flex-end;
-  justify-content: center;
-  min-width: 0;
-  border-bottom: 1px solid var(--ui-control-border);
-}
-
-.bars i {
-  width: min(28px, 70%);
-  min-height: 2px;
-  border-radius: 4px 4px 0 0;
-  background: color-mix(in srgb, var(--ui-text) 62%, var(--ui-surface));
-  transition: background-color var(--dur-micro) var(--ease-standard);
-}
-
-.bars li:hover i {
-  background: var(--accent-text);
-}
-
-.bars small {
-  position: absolute;
-  top: calc(100% + 8px);
-  font-size: 12px;
-  line-height: 1.3;
-  white-space: nowrap;
-  color: var(--ui-text-muted);
-}
-
-.tip {
-  position: absolute;
-  z-index: 1;
-  bottom: calc(100% + 6px);
-  padding: 6px 10px;
-  border-radius: var(--radius-compact);
-  background: var(--ui-text);
-  color: var(--ui-surface);
-  font-size: var(--text-caption);
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-micro) var(--ease-standard);
-}
-
-.bars li:hover .tip {
-  opacity: 1;
-}
-
-.bars li:first-child .tip {
-  left: 0;
-}
-
-.bars li:last-child .tip {
-  right: 0;
 }
 
 .numbers :is(th, td):not(:first-child) {
@@ -222,10 +154,5 @@
 
   .trend {
     padding: var(--space-4);
-  }
-
-  /* Every other date, so they stay readable. */
-  .bars li:nth-last-child(even) small {
-    display: none;
   }
 }

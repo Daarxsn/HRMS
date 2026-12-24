@@ -26,6 +26,7 @@ import { isAdminUser, isSuperAdminUser } from '@/lib/auth-utils';
 import { adminNav, employeeNav, type NavItem } from '@/lib/nav';
 import { roleInfo } from '@/lib/role-info';
 import { PageSkeletonLoader } from '@/components/ui/PageSkeletonLoader';
+import { ConnectionNotice } from './ConnectionNotice';
 import { CommandPalette } from './CommandPalette';
 import { NotificationPopover } from './NotificationPopover';
 import styles from './PortalShell.module.css';
@@ -150,7 +151,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     };
     const label = () => {
       raf = 0;
-      root.querySelectorAll('table').forEach((t) => {
+      root.querySelectorAll('table:not([data-map])').forEach((t) => {
         const heads = [...t.querySelectorAll('thead th')].map((h) => h.textContent?.trim() || '');
         if (!heads.length) return;
         t.setAttribute('data-stack', '');
@@ -210,6 +211,8 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     if (/Mac|iPhone|iPad/.test(navigator.platform)) setSearchKeys('⌘ K');
   }, []);
 
+  const unreadBadge = notifications.unread > 9 ? '9+' : String(notifications.unread);
+
   const navLink = (item: NavItem) => {
     const Icon = item.icon;
     const active = isNavItemActive(pathname, item.to, item.to === '/' || item.to === '/admin');
@@ -220,12 +223,11 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
         href={item.to}
         className={`${styles.link} nav-link${active ? ' nav-active' : ''}`}
         aria-current={active ? 'page' : undefined}
-        aria-label={item.label}
+        aria-label={unread > 0 ? `${item.label} ${unreadBadge} unread` : item.label}
         title={sidebarCollapsed ? item.label : undefined}
       >
         <Icon size={18} strokeWidth={1.8} />
-        <span>{item.label}</span>
-        {unread > 0 && <i aria-hidden="true">{unread > 9 ? '9+' : unread}</i>}
+        <span>{item.label}</span> {unread > 0 && <i aria-hidden="true">{unreadBadge}</i>}
       </Link>
     );
   };
@@ -275,14 +277,13 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
           <Link
             href={isAdmin ? '/admin' : '/'}
             className={`${styles.brandLink} workspace-chip`}
-            aria-label="Falchion Xeniaa People Portal"
+            aria-label={`Falchion Xeniaa ${isAdmin ? role.label : 'People portal'}`}
           >
             <span className={styles.mark}>
               <img src="/falchion-xeniaa-mark.svg" alt="" />
             </span>
             <span className={styles.wordmark}>
-              <b>Falchion Xeniaa</b>
-              <small>{isAdmin ? role.label : 'People portal'}</small>
+              <b>Falchion Xeniaa</b> <small>{isAdmin ? role.label : 'People portal'}</small>
             </span>
           </Link>
           <button
@@ -365,11 +366,10 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
           <button
             className={styles.search}
             onClick={() => setCommandOpen(true)}
-            aria-label="Search"
+            aria-label={`Search pages and actions ${searchKeys}`}
           >
             <Search size={16} />
-            <span>Search pages and actions</span>
-            <kbd aria-hidden="true">{searchKeys}</kbd>
+            <span>Search pages and actions</span> <kbd aria-hidden="true">{searchKeys}</kbd>
           </button>
           <span className={styles.spacer} />
           <OfficeClock href={punches ? '/attendance' : '/admin/attendance'} />
@@ -384,7 +384,11 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
             <button
               className={`icon-button notification-button${bellOpen ? ' active' : ''}`}
               onClick={() => setBellOpen((v) => !v)}
-              aria-label="Notifications"
+              aria-label={
+                notifications.unread > 0
+                  ? `Notifications, ${notifications.unread} unread`
+                  : 'Notifications'
+              }
               aria-expanded={bellOpen}
             >
               <Bell size={18} />
@@ -398,6 +402,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
             )}
           </div>
         </header>
+        <ConnectionNotice />
         <div className={`${styles.page} page-wrap`}>
           <Suspense fallback={<PageSkeletonLoader />}>{children}</Suspense>
         </div>
@@ -413,10 +418,13 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
               >
                 <Icon size={20} strokeWidth={active ? 2.1 : 1.8} />
                 <span>{label}</span>
-                {(to === '/notifications' || to === '/admin/approvals') &&
-                  notifications.unread > 0 && (
-                    <i>{notifications.unread > 9 ? '9+' : notifications.unread}</i>
-                  )}
+                {/* Unread notifications only. Requests has no number: this is not how many wait. */}
+                {to === '/notifications' && notifications.unread > 0 && (
+                  <i>
+                    {unreadBadge}
+                    <span className="sr-only"> unread</span>
+                  </i>
+                )}
               </Link>
             );
           })}

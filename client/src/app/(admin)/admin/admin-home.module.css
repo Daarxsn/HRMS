@@ -647,6 +647,17 @@
   animation: rise var(--dur-spatial) var(--ease-standard) both;
 }
 
+/* The greeting is readable from the first frame; only its position settles. */
+.enter .hero {
+  animation-name: settle;
+}
+
+@keyframes settle {
+  from {
+    transform: translateY(8px);
+  }
+}
+
 .enter .cluster {
   animation-delay: 70ms;
 }

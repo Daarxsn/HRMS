@@ -15,7 +15,7 @@ export interface AppContextValue {
   /** Loads the list as well. */
   loadNotifications: () => Promise<void>;
   theme: string;
-  setTheme: React.Dispatch<React.SetStateAction<string>>;
+  setTheme: (next: string) => void;
   today: string;
   currentDate: string;
 }

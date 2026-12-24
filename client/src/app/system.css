@@ -1858,3 +1858,158 @@ tr:has(.fx-row-open) {
 .admin-data-unavailable > span {
   flex: 1 1 180px;
 }
+
+/* ---------- Marks that travel ----------
+   The chosen segment, tab or page is one mark that moves to where you point it, not one that
+   disappears and reappears. It is anchored in CSS, so nothing is measured in script. Browsers without
+   anchors keep the still version above. */
+
+@supports (anchor-scope: --mark) and (left: anchor(left)) {
+  .fx-segments {
+    position: relative;
+    anchor-scope: --segment;
+  }
+
+  .fx-segments button {
+    position: relative;
+    z-index: 1;
+  }
+
+  .fx-segments button:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true']) {
+    anchor-name: --segment;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .fx-segments:has([aria-pressed='true'], [aria-selected='true'], [aria-checked='true'])::before {
+    content: '';
+    position: absolute;
+    position-anchor: --segment;
+    top: anchor(top);
+    right: anchor(right);
+    bottom: anchor(bottom);
+    left: anchor(left);
+    border-radius: var(--radius-compact);
+    background: var(--ui-surface);
+    box-shadow:
+      0 0 0 1px var(--ui-border),
+      var(--elev-1);
+    transition:
+      left var(--dur-base) var(--ease-standard),
+      right var(--dur-base) var(--ease-standard);
+  }
+
+  html[data-theme='dark'] .fx-segments::before {
+    background: #35353a;
+  }
+}
+
+/* ---------- Moving between states (lib/motion.ts) ----------
+   The browser holds a picture of the page before the change and moves it into the page after. */
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--dur-spatial);
+  animation-timing-function: var(--ease-standard);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Theme: the new light opens out from the switch. Colours that ease on their own would lag behind it. */
+[data-motion='theme'] *,
+[data-motion='theme'] *::before,
+[data-motion='theme'] *::after {
+  transition: none !important;
+}
+
+[data-motion='theme']::view-transition-new(root) {
+  animation: theme-open var(--dur-signature) var(--ease-standard) both;
+}
+
+@keyframes theme-open {
+  from {
+    clip-path: circle(0 at var(--motion-x) var(--motion-y));
+  }
+
+  to {
+    clip-path: circle(var(--motion-r) at var(--motion-x) var(--motion-y));
+  }
+}
+
+/* Person: the photo you chose travels into their record, and back when you close it. */
+[data-motion='person'] :is(.drawer-overlay, .drawer-panel) {
+  animation: none;
+}
+
+[data-motion='person'] .drawer-panel {
+  view-transition-name: person-record;
+}
+
+[data-motion='person'] .drawer-panel [data-person-avatar] {
+  view-transition-name: person-avatar;
+}
+
+[data-motion='person']::view-transition-old(root) {
+  animation: fade-away var(--dur-base) linear both;
+}
+
+[data-motion='person']::view-transition-new(root) {
+  animation: fade-in var(--dur-base) linear both;
+}
+
+::view-transition-new(person-record):only-child {
+  animation: record-in var(--dur-spatial) var(--ease-standard) both;
+}
+
+::view-transition-old(person-record):only-child {
+  animation: record-in var(--dur-base) var(--ease-exit) reverse both;
+}
+
+::view-transition-group(person-avatar) {
+  z-index: 1;
+}
+
+@keyframes record-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-away {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Queue: a decided request leaves first, then the ones below move up to take its place. */
+[data-motion='queue'] [data-queue-item] {
+  view-transition-name: var(--queue-item);
+}
+
+[data-motion='queue']::view-transition-group(*) {
+  animation-delay: 90ms;
+}
+
+[data-motion='queue']::view-transition-old(*):only-child {
+  animation: decided var(--dur-micro) var(--ease-exit) both;
+}
+
+@keyframes decided {
+  to {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}

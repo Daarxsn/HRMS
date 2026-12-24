@@ -31,6 +31,8 @@ export default function WfhClient() {
     monthlyCap: 4,
   });
   const [loading, setLoading] = useState(true);
+  // The form waits for the first answer, so it does not move under someone about to use it.
+  const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cancelBusy, setCancelBusy] = useState<string | number | null>(null);
   const [date, setDate] = useState('');
@@ -62,6 +64,7 @@ export default function WfhClient() {
       if (requestId === wfhRequest.current) {
         wfhLoaded.current = true;
         setLoading(false);
+        setOpened(true);
       }
     }
   };
@@ -194,234 +197,243 @@ export default function WfhClient() {
           </Link>
         )}
       </section>
-      <div className="fx-split">
-        <Card className={`${styles.formCard} fx-panel`}>
-          <CardHeading title="Plan a remote day" />
-          {loading ? (
-            <div className="employee-page-loading" role="status">
-              <Spinner />
-              <span>Checking eligibility…</span>
-            </div>
-          ) : loadError ? (
-            <div className="inline-alert alert-error employee-page-error-inline">
-              <CircleAlert size={16} />
-              <span>Remote-work access could not be verified.</span>
-              <button type="button" className="text-button" onClick={() => void load()}>
-                Retry
-              </button>
-            </div>
-          ) : data.enabled ? (
-            <ValidatedForm className="form-stack" onSubmit={submit}>
-              <label className="form-field">
-                <span>Remote work date</span>
-                <input
-                  aria-label="Remote work date"
-                  type="date"
-                  value={date}
-                  min={today}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </label>
-              <div className="fx-choices" role="group" aria-label="Kind of request">
-                <button
-                  type="button"
-                  aria-pressed={kind === 'PLANNED'}
-                  onClick={() => setKind('PLANNED')}
-                >
-                  <b>Planned</b>
-                  <small>Ask at least 24 hours ahead</small>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={kind === 'EMERGENCY'}
-                  onClick={() => setKind('EMERGENCY')}
-                >
-                  <b>Unexpected</b>
-                  <small>Same-day request, for today only</small>
+      {!opened && (
+        <div className="loading-panel" role="status">
+          <Spinner />
+          <span>Checking eligibility…</span>
+        </div>
+      )}
+      {/* Loads straight away but shows in one step, once nothing above it can still move it. */}
+      <div className="fx-stack" style={!opened ? { display: 'none' } : undefined}>
+        <div className="fx-split">
+          <Card className={`${styles.formCard} fx-panel`}>
+            <CardHeading title="Plan a remote day" />
+            {loading ? (
+              <div className="employee-page-loading" role="status">
+                <Spinner />
+                <span>Checking eligibility…</span>
+              </div>
+            ) : loadError ? (
+              <div className="inline-alert alert-error employee-page-error-inline">
+                <CircleAlert size={16} />
+                <span>Remote-work access could not be verified.</span>
+                <button type="button" className="text-button" onClick={() => void load()}>
+                  Retry
                 </button>
               </div>
-              <label className="form-field">
-                <span>Anything your manager should know?</span>
-                <textarea
-                  aria-label="Anything your manager should know?"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="A little context helps with team coordination."
-                  minLength={8}
-                  maxLength={1000}
-                  required
-                />
-              </label>
-              <Button
-                type="submit"
-                loading={busy}
-                disabled={loading || Boolean(loadError)}
-                icon={Send}
-              >
-                Request WFH approval
-              </Button>
-            </ValidatedForm>
+            ) : data.enabled ? (
+              <ValidatedForm className="form-stack" onSubmit={submit}>
+                <label className="form-field">
+                  <span>Remote work date</span>
+                  <input
+                    aria-label="Remote work date"
+                    type="date"
+                    value={date}
+                    min={today}
+                    onChange={(e) => setDate(e.target.value)}
+                    required
+                  />
+                </label>
+                <div className="fx-choices" role="group" aria-label="Kind of request">
+                  <button
+                    type="button"
+                    aria-pressed={kind === 'PLANNED'}
+                    onClick={() => setKind('PLANNED')}
+                  >
+                    <b>Planned</b>
+                    <small>Ask at least 24 hours ahead</small>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={kind === 'EMERGENCY'}
+                    onClick={() => setKind('EMERGENCY')}
+                  >
+                    <b>Unexpected</b>
+                    <small>Same-day request, for today only</small>
+                  </button>
+                </div>
+                <label className="form-field">
+                  <span>Anything your manager should know?</span>
+                  <textarea
+                    aria-label="Anything your manager should know?"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="A little context helps with team coordination."
+                    minLength={8}
+                    maxLength={1000}
+                    required
+                  />
+                </label>
+                <Button
+                  type="submit"
+                  loading={busy}
+                  disabled={loading || Boolean(loadError)}
+                  icon={Send}
+                >
+                  Request WFH approval
+                </Button>
+              </ValidatedForm>
+            ) : (
+              <EmptyState
+                icon={House}
+                title="Not enabled for this account"
+                body="An administrator can turn on remote work for your account."
+              />
+            )}
+          </Card>
+          <Card className="fx-panel">
+            <CardHeading title="Remote work rules" />
+            <dl className="fx-rules">
+              <div>
+                <dt>How many days</dt>
+                <dd>Up to {data.monthlyCap} approved days a month.</dd>
+              </div>
+              <div>
+                <dt>Check in</dt>
+                <dd>A remote day without a check-in counts as absent.</dd>
+              </div>
+              <div>
+                <dt>Same hours</dt>
+                <dd>9 AM–6 PM, reachable on Slack, email and calls.</dd>
+              </div>
+              <div>
+                <dt>Stay secure</dt>
+                <dd>Use a private workspace, not public Wi-Fi.</dd>
+              </div>
+              <div>
+                <dt>No activity tracking</dt>
+                <dd>Work is measured by delivery, not online presence.</dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
+        <div className="section-head">
+          <div>
+            <h2>Your WFH requests</h2>
+          </div>
+        </div>
+        <Card className="table-card">
+          <div className="table-scroll">
+            <table aria-label="Your work from home requests">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Reason</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Note from reviewer</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={6} className="table-message">
+                      <Spinner />
+                    </td>
+                  </tr>
+                ) : data.requests?.length ? (
+                  data.requests.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <b>
+                          {formatDate(r.request_date, {
+                            weekday: 'short',
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </b>
+                      </td>
+                      <td>{r.request_kind === 'EMERGENCY' ? 'Unexpected' : 'Planned'}</td>
+                      <td className="reason-cell">{r.reason}</td>
+                      <td>
+                        <StatusPill value={r.status} />
+                      </td>
+                      <td>{r.reviewer_note || '—'}</td>
+                      <td>
+                        {['PENDING', 'APPROVED'].includes(String(r.status).toUpperCase()) &&
+                        String(r.request_date).slice(0, 10) >= today ? (
+                          <Button
+                            size="small"
+                            variant="soft"
+                            loading={cancelBusy === r.id}
+                            disabled={Boolean(cancelBusy)}
+                            onClick={() => void cancelRequest(r)}
+                          >
+                            Cancel
+                          </Button>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6}>
+                      <div className="table-message">No WFH requests yet.</div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+        <div className="mobile-request-list">
+          {loading ? (
+            <Card className="mobile-request-empty">
+              <Spinner />
+            </Card>
+          ) : data.requests?.length ? (
+            data.requests.map((r) => (
+              <Card className="mobile-request-card" key={'mobile-' + r.id}>
+                <div className="mobile-request-card-top">
+                  <span className="mobile-request-date">
+                    <House size={16} />
+                  </span>
+                  <div>
+                    <b>{r.request_kind === 'EMERGENCY' ? 'Unexpected' : 'Planned'}</b>
+                    <small>
+                      {formatDate(r.request_date, {
+                        weekday: 'short',
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </small>
+                  </div>
+                  <StatusPill value={r.status} />
+                </div>
+                <p className="mobile-request-reason">{r.reason}</p>
+                {r.reviewer_note && (
+                  <div className="mobile-request-note">
+                    <CircleHelp size={14} />
+                    <span>{r.reviewer_note}</span>
+                  </div>
+                )}
+                {['PENDING', 'APPROVED'].includes(String(r.status).toUpperCase()) &&
+                  String(r.request_date).slice(0, 10) >= today && (
+                    <Button
+                      size="small"
+                      variant="soft"
+                      loading={cancelBusy === r.id}
+                      disabled={Boolean(cancelBusy)}
+                      onClick={() => void cancelRequest(r)}
+                    >
+                      Cancel request
+                    </Button>
+                  )}
+              </Card>
+            ))
           ) : (
             <EmptyState
               icon={House}
-              title="Not enabled for this account"
-              body="An administrator can turn on remote work for your account."
+              title="No WFH requests yet."
+              body="Your planned and emergency remote-work requests will appear here."
             />
           )}
-        </Card>
-        <Card className="fx-panel">
-          <CardHeading title="Remote work rules" />
-          <dl className="fx-rules">
-            <div>
-              <dt>How many days</dt>
-              <dd>Up to {data.monthlyCap} approved days a month.</dd>
-            </div>
-            <div>
-              <dt>Check in</dt>
-              <dd>A remote day without a check-in counts as absent.</dd>
-            </div>
-            <div>
-              <dt>Same hours</dt>
-              <dd>9 AM–6 PM, reachable on Slack, email and calls.</dd>
-            </div>
-            <div>
-              <dt>Stay secure</dt>
-              <dd>Use a private workspace, not public Wi-Fi.</dd>
-            </div>
-            <div>
-              <dt>No activity tracking</dt>
-              <dd>Work is measured by delivery, not online presence.</dd>
-            </div>
-          </dl>
-        </Card>
-      </div>
-      <div className="section-head">
-        <div>
-          <h2>Your WFH requests</h2>
         </div>
-      </div>
-      <Card className="table-card">
-        <div className="table-scroll">
-          <table aria-label="Your work from home requests">
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Type</th>
-                <th scope="col">Reason</th>
-                <th scope="col">Status</th>
-                <th scope="col">Note from reviewer</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="table-message">
-                    <Spinner />
-                  </td>
-                </tr>
-              ) : data.requests?.length ? (
-                data.requests.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <b>
-                        {formatDate(r.request_date, {
-                          weekday: 'short',
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </b>
-                    </td>
-                    <td>{r.request_kind === 'EMERGENCY' ? 'Unexpected' : 'Planned'}</td>
-                    <td className="reason-cell">{r.reason}</td>
-                    <td>
-                      <StatusPill value={r.status} />
-                    </td>
-                    <td>{r.reviewer_note || '—'}</td>
-                    <td>
-                      {['PENDING', 'APPROVED'].includes(String(r.status).toUpperCase()) &&
-                      String(r.request_date).slice(0, 10) >= today ? (
-                        <Button
-                          size="small"
-                          variant="soft"
-                          loading={cancelBusy === r.id}
-                          disabled={Boolean(cancelBusy)}
-                          onClick={() => void cancelRequest(r)}
-                        >
-                          Cancel
-                        </Button>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={6}>
-                    <div className="table-message">No WFH requests yet.</div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      <div className="mobile-request-list">
-        {loading ? (
-          <Card className="mobile-request-empty">
-            <Spinner />
-          </Card>
-        ) : data.requests?.length ? (
-          data.requests.map((r) => (
-            <Card className="mobile-request-card" key={'mobile-' + r.id}>
-              <div className="mobile-request-card-top">
-                <span className="mobile-request-date">
-                  <House size={16} />
-                </span>
-                <div>
-                  <b>{r.request_kind === 'EMERGENCY' ? 'Unexpected' : 'Planned'}</b>
-                  <small>
-                    {formatDate(r.request_date, {
-                      weekday: 'short',
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
-                  </small>
-                </div>
-                <StatusPill value={r.status} />
-              </div>
-              <p className="mobile-request-reason">{r.reason}</p>
-              {r.reviewer_note && (
-                <div className="mobile-request-note">
-                  <CircleHelp size={14} />
-                  <span>{r.reviewer_note}</span>
-                </div>
-              )}
-              {['PENDING', 'APPROVED'].includes(String(r.status).toUpperCase()) &&
-                String(r.request_date).slice(0, 10) >= today && (
-                  <Button
-                    size="small"
-                    variant="soft"
-                    loading={cancelBusy === r.id}
-                    disabled={Boolean(cancelBusy)}
-                    onClick={() => void cancelRequest(r)}
-                  >
-                    Cancel request
-                  </Button>
-                )}
-            </Card>
-          ))
-        ) : (
-          <EmptyState
-            icon={House}
-            title="No WFH requests yet."
-            body="Your planned and emergency remote-work requests will appear here."
-          />
-        )}
       </div>
     </div>
   );

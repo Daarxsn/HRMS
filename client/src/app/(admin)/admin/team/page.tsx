@@ -1,6 +1,4 @@
-import React from 'react';
-import TeamClient from './TeamClient';
-
+/** The list itself is in layout.tsx. */
 export default function TeamPage() {
-  return <TeamClient />;
+  return null;
 }

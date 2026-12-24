@@ -1,7 +1,16 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { RefreshCw, CircleAlert, Search, CheckCheck, Paperclip, Check, X } from 'lucide-react';
+import {
+  RefreshCw,
+  CircleAlert,
+  Search,
+  CheckCheck,
+  Paperclip,
+  Check,
+  Users,
+  X,
+} from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { get, post, formatDate, formatTime, initials, toTimeInputValue } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
@@ -12,6 +21,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InlineError } from '@/components/ui/InlineError';
 import { leaveLabel } from '@/lib/words';
+import { withMotion } from '@/lib/motion';
 import { Modal } from '@/components/ui/Modal';
 import { LateDecisionModal } from '@/components/hr/LateDecisionModal';
 import { lateDecisionLabels } from '@/lib/attendance-day';
@@ -34,6 +44,30 @@ const requestLabel = (item: any) => {
   if (item.type === 'late') return 'Late arrival';
   return String(item.category || '').replace('Flex start · ', 'Start at ');
 };
+
+/** Others in this queue whose leave overlaps, so two people are not let go by accident. */
+const sameDays = (item: any, items: any[]): string[] =>
+  item.type !== 'leave' || !item.date
+    ? []
+    : [
+        ...new Set<string>(
+          items
+            .filter(
+              (other) =>
+                other.type === 'leave' &&
+                other.date &&
+                other.employee_code !== item.employee_code &&
+                other.date <= (item.end_date || item.date) &&
+                (other.end_date || other.date) >= item.date,
+            )
+            .map((other) => String(other.full_name)),
+        ),
+      ];
+
+const listNames = (names: string[]) =>
+  names.length < 3
+    ? names.join(' and ')
+    : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 
 export default function ApprovalsClient() {
   const { notify, refresh } = useApp();
@@ -169,6 +203,14 @@ export default function ApprovalsClient() {
     late: items.filter((x) => x.type === 'late').length,
   };
 
+  // Called once a decision is saved: the request leaves and the ones below move up.
+  const leaveQueue = (item: any) =>
+    withMotion('queue', () =>
+      setItems((current) =>
+        current.filter((entry) => !(entry.id === item.id && entry.type === item.type)),
+      ),
+    );
+
   const review = async (item: any, decision: string, note: string, extra: any = {}) => {
     if (busy) return;
     setBusy(true);
@@ -176,16 +218,14 @@ export default function ApprovalsClient() {
     setModalError('');
     try {
       await post('/admin/approvals/' + item.type + '/' + item.id, { decision, note, ...extra });
-      setItems((current) =>
-        current.filter((entry) => !(entry.id === item.id && entry.type === item.type)),
-      );
+      leaveQueue(item);
       closeReview();
       await load();
       refresh();
       notify(
         item.full_name +
           '’s ' +
-          item.type +
+          requestLabel(item).toLowerCase() +
           ' request was ' +
           (decision === 'APPROVED' ? 'approved' : 'declined') +
           '.',
@@ -279,6 +319,7 @@ export default function ApprovalsClient() {
               <ApprovalCard
                 key={item.type + '-' + item.id}
                 item={item}
+                sameDays={sameDays(item, items)}
                 onReview={(decision: string) => openReview(item, decision)}
               />
             ))}
@@ -312,6 +353,7 @@ export default function ApprovalsClient() {
           close={closeReview}
           onDone={(decision) => {
             notify(`${reviewing.item.full_name}: ${lateDecisionLabels[decision]}.`);
+            leaveQueue(reviewing.item);
             closeReview();
             void load();
             refresh();
@@ -334,7 +376,15 @@ export default function ApprovalsClient() {
   );
 }
 
-function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: string) => void }) {
+function ApprovalCard({
+  item,
+  sameDays: others,
+  onReview,
+}: {
+  item: any;
+  sameDays: string[];
+  onReview: (decision: string) => void;
+}) {
   const [downloading, setDownloading] = useState(false);
   const { notify } = useApp();
 
@@ -361,7 +411,11 @@ function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: stri
   };
 
   return (
-    <article className={`${styles.request} approval-request`}>
+    <article
+      className={`${styles.request} approval-request`}
+      data-queue-item
+      style={{ '--queue-item': `request-${item.type}-${item.id}` } as React.CSSProperties}
+    >
       <span className="avatar" aria-hidden="true">
         {initials(item.full_name)}
       </span>
@@ -394,6 +448,13 @@ function ApprovalCard({ item, onReview }: { item: any; onReview: (decision: stri
         <p className={styles.reason}>
           {item.reason || (item.type === 'late' ? 'No reason given yet.' : 'No reason given.')}
         </p>
+        {others.length > 0 && (
+          <p className={styles.sameDays}>
+            <Users size={14} aria-hidden="true" />
+            {listNames(others)} {others.length === 1 ? 'has' : 'have'} also asked for leave on some
+            of these days.
+          </p>
+        )}
         <p className={styles.meta}>
           <span>
             Sent{' '}

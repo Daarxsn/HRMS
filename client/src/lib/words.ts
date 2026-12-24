@@ -34,3 +34,7 @@ const LEAVE_NAMES: Record<string, string> = {
 
 /** A leave type in words. One with no name here shows itself rather than pass as another type. */
 export const leaveLabel = (type: string) => LEAVE_NAMES[type] ?? type;
+
+/** A recorded event in words: AUTH_LOGIN_SUCCESS reads "Login success". */
+export const eventLabel = (action: unknown) =>
+  sentence(String(action || 'event').replace(/^AUTH_/, ''));

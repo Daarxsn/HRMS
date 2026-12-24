@@ -5,6 +5,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import { get, todayLocal } from '@/lib/api';
 import { AppContext, type AppContextValue } from '@/lib/app-context';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
+import { setMotionOrigin, withMotion } from '@/lib/motion';
 import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
 import { Toast } from '@/components/ui/Toast';
 import { DatePickerLayer } from '@/components/ui/DatePickerLayer';
@@ -72,7 +73,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const [theme, setTheme] = useState(() => {
+  const [theme, setThemeState] = useState(() => {
     try {
       return localStorage.getItem('hrms-theme') || 'light';
     } catch {
@@ -86,6 +87,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       localStorage.setItem('hrms-theme', theme);
     } catch {}
   }, [theme]);
+
+  // The new theme opens out from the control that was used.
+  const setTheme = (next: string) => {
+    setMotionOrigin(document.activeElement);
+    withMotion('theme', () => {
+      document.documentElement.dataset.theme = next;
+      setThemeState(next);
+    });
+  };
 
   const notify = (message: string, type = 'success') => setToast({ message, type });
 

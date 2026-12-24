@@ -31,6 +31,7 @@ import { useNow } from '@/lib/day-time';
 import { DayLine } from '@/components/ui/DayLine';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PresenceCurve } from './PresenceCurve';
+import { eventLabel } from '@/lib/words';
 import styles from './admin-home.module.css';
 
 // The Overview's entrance plays once per session, not on every return to the page.
@@ -84,13 +85,6 @@ function requestTypeLabel(item: any): string {
   if (item.type === 'correction') return 'Attendance correction';
   if (item.type === 'late') return 'Late arrival';
   return 'Flex start';
-}
-
-function sentenceCase(value: unknown): string {
-  const text = String(value || 'Activity')
-    .replaceAll('_', ' ')
-    .toLowerCase();
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function AdminSelfAttendanceCard() {
@@ -565,7 +559,7 @@ export default function AdminHomeClient() {
               key={item.label}
               className={`${styles.cell} ${item.tone} pulse-cell`}
               href={'/admin/attendance?status=' + item.status}
-              aria-label={'See who is ' + item.label.toLowerCase() + ' today'}
+              title={'See who is ' + item.label.toLowerCase() + ' today'}
             >
               <span className={styles.cellLabel}>
                 {item.label}
@@ -660,11 +654,7 @@ export default function AdminHomeClient() {
                   : 'Your queue is clear.'}
               </p>
             </div>
-            <Link
-              className={styles.headLink}
-              href="/admin/approvals"
-              aria-label="Open review queue"
-            >
+            <Link className={styles.headLink} href="/admin/approvals">
               Open queue <ArrowUpRight size={15} />
             </Link>
           </header>
@@ -746,7 +736,7 @@ export default function AdminHomeClient() {
                 <li key={item.id}>
                   <time>{formatTime(item.created_at)}</time>
                   <span>
-                    <b>{sentenceCase(item.action)}</b>
+                    <b>{eventLabel(item.action)}</b>
                     <small>
                       {item.actor_name || 'System'},{' '}
                       {formatDate(String(item.created_at).slice(0, 10), {

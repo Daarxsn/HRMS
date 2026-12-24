@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Fragment, useState, useEffect, useRef } from 'react';
 import { RefreshCw, CircleAlert, Search, ChevronDown } from 'lucide-react';
 import { get, formatDate, formatTime, indiaDay } from '@/lib/api';
-import { readableIp, sentence } from '@/lib/words';
+import { eventLabel, readableIp, sentence } from '@/lib/words';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
@@ -114,7 +114,7 @@ export default function AuditClient() {
               <option value="ALL">All events</option>
               {events.map((event) => (
                 <option value={event} key={event}>
-                  {eventName(event)}
+                  {eventLabel(event)}
                 </option>
               ))}
             </select>
@@ -150,22 +150,28 @@ export default function AuditClient() {
                   </td>
                 </tr>
               ) : visible.length ? (
-                visible.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      {shortDay(row)}
-                      <small className="table-subline">{formatTime(row.created_at)}</small>
-                    </td>
-                    <td>
-                      <b>{row.actor_name || 'System'}</b>
-                      <small className="table-subline">{row.employee_code || 'Automatic'}</small>
-                    </td>
-                    <td>
-                      <b>{eventName(row.action)}</b>
-                      <Details row={row} />
-                    </td>
-                    <td className={styles.network}>{readableIp(row.ip_address) || '—'}</td>
-                  </tr>
+                visible.map((row, i) => (
+                  <Fragment key={row.id}>
+                    {startsDay(visible, i) && (
+                      <tr className={styles.day}>
+                        <th colSpan={4} scope="colgroup">
+                          {dayName(row)}
+                        </th>
+                      </tr>
+                    )}
+                    <tr>
+                      <td className={styles.when}>{formatTime(row.created_at)}</td>
+                      <td>
+                        <b>{row.actor_name || 'System'}</b>
+                        <small className="table-subline">{row.employee_code || 'Automatic'}</small>
+                      </td>
+                      <td>
+                        <b>{eventLabel(row.action)}</b>
+                        <Details row={row} />
+                      </td>
+                      <td className={styles.network}>{network(row)}</td>
+                    </tr>
+                  </Fragment>
                 ))
               ) : (
                 <tr>
@@ -185,17 +191,18 @@ export default function AuditClient() {
           ) : loadFailed ? (
             <Unavailable />
           ) : visible.length ? (
-            visible.map((row) => (
-              <div className="fx-row" key={'mobile-' + row.id}>
-                <b>{eventName(row.action)}</b>
-                <small className={styles.count}>{formatTime(row.created_at)}</small>
-                <p>
-                  {row.actor_name || 'System'}, {shortDay(row)}
-                </p>
-                <div className={styles.wide}>
-                  <Details row={row} />
+            visible.map((row, i) => (
+              <Fragment key={'mobile-' + row.id}>
+                {startsDay(visible, i) && <h2 className={styles.dayTitle}>{dayName(row)}</h2>}
+                <div className="fx-row">
+                  <b>{eventLabel(row.action)}</b>
+                  <small className={styles.count}>{formatTime(row.created_at)}</small>
+                  <p>{row.actor_name || 'System'}</p>
+                  <div className={styles.wide}>
+                    <Details row={row} />
+                  </div>
                 </div>
-              </div>
+              </Fragment>
             ))
           ) : (
             <p className="table-message">No audit events match this view.</p>
@@ -206,19 +213,72 @@ export default function AuditClient() {
   );
 }
 
-const eventName = (action: unknown) => sentence(String(action || 'event').replace(/^AUTH_/, ''));
-const shortDay = (row: any) =>
-  formatDate(indiaDay(String(row.created_at)), { day: 'numeric', month: 'short' });
+const dayOf = (row: any) => indiaDay(String(row.created_at));
+const startsDay = (rows: any[], i: number) => i === 0 || dayOf(rows[i]) !== dayOf(rows[i - 1]);
+const dayName = (row: any) =>
+  formatDate(dayOf(row), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+/** A confidential report never records where it came from. */
+const network = (row: any) =>
+  row.ip_address === 'REDACTED' ? 'Not recorded' : readableIp(row.ip_address) || '—';
+
+const FACT_NAMES: Record<string, string> = {
+  rememberMe: 'Stay signed in',
+  distance_m: 'Metres from the office',
+  is_anonymous: 'Anonymous',
+  reference_code: 'Reference',
+  recipientCount: 'People told',
+  el_opening_balance: 'Opening earned leave',
+};
+
+/** What was it, then when, then the rest: the store keeps these in no particular order. */
+const FACT_ORDER = [
+  'title',
+  'type',
+  'category',
+  'status',
+  'decision',
+  'date',
+  'from',
+  'to',
+  'days',
+];
+const factRank = (key: string) => FACT_ORDER.indexOf(key) + 1 || FACT_ORDER.length + 1;
+
+/** One recorded value in words. The full record keeps lists and nested values as they were stored. */
+const factValue = (value: unknown): string => {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (Array.isArray(value) && value.every((part) => typeof part !== 'object'))
+    return value
+      .map((part) => sentence(String(part).replace(/([a-z])([A-Z])/g, '$1_$2')))
+      .join(', ');
+  if (typeof value === 'object') return JSON.stringify(value);
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return formatDate(text);
+  if (/^[A-Z]{5,}$|^[A-Z]+(_[A-Z]+)+$/.test(text)) return sentence(text);
+  return text;
+};
+
+/** Nothing to tell: no value, an empty list, or a count of none. */
+const isBlank = (value: unknown) =>
+  value === null ||
+  value === undefined ||
+  value === '' ||
+  value === 0 ||
+  (typeof value === 'object' && Object.keys(value as object).length === 0);
 
 /** The recorded facts in words. Long ones, and record ids, open on request so nothing is left out. */
 function Details({ row }: { row: any }) {
-  const facts = Object.entries(row.details || {}).map(([key, value]): [string, string] => [
-    sentence(key.replace(/([a-z])([A-Z])/g, '$1_$2')),
-    typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '—'),
-  ]);
+  const recorded = Object.entries(row.details || {}).sort(([a], [b]) => factRank(a) - factRank(b));
+  const name = (key: string) =>
+    FACT_NAMES[key] || sentence(key.replace(/([a-z])([A-Z])/g, '$1_$2'));
+  const facts = recorded.map(([key, value]): [string, string] => [name(key), factValue(value)]);
   if (row.entity_id) facts.push([`${sentence(row.entity_type || 'record')} id`, row.entity_id]);
   if (!facts.length) return null;
-  const readable = facts.filter(([key, value]) => !/ id$/i.test(key) && value.length <= 60);
+  const readable = recorded
+    .filter(([key, value]) => !isBlank(value) && !/id$/i.test(key))
+    .map(([key, value]): [string, string] => [name(key), factValue(value)])
+    .filter(([, value]) => value.length <= 60);
   return (
     <details className={styles.details}>
       <summary>
