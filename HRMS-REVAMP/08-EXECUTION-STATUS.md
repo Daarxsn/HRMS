@@ -1,89 +1,49 @@
 # 08 — Execution status
 
-Statuses use the §23 vocabulary. Nothing is marked complete without evidence.
+Last updated: 24 December 2026, branch `ui-premium` (local, not pushed, not live).
+
+Statuses follow the directive: Not Started, In Progress, Blocked, Implemented, Under Verification,
+Verified, Completed. Nothing is marked complete without evidence. "Verified" here means checked by
+the agent that built it. Independent review has not happened.
 
 | Stage | Status | Evidence |
 |---|---|---|
-| **01 — Discovery & baseline** | **Implemented** | `01-BASELINE-AUDIT.md`, `06-SCREEN-INVENTORY.md`. Read-only; no code changed. |
-| **02 — Creative direction & UX architecture** | **Under verification** | `02-CREATIVE-DIRECTION.md` + prototype artifact. Three concepts built and scored; C recommended. Awaiting your approval of the direction and the accent ruling. |
-| **03 — Design system & motion laboratory** | **Under verification** | `04-DESIGN-SYSTEM.md`, `05-MOTION-SYSTEM.md`. Scales measured from 27,241 lines of real CSS and derived; motion system specified CSS-only, no dependency needed. Not yet implemented in code. |
-| 04 — Complete product design | Not started | |
-| 05 — Production engineering | Not started | |
-| 06 — Cinematic integration | Not started | |
-| 07 — Independent QA & hardening | Not started | Requires a reviewer who is not the implementing agent (§26). |
-| 08 — Handover & release | Not started | |
+| 01 Discovery and baseline | Completed | `01-BASELINE-AUDIT.md`, `06-SCREEN-INVENTORY.md` |
+| 02 Creative direction | Completed | `02-CREATIVE-DIRECTION.md`; the owner chose Concept C, Falchion Command, and red for actions |
+| 03 Design system and motion | Verified | `04`, `05`; `client/src/app/system.css`, `client/src/lib/motion.ts`, laboratory at `/admin/lab` (development only) |
+| 04 Product design, every screen | Verified | 11 employee and 18 admin views, photographed in both themes |
+| 05 Production engineering | Verified | Commits `de81161`, `06573fc`, `3c61455` and the one after it |
+| 06 Showcase film | Not Started | Comes after the owner has seen the app (directive, section 29) |
+| 07 Independent QA | Not Started | Needs a reviewer who did not build it |
+| 08 Release | Awaiting Approval | Nothing goes to `main` without the owner saying so |
 
----
+## Last work package: closing the audit gaps
 
-## Decision 1 — Sequencing against the 21 December go-live
+| Gap found | What was done |
+|---|---|
+| Opening a person reloaded the list and lost the search | The list lives in `admin/team/layout.tsx`; the photo travels into the record |
+| One failing page took down the whole app | `error.tsx` in both route groups keeps the menu working |
+| Nothing said the device was offline | `ConnectionNotice` |
+| No view of who was in on which day | Attendance map in Reports, from data already loaded |
+| Clashing leave was easy to approve by accident | Requests names others asking for the same days, among requests still waiting |
+| Audit trail showed raw codes | Plain words, one heading a day |
+| Theme, segments, tabs and queue jumped | They move, and do not when less motion is asked for |
+| Leave, Work from home and admin attendance shifted while loading | Layout shift is now 0, 0 and 0.001 |
+| Admin phone bar showed unread notifications as waiting requests | Number removed from Requests |
+| Unread notifications were shown only by colour | Spoken as well |
+| About 800 lines of unused shared styles | Removed |
 
-**The conflict, stated plainly.** Go-live is **Monday 21 December**. This was written on
-**Saturday 19 December**. Sunday is a non-working day under the company's own Mon–Sat policy, so
-there is roughly **one working day** left. The directive is an eight-stage programme whose Stage
-02 alone requires three distinct creative concepts with comparable prototypes across seven
-screens in two themes.
+## Known and not fixed
 
-It cannot be delivered before Monday, and a partial delivery is worse than none: the current code
-is verified (79 + 15 tests, 32/33 e2e, zero contrast violations) and the launch depends on that
-verification holding.
+- Main content appears at 2.5 to 2.8 s on a slowed phone for some admin pages; the target is 2.5 s.
+  The limit is downloading the scripts on a first visit.
+- Google's sign-in script loads on every page, not only the sign-in page.
+- The clash note in Requests does not know about leave that is already approved.
+- Travelling marks need a recent browser. Older ones show the same marks without the movement.
 
-Three honest options:
+## Next
 
-**A — Transform after launch (recommended).** Ship Monday on the verified build. Begin Stage 02
-immediately afterwards, on a branch, with the benchmark (`NewUI` task T-33, never started)
-feeding the creative direction. T-33 exists precisely to inform this, and designing "premium"
-without it is guesswork.
-
-**B — A contained token pass before launch.** Spacing, shadow, type scale and icon sizing — the
-dimensions the earlier audit explicitly left unmeasured, and genuinely what separates "consistent"
-from "premium". Token-level only, no restructuring. Still requires a full re-verification cycle
-including the ~8-minute contrast scan, and still carries real risk one day out.
-
-**C — Start full transformation now.** Not recommended. It would put an unverified UI into
-Monday's launch.
-
-**Blocked until this is decided**, because it determines whether Stage 02 output targets a
-pre-launch or post-launch branch.
-
-## Decision 2 — The brand guidelines PDF
-
-`client/FX Brand Guidelines.pdf` could not be read: subset font encoding defeats text extraction
-and `pdftoppm` is not installed. §7.1 makes official brand documentation authoritative, so §7
-cannot be signed off until its contents are known.
-
-The palette has been verified against the official SVG assets and the implemented `--fx-*` tokens
-instead, and they agree on gold `#daaf51` and charcoal `#111111`. **Needed:** either the official
-palette, type scale and logo rules confirmed in text, or authorization to install a PDF renderer.
-
-## Decision 3 — Dependencies (§22) — partly resolved
-
-**Resolved:** the motion system is specified CSS/SVG-only and needs nothing new. It covers every
-item in §13.1 and §13.2 except shared-element transitions. See `05-MOTION-SYSTEM.md`.
-
-**Still open:** charts, shared-element transitions, and 3D.
-
-No motion library is installed. Scope beyond CSS/SVG motion requires new dependencies, which §22
-classes as requiring explicit approval:
-
-| Need | Dependency | Cost |
-|---|---|---|
-| Layout / shared-element / spring motion | Framer Motion (~35 kB gz) | Moderate |
-| Charts (§12.12) | A charting library | Moderate; none installed today |
-| 3D (§14.4) | Three.js + R3F (~150 kB+ gz) | Heavy; tension with §20.2 |
-| HyperFrames (§14) | **Not present in this repository** | Recorded as a limitation per §14 |
-
-§4.4 ranks performance above cinematic effects, and §20.2 forbids continuous decorative motion on
-routine screens. Level C therefore belongs in the §29 showcase, not in operational routes.
-
----
-
-## What has been done, and what has not
-
-**Done:** Stage 01 in full — technical discovery, documentation review with independent
-verification, 28-route inventory, component gap analysis, protected-functionality contract,
-verified quality baseline, capability assessment.
-
-**Not done, and not claimed:** no creative concepts, no prototypes, no design system work, no
-screen designs, no implementation, no motion, no cinematic production, no showcase. Per §31 the
-work does not stop at planning — but per §22 Stage 02 needs the decisions above first, and
-"absence of approval is not authorization".
+1. Owner looks at the branch.
+2. Independent review.
+3. Release, when the owner says so.
+4. Showcase film.

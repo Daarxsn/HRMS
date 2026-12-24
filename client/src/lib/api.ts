@@ -17,6 +17,20 @@ const getEnvApiUrl = () => {
 export const apiBase = (getEnvApiUrl() || '/api').replace(/\/$/, '');
 export const assetUrl = (path: string) => `${apiBase}${path.startsWith('/') ? path : `/${path}`}`;
 
+/** The session check the page itself started (app/layout.tsx). Used once; later checks ask again. */
+function takeEarlySession(path: string, signal?: AbortSignal | null): Promise<Response> | null {
+  const page = globalThis as { fxSession?: Promise<Response> };
+  if (path !== '/auth/me' || !page.fxSession) return null;
+  const early = page.fxSession;
+  delete page.fxSession;
+  return Promise.race([
+    early,
+    new Promise<never>((_, reject) =>
+      signal?.addEventListener('abort', () => reject(new DOMException('Timed out', 'AbortError'))),
+    ),
+  ]);
+}
+
 export async function request(path: string, options: RequestOptions = {}): Promise<any> {
   const headers = new Headers(options.headers || {});
   const hasJsonBody = Boolean(options.body) && !(options.body instanceof FormData);
@@ -29,13 +43,14 @@ export async function request(path: string, options: RequestOptions = {}): Promi
   const authEndpoint = /^\/auth\/(me|google|demo|logout)(?:\/|$)/.test(normalizedPath);
 
   try {
-    const response = await fetch(`${apiBase}${normalizedPath}`, {
-      ...options,
-      headers,
-      credentials: 'include',
-      cache: options.cache || 'no-store',
-      signal: options.signal || controller?.signal,
-    });
+    const response = await (takeEarlySession(normalizedPath, controller?.signal) ??
+      fetch(`${apiBase}${normalizedPath}`, {
+        ...options,
+        headers,
+        credentials: 'include',
+        cache: options.cache || 'no-store',
+        signal: options.signal || controller?.signal,
+      }));
 
     const type = response.headers.get('content-type') || '';
     if (!response.ok) {

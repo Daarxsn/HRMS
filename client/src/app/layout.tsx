@@ -3,6 +3,7 @@ import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import React from 'react';
 import './globals.css';
 import './system.css';
+import { apiBase } from '@/lib/api';
 import { AppProviders } from './providers';
 
 // Built into the site when it is compiled, so staff browsers never call Google for them.
@@ -31,9 +32,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="icon" href="/falchion-xeniaa-mark.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/falchion-xeniaa-mark.svg" />
         <link rel="manifest" href="/manifest.webmanifest" />
+        {/* The theme before the first paint, and the session check started while the scripts are still
+            arriving. lib/api.ts picks up the answer, so it is one request, only earlier. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{document.documentElement.dataset.theme=localStorage.getItem("hrms-theme")||"light";}catch{document.documentElement.dataset.theme="light";}`,
+            __html: `try{document.documentElement.dataset.theme=localStorage.getItem("hrms-theme")||"light";}catch{document.documentElement.dataset.theme="light";}${apiBase === '/api' ? 'try{window.fxSession=fetch("/api/auth/me",{credentials:"include",cache:"no-store",headers:{Accept:"application/json"}});window.fxSession.catch(function(){});}catch{}' : ''}`,
           }}
         />
       </head>
