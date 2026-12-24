@@ -395,7 +395,8 @@ export default function AdminHomeClient() {
   const adminGreeting =
     adminHour < 12 ? 'Good morning' : adminHour < 17 ? 'Good afternoon' : 'Good evening';
 
-  const presentPct = stats.employees ? Math.round((stats.present / stats.employees) * 100) : 0;
+  const inOffice = stats.inOffice ?? stats.present;
+  const officePct = stats.employees ? Math.round((inOffice / stats.employees) * 100) : 0;
   const exits: any[] = data?.temporaryExits || [];
   const headcount = stats.employees || 0;
   const presentCount = stats.present || 0;
@@ -522,8 +523,8 @@ export default function AdminHomeClient() {
           {[
             {
               label: 'In office',
-              value: stats.present,
-              meta: `${presentPct}% of ${headcount} people`,
+              value: inOffice,
+              meta: `${officePct}% of ${headcount} people`,
               icon: Fingerprint,
               tone: styles.toneGreen,
               status: 'PRESENT',
@@ -531,7 +532,7 @@ export default function AdminHomeClient() {
             {
               label: 'Remote',
               value: stats.approvedWfh,
-              meta: 'Approved WFH',
+              meta: 'Working from home',
               icon: House,
               tone: styles.toneNeutral,
               status: 'WFH',

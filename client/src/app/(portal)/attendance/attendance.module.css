@@ -43,7 +43,7 @@
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -180,4 +180,19 @@
   margin: 10px 0;
   color: var(--ui-text);
   overflow-wrap: anywhere;
+}
+
+/* Two short actions share one line on phones. */
+@media (max-width: 720px) {
+  .titleActions.titleActions {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+  }
+
+  .titleActions.titleActions > button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
 }

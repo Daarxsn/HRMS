@@ -9,12 +9,10 @@ import {
   Check,
   CircleAlert,
   Clock3,
-  Fingerprint,
   FileText,
   House,
   LogIn,
   LogOut,
-  MapPin,
   Megaphone,
   RefreshCw,
   ShieldCheck,
@@ -40,10 +38,32 @@ function weekDaysFor(date: string) {
     d.setUTCDate(base.getUTCDate() + i);
     return {
       date: d.toISOString().slice(0, 10),
-      label: ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i],
-      working: true,
+      label: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i],
+      working: i < 6, // Monday to Saturday
     };
   });
+}
+
+type WeekDay = {
+  date: string;
+  row?: any;
+  holidayName?: string;
+  fixedHoliday: boolean;
+  isCurrent: boolean;
+};
+
+/** One word and one colour for a day in the week strip. */
+function dayState({ date, row, fixedHoliday, isCurrent }: WeekDay): [string, string] {
+  if (row?.check_in_at) {
+    if (row.status === 'LATE_ENTRY') return ['Late', styles.dotLate];
+    if (row.check_out_at) return ['Done', styles.dotDone];
+    return isCurrent ? ['In', styles.dotDone] : ['No out', styles.dotLate];
+  }
+  if (fixedHoliday) return ['Holiday', styles.dotAway];
+  if (row?.status === 'ON_LEAVE') return ['Leave', styles.dotAway];
+  if (isCurrent) return ['Today', styles.dotNone];
+  if (row?.status === 'ABSENT') return ['Absent', styles.dotAbsent];
+  return [date < today ? 'None' : '–', styles.dotNone];
 }
 
 export default function EmployeeHomeClient() {
@@ -189,6 +209,9 @@ export default function EmployeeHomeClient() {
     (item) =>
       item.status === 'APPROVED' && String(item.request_date).slice(0, 7) === today.slice(0, 7),
   ).length;
+  const shared = balance.find((b) => b.type === 'CASUAL');
+  // Sunday only appears when it matters: today, or a day somebody worked.
+  const weekStrip = weekProgress.filter((day, i) => i < 6 || day.isCurrent || day.row?.check_in_at);
   const nextHoliday = calendarHolidays.find((item) => item.date > today);
   const unread = Number(notifications?.unread || 0);
   const latestAnnouncement =
@@ -362,12 +385,7 @@ export default function EmployeeHomeClient() {
       : checkedIn
         ? { label: 'Checked in', tone: styles.active }
         : { label: 'Not checked in', tone: styles.pending };
-  const workingDays = week.filter((d) => d.working).length;
-  const clock = new Intl.DateTimeFormat('en-IN', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
-  }).format(time);
+  const workingDays = weekProgress.filter((day) => day.working).length;
   const plural = (n: number) => (n === 1 ? '' : 's');
   const attention: { href: string; icon: typeof Bell; title: string; detail: string }[] = [];
   if (pendingLeave)
@@ -393,7 +411,7 @@ export default function EmployeeHomeClient() {
     });
 
   return (
-    <>
+    <div className={styles.home}>
       {error && (
         <div className="employee-page-error" role="alert">
           <CircleAlert size={16} />
@@ -409,175 +427,150 @@ export default function EmployeeHomeClient() {
           </button>
         </div>
       )}
-      <PageTitle
-        eyebrow={formatDate(today, {
-          weekday: 'long',
-          day: '2-digit',
-          month: 'long',
-          year: 'numeric',
-        }).toUpperCase()}
-        title={`${greeting}, ${name}.`}
-      />
-      <div
-        className={`${styles.mobileQuickActions} employee-mobile-quick-actions`}
-        aria-label="Quick actions"
+      <section
+        className={`${styles.hero} employee-attendance-hero`}
+        aria-label="Today’s attendance"
       >
-        <Link href="/attendance">
-          <Fingerprint size={17} />
-          <span>Attendance</span>
-        </Link>
-        <Link href="/leave">
-          <CalendarDays size={17} />
-          <span>Leave</span>
-        </Link>
-        {wfhData.enabled && (
-          <Link href="/wfh">
-            <House size={17} />
-            <span>WFH</span>
-          </Link>
-        )}
-        <Link href="/notifications">
-          <Bell size={17} />
-          <span>Alerts{unread > 0 ? <i>{unread > 9 ? '9+' : unread}</i> : null}</span>
-        </Link>
-      </div>
-      <section className={`${styles.dayHero} day-hero`}>
-        <div className="hero-text">
-          <div className="hero-kicker">
-            <span className="hero-sun">
-              <Sun size={15} />
-            </span>{' '}
-            {holiday ? 'A DAY SET ASIDE TO PAUSE' : 'YOUR WORKDAY, AT A GLANCE'}
-          </div>
-          <h2>
-            {holiday
-              ? 'Enjoy ' + holiday.name + '.'
-              : todayRow?.check_in_at
-                ? todayRow.check_out_at
-                  ? 'Day wrapped up.'
-                  : 'You’re in for the day.'
-                : 'Ready when you are.'}
-          </h2>
-          <p>
-            {holiday
-              ? holiday.name +
-                ' is on the company holiday calendar. Attendance isn’t expected today.'
-              : todayRow?.check_in_at
-                ? 'You checked in at ' +
-                  formatTime(todayRow.check_in_at) +
-                  '. Your day is yours to focus on.'
-                : remoteCheckInAvailable
-                  ? 'WFH access is enabled. Check in remotely without GPS, office Wi-Fi, or office geofencing.'
-                  : 'Check in when you arrive. Office attendance uses the office geofence or approved office network.'}
-          </p>
-          <div className="hero-actions">
-            {holiday ? (
-              <Link className="button button-light" href="/calendar">
-                <CalendarDays size={16} /> View holiday calendar <ArrowRight size={16} />
-              </Link>
-            ) : todayRow?.check_in_at ? (
-              <Link className="button button-light" href="/attendance">
-                {todayRow.check_out_at ? 'Review today' : 'Check out when you leave'}
-                <ArrowRight size={16} />
-              </Link>
-            ) : (
-              <Link className="button button-light" href="/attendance">
-                <LogIn size={16} /> {remoteCheckInAvailable ? 'Check in remotely' : 'Check in'}{' '}
-                <ArrowRight size={16} />
-              </Link>
-            )}
-            <span className="hero-time">
-              {new Intl.DateTimeFormat('en-IN', {
-                hour: 'numeric',
-                minute: '2-digit',
-                timeZone: 'Asia/Kolkata',
-              }).format(time)}{' '}
-              IST
+        <PageTitle
+          eyebrow={formatDate(today, {
+            weekday: 'long',
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+          }).toUpperCase()}
+          title={`${greeting}, ${name}.`}
+        />
+        <div className={styles.duty}>
+          <div className={styles.dutyCopy}>
+            <span className={`${styles.status} ${status.tone}`}>
+              <i aria-hidden="true" /> {status.label}
             </span>
-          </div>
-        </div>
-        {/* Decorative date tile: today's full date is already in the page header, so keep it out of the accessibility tree. */}
-        <div className="hero-art" aria-hidden="true">
-          <div className="hero-date">
-            <span>
-              {new Intl.DateTimeFormat('en-IN', {
-                weekday: 'short',
-                timeZone: 'Asia/Kolkata',
-              }).format(time)}
-            </span>
-            <b>
-              {new Intl.DateTimeFormat('en-IN', {
-                day: '2-digit',
-                timeZone: 'Asia/Kolkata',
-              }).format(time)}
-            </b>
-            <small>
-              {new Intl.DateTimeFormat('en-IN', {
-                month: 'short',
-                timeZone: 'Asia/Kolkata',
-              }).format(time)}
-            </small>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="hero-pulse-strip hero-pulse-interactive"
-          onClick={() => setTodayOpen(true)}
-          aria-label="Today's pulse - Open today attendance details"
-        >
-          <div className="hero-pulse-status">
-            <span className="hero-pulse-live">
-              <i className="pulse-dot" /> TODAY&apos;S PULSE
-            </span>
-            <b>
-              {todayRow?.check_in_at
-                ? todayRow.check_out_at
-                  ? 'Day complete'
-                  : 'In progress'
-                : holiday
-                  ? 'Holiday'
-                  : 'Ready to begin'}
-            </b>
-            <small>
+            <h2>
+              {holiday
+                ? `Enjoy ${holiday.name}.`
+                : checkedIn
+                  ? checkedOut
+                    ? 'You’re done for today.'
+                    : 'You’re in for the day.'
+                  : 'Ready when you are.'}
+            </h2>
+            <p>
               {holiday
                 ? 'No attendance is expected today.'
-                : todayRow?.check_in_at
-                  ? 'Your workday is underway.'
-                  : 'Your next step is one tap away.'}
-            </small>
+                : checkedOut
+                  ? `In at ${formatTime(todayRow.check_in_at)}, out at ${formatTime(todayRow.check_out_at)}.`
+                  : checkedIn
+                    ? `Checked in at ${formatTime(todayRow.check_in_at)}. Check out when you finish.`
+                    : remoteCheckInAvailable
+                      ? 'You can check in from home today.'
+                      : 'Check in when you reach the office. Your location is checked once.'}
+            </p>
+            {punchStage && (
+              <small className={styles.stage} role="status" aria-live="polite">
+                {punchStage}
+              </small>
+            )}
+            {punchError && (
+              <div className="inline-alert alert-error" role="alert">
+                <CircleAlert size={16} />
+                {punchError}
+                <button type="button" onClick={() => setPunchError('')} aria-label="Dismiss">
+                  <X size={14} />
+                </button>
+              </div>
+            )}
           </div>
-          <div className="hero-pulse-stat">
-            <small>LEAVE</small>
-            <b>
-              {earned?.remaining ?? '—'} <em>days</em>
-            </b>
+          <div className={styles.dutyAction}>
+            {holiday ? (
+              <Link className="button button-soft" href="/calendar">
+                <CalendarDays size={17} /> View calendar
+              </Link>
+            ) : checkedOut ? (
+              <span className={styles.done}>
+                <Check size={18} /> Checked out
+              </span>
+            ) : (
+              <Button
+                className={styles.punch}
+                loading={punchBusy}
+                icon={checkedIn ? LogOut : LogIn}
+                onClick={() => quickPunch(checkedIn ? 'check-out' : 'check-in')}
+              >
+                {checkedIn
+                  ? 'Check out'
+                  : remoteCheckInAvailable
+                    ? 'Check in remotely'
+                    : 'Check in'}
+              </Button>
+            )}
+            {!holiday && !checkedIn && remoteCheckInAvailable && (
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => quickPunch('check-in', 'OFFICE')}
+                disabled={punchBusy}
+              >
+                At the office? Check in with office verification
+              </button>
+            )}
+            <div className={styles.dutyMeta}>
+              {!holiday && !checkedIn && <span>Report time · 9:00–9:30 AM</span>}
+              <button type="button" className="text-link" onClick={() => setTodayOpen(true)}>
+                Today’s details
+              </button>
+            </div>
           </div>
-          <div className="hero-pulse-stat">
-            <small>WEEK</small>
-            <b>
-              {completedDays}
-              <em> / {week.filter((d) => d.working).length}</em>
-            </b>
+        </div>
+      </section>
+      <section className={styles.cluster} aria-label="Your week and balances">
+        <div className={styles.week}>
+          <div className={styles.weekHead}>
+            <h2>This week</h2>
+            <p>
+              {completedDays} of {workingDays} days complete
+            </p>
           </div>
-          <div className="hero-pulse-stat">
-            <small>NEXT HOLIDAY</small>
-            <b>
-              {nextHoliday
-                ? formatDate(nextHoliday.date, { day: 'numeric', month: 'short' })
-                : 'Clear'}
-            </b>
-          </div>
-        </button>
-        <div className="hero-bottom">
-          <span>
-            {remoteCheckInAvailable ? <House size={14} /> : <MapPin size={14} />}{' '}
-            {remoteCheckInAvailable
-              ? 'WFH access enabled · remote check-in available'
-              : 'Falchion Xeniaa · Pune HQ'}
-          </span>
-          <span>
-            Mon–Sat <b>·</b> Report by 9:30 AM
-          </span>
+          <ol className={styles.days}>
+            {weekStrip.map((day) => {
+              const [word, dot] = dayState(day);
+              return (
+                <li
+                  key={day.date}
+                  className={day.isCurrent ? styles.dayToday : undefined}
+                  aria-current={day.isCurrent ? 'date' : undefined}
+                >
+                  <span>{day.label}</span>
+                  <b>{Number(day.date.slice(8))}</b>
+                  <small>
+                    <i className={dot} aria-hidden="true" />
+                    {word}
+                  </small>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+        <div className={styles.readings}>
+          <Link className={styles.cell} href="/leave">
+            <span>Casual + sick</span>
+            <b>{shared?.remaining ?? '—'}</b>
+            <small>days left</small>
+          </Link>
+          <Link className={styles.cell} href="/leave">
+            <span>Earned leave</span>
+            <b>{earned?.remaining ?? '—'}</b>
+            <small>days left</small>
+          </Link>
+          {wfhData.enabled && (
+            <Link className={styles.cell} href="/wfh">
+              <span>WFH used</span>
+              <b>
+                {approvedWfhThisMonth}
+                <em>/{wfhData.monthlyCap}</em>
+              </b>
+              <small>this month</small>
+            </Link>
+          )}
         </div>
       </section>
       {todayOpen && (
@@ -610,92 +603,6 @@ export default function EmployeeHomeClient() {
           </div>
         </Card>
       )}
-      <Card className={`${styles.today} overview-attendance-card`}>
-        <div className="overview-attendance-copy">
-          <span className={`${styles.status} ${status.tone}`}>
-            <i aria-hidden="true" /> {status.label}
-          </span>
-          <h2>
-            {holiday
-              ? `Enjoy ${holiday.name}.`
-              : checkedIn
-                ? checkedOut
-                  ? 'Today is complete'
-                  : 'You are checked in'
-                : 'Ready to check in'}
-          </h2>
-          <p>
-            {holiday
-              ? 'No attendance action is expected today.'
-              : checkedIn
-                ? checkedOut
-                  ? 'Your attendance entry is complete for today.'
-                  : `Checked in at ${formatTime(todayRow.check_in_at)}. Check out when you finish.`
-                : remoteCheckInAvailable
-                  ? 'WFH access is enabled. Start remotely without office location verification.'
-                  : 'Office check-in verifies your location once.'}
-          </p>
-          {punchStage && (
-            <small className="attendance-progress" role="status" aria-live="polite">
-              {punchStage}
-            </small>
-          )}
-          {punchError && (
-            <div className="inline-alert alert-error">
-              <CircleAlert size={16} />
-              {punchError}
-              <button type="button" onClick={() => setPunchError('')} aria-label="Dismiss">
-                <X size={14} />
-              </button>
-            </div>
-          )}
-          <div className={styles.meta}>
-            <span>
-              <b>{earned?.remaining ?? '—'}</b> earned leave left
-            </span>
-            <span>
-              <b>
-                {completedDays}/{workingDays}
-              </b>{' '}
-              days this week
-            </span>
-            <span>{clock} IST</span>
-            <button type="button" className={styles.metaLink} onClick={() => setTodayOpen(true)}>
-              Today’s details
-            </button>
-          </div>
-        </div>
-        <div className="overview-attendance-action">
-          {holiday ? (
-            <Link className="button button-soft" href="/calendar">
-              View calendar
-            </Link>
-          ) : checkedIn && !checkedOut ? (
-            <Button loading={punchBusy} icon={LogOut} onClick={() => quickPunch('check-out')}>
-              Check out
-            </Button>
-          ) : checkedOut ? (
-            <span className="overview-attendance-done">
-              <Check size={16} /> Checked out
-            </span>
-          ) : (
-            <Button loading={punchBusy} icon={LogIn} onClick={() => quickPunch('check-in')}>
-              {remoteCheckInAvailable ? 'Check in remotely' : 'Check in'}
-            </Button>
-          )}
-          {!holiday && !checkedIn && remoteCheckInAvailable && (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => quickPunch('check-in', 'OFFICE')}
-              disabled={punchBusy}
-            >
-              At the office? Check in with office verification
-            </button>
-          )}
-          <span className="report-window">Report time · 9:00–9:30 AM</span>
-        </div>
-      </Card>
       <section className={`${styles.actionCenter} employee-action-center`}>
         <Card className="action-center-card">
           <CardHeading
@@ -773,49 +680,7 @@ export default function EmployeeHomeClient() {
           )}
         </Card>
       </section>
-      {!holiday && (
-        <div className="mobile-attendance-dock" aria-label="Quick attendance action">
-          <div className="mobile-attendance-dock-status">
-            <span className="pulse-dot" />
-            <span>
-              <b>
-                {todayRow?.check_in_at
-                  ? todayRow.check_out_at
-                    ? 'Attendance complete'
-                    : 'Currently checked in'
-                  : 'Not checked in'}
-              </b>
-              <small>
-                {todayRow?.check_in_at ? formatTime(todayRow.check_in_at) : 'Ready when you arrive'}
-              </small>
-            </span>
-          </div>
-          {todayRow?.check_in_at && !todayRow?.check_out_at ? (
-            <Button
-              size="small"
-              onClick={() => quickPunch('check-out')}
-              loading={punchBusy}
-              icon={LogOut}
-            >
-              Check out
-            </Button>
-          ) : todayRow?.check_out_at ? (
-            <Link className="mobile-attendance-dock-link" href="/attendance">
-              Review
-            </Link>
-          ) : (
-            <Button
-              size="small"
-              onClick={() => quickPunch('check-in')}
-              loading={punchBusy}
-              icon={LogIn}
-            >
-              Check in
-            </Button>
-          )}
-        </div>
-      )}
-    </>
+    </div>
   );
 }
 

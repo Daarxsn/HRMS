@@ -24,6 +24,10 @@ const workedMinutes = (r: any) =>
       30,
   );
 
+// An absent day has no hours; only an open check-in is still in progress.
+const workedLabel = (r: any) =>
+  r.check_out_at ? formatMinutes(workedMinutes(r)) : r.check_in_at ? 'In progress' : '—';
+
 const LEAVE_LABELS: Record<string, string> = {
   CASUAL: 'Casual + sick',
   SICK: 'Casual + sick',
@@ -245,11 +249,7 @@ export default function ReportsClient() {
         }),
         check_in_at: formatTime(r.check_in_at),
         check_out_at: formatTime(r.check_out_at),
-        worked: r.check_out_at
-          ? formatMinutes(workedMinutes(r))
-          : r.check_in_at
-            ? 'In progress'
-            : '—',
+        worked: workedLabel(r),
         status: r.status || '—',
         late_review: r.late_review,
       }));
@@ -704,7 +704,7 @@ export default function ReportsClient() {
                     </td>
                     <td>{formatTime(r.check_in_at)}</td>
                     <td>{formatTime(r.check_out_at)}</td>
-                    <td>{r.check_out_at ? formatMinutes(workedMinutes(r)) : 'In progress'}</td>
+                    <td>{workedLabel(r)}</td>
                     <td>
                       <StatusPill value={r.status} />
                       {r.late_review && (
@@ -765,7 +765,7 @@ export default function ReportsClient() {
                 </span>
                 <span>
                   <small>WORKED</small>
-                  <b>{row.check_out_at ? formatMinutes(workedMinutes(row)) : 'In progress'}</b>
+                  <b>{workedLabel(row)}</b>
                 </span>
               </div>
             </Card>

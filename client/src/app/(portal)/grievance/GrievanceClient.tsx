@@ -76,7 +76,7 @@ export function GrievancePage() {
           <div className="eyebrow" style={{ color: 'var(--ui-accent-text)' }}>
             SECURITY · POSH & WHISTLEBLOWER CHANNELS
           </div>
-          <h1>Speak up with cryptographic trust.</h1>
+          <h1>Speak up safely.</h1>
           <p>
             Falchion Xeniaa is committed to an ethical, safe, and transparent workplace. Submit
             confidential concerns directly to the Internal Complaints Committee (ICC) or HR
@@ -151,7 +151,7 @@ export function GrievancePage() {
               </div>
               <p
                 style={{
-                  fontSize: '13px',
+                  fontSize: '14px',
                   color: 'var(--color-text-muted, #777)',
                   marginBottom: '20px',
                 }}
@@ -249,7 +249,7 @@ export function GrievancePage() {
                 </label>
                 <p
                   style={{
-                    fontSize: '12px',
+                    fontSize: '13px',
                     color: 'var(--color-text-muted, #666)',
                     margin: '6px 0 0 28px',
                   }}
@@ -350,7 +350,7 @@ export function GrievancePage() {
                 >
                   <b
                     style={{
-                      fontSize: '13px',
+                      fontSize: '14px',
                       display: 'block',
                       marginBottom: '4px',
                       color: 'var(--fx-red, #931314)',
@@ -358,7 +358,7 @@ export function GrievancePage() {
                   >
                     ICC / HR Case Notes:
                   </b>
-                  <p style={{ margin: 0, fontSize: '13px', whiteSpace: 'pre-wrap' }}>
+                  <p style={{ margin: 0, fontSize: '14px', whiteSpace: 'pre-wrap' }}>
                     {trackedRecord.resolution_notes}
                   </p>
                   {trackedRecord.resolved_at && (
@@ -370,7 +370,7 @@ export function GrievancePage() {
               ) : (
                 <p
                   style={{
-                    fontSize: '13px',
+                    fontSize: '14px',
                     color: 'var(--color-text-muted, #777)',
                     fontStyle: 'italic',
                     margin: 0,

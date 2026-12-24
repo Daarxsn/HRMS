@@ -12,3 +12,18 @@
 .policyList {
   display: grid;
 }
+
+/* One swipeable row on phones, so the first policy is not a screen further down. */
+@media (max-width: 720px) {
+  .filterBar {
+    flex-wrap: nowrap;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .filterBar > button {
+    flex: none;
+  }
+}

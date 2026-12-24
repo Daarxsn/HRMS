@@ -2032,6 +2032,10 @@ try {
   assert.equal(dashboard.response.status, 200);
   assert.ok(dashboard.data.stats);
   assert.equal(Number.isInteger(dashboard.data.stats.employees), true);
+  assert.ok(
+    dashboard.data.stats.inOffice <= dashboard.data.stats.present,
+    'In office must never count more people than are present.',
+  );
 
   let googleLoginResponse;
   for (let attempt = 0; attempt < 11; attempt += 1) {

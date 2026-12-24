@@ -139,10 +139,7 @@ export function EmployeePoliciesPage() {
 
         {/* Category Filter Chips */}
         {!loading && categories.length > 1 && (
-          <div
-            className={styles.filterBar}
-            style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '16px 0 20px' }}
-          >
+          <div className={styles.filterBar}>
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -220,7 +217,7 @@ export function EmployeePoliciesPage() {
                         display: 'flex',
                         gap: '16px',
                         flexWrap: 'wrap',
-                        fontSize: '12px',
+                        fontSize: '13px',
                         color: 'var(--color-text-muted, #777)',
                       }}
                     >

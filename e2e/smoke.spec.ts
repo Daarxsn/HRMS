@@ -446,7 +446,7 @@ test('GPS check-in falls back to approved office Wi-Fi when laptop location is u
   });
   await signInDev(page, 'employee');
   await page
-    .locator('.overview-attendance-card')
+    .locator('.employee-attendance-hero')
     .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method).toBe('WIFI');
@@ -504,7 +504,7 @@ test('denied GPS permission falls back to approved office Wi-Fi with a clear rec
   });
   await signInDev(page, 'employee');
   await page
-    .locator('.overview-attendance-card')
+    .locator('.employee-attendance-hero')
     .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method).toBe('WIFI');
@@ -570,7 +570,7 @@ test('slow but accurate GPS acquisition completes check-in without Wi-Fi fallbac
   });
   await signInDev(page, 'employee');
   await page
-    .locator('.overview-attendance-card')
+    .locator('.employee-attendance-hero')
     .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method, { timeout: 7000 }).toBe('GPS');
@@ -633,7 +633,7 @@ test('inaccurate indoor GPS falls back to the approved office network', async ({
   });
   await signInDev(page, 'employee');
   await page
-    .locator('.overview-attendance-card')
+    .locator('.employee-attendance-hero')
     .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method, { timeout: 8000 }).toBe('WIFI');
@@ -678,7 +678,7 @@ test('GPS acquisition timeout falls back to Wi-Fi instead of leaving the employe
   });
   await signInDev(page, 'employee');
   await page
-    .locator('.overview-attendance-card')
+    .locator('.employee-attendance-hero')
     .getByRole('button', { name: /At the office\? Check in with office verification/ })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method, { timeout: 8000 }).toBe('WIFI');
@@ -744,10 +744,10 @@ test('WFH-enabled employee can check in from the overview without a daily approv
   });
   await signInDev(page, 'employee');
   await expect(
-    page.locator('.overview-attendance-card').getByRole('button', { name: 'Check in remotely' }),
+    page.locator('.employee-attendance-hero').getByRole('button', { name: 'Check in remotely' }),
   ).toBeVisible();
   await page
-    .locator('.overview-attendance-card')
+    .locator('.employee-attendance-hero')
     .getByRole('button', { name: 'Check in remotely' })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => attendancePostBody?.method).toBe('WFH');
@@ -945,9 +945,14 @@ test('employee can submit leave application and administrator can review and app
   // Notification confirms submission
   await expect(page.getByText(/Leave request submitted|Leave request saved/)).toBeVisible();
 
-  // History table contains pending request
+  // The history shows the request: a table on desktop, cards on phones, never both.
   const table = page.locator('table[aria-label="Your leave request history"]');
-  await expect(table.getByText(/Casual leave|Sick leave|Earned leave/).first()).toBeVisible();
+  const cards = page.locator('.mobile-request-list');
+  const onPhone = testInfo.project.name === 'mobile-chromium';
+  await expect(
+    (onPhone ? cards : table).getByText(/Casual leave|Sick leave|Earned leave/).first(),
+  ).toBeVisible();
+  await expect(onPhone ? table : cards).toBeHidden();
 
   // 2. Administrator signs in and reviews the request
   await signInDev(page, 'admin');

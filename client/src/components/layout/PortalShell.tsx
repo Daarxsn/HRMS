@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import {
   Bell,
   CalendarDays,
-  ChevronDown,
   CircleUserRound,
   ClipboardCheck,
   Clock3,
@@ -303,7 +302,6 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
               </small>
             </span>
           )}
-          {!sidebarCollapsed && <ChevronDown size={14} />}
         </div>
         {!sidebarCollapsed && <div className="nav-caption">WORKSPACE</div>}
         <nav className="main-nav" aria-label="Workspace">
@@ -342,11 +340,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
             <div className="note-spark">
               <ShieldCheck size={16} />
             </div>
-            <p>
-              <b>Sovereign Privacy Architecture</b>
-              <br />
-              Presence is logged only on explicit check-in. Zero background tracking.
-            </p>
+            <p>Location is checked only when you check in or out.</p>
           </div>
         )}
         <div className="sidebar-user" title={user.full_name}>

@@ -1,5 +1,6 @@
-.mainStage {
+.mainStage.mainStage {
   width: 100%;
+  background: transparent;
 }
 
 .holidaySection {
@@ -29,5 +30,5 @@
 
 .deleteAlertCopy {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 14px;
 }

@@ -58,7 +58,7 @@ assert.ok(
   'Attendance reporting-window UX contract missing',
 );
 assert.ok(
-  contains(app, 'overview-attendance-card'),
+  contains(app, 'employee-attendance-hero'),
   'Overview attendance action module contract missing',
 );
 assert.ok(

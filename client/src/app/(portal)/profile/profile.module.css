@@ -38,7 +38,7 @@
 .help {
   grid-column: 1 / -1;
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--color-text-muted);
 }
@@ -54,7 +54,7 @@
 }
 
 /* Appearance: a single row, no heading. */
-.appearance.appearance .preference-row {
+.appearance.appearance :global(.preference-row) {
   margin: 0;
   padding: 0;
   border-top: 0;
@@ -62,7 +62,7 @@
 
 .footnote {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--color-text-muted);
 }
@@ -111,22 +111,22 @@
 }
 
 .sessionTitle {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--color-text);
 }
 
 .sessionCurrentPill {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
 }
 
 .sessionSubMeta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-text-muted);
 }
 
 .sessionMetaLine {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-text-muted);
   display: block;
   margin-top: 2px;
@@ -144,7 +144,7 @@
 
 .learningSummary {
   margin: 14px 0 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--color-text-muted);
 }
 
@@ -177,7 +177,7 @@
 }
 
 .emptyClaimsText {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--color-text-muted);
   margin: 8px 0 0;
 }

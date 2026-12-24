@@ -1,10 +1,333 @@
-.actionCenter {
-  width: 100%;
+/* Employee home, in the same design as the admin Overview (Concept C): one hero with the day's single
+   action, then one panel for the week and balances. Built on the design tokens and --ui-* colours, so
+   it needs no per-theme overrides. */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
-/* Today card: one status, one action, one quiet meta line. */
-.today {
-  margin-top: 0;
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: var(--space-6);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-hero);
+  background:
+    radial-gradient(90% 130% at 100% 0%, rgba(218, 175, 81, 0.16), transparent 60%),
+    linear-gradient(145deg, var(--ui-surface), var(--ui-surface-muted));
+  box-shadow: var(--elev-2);
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--fx-gold), rgba(218, 175, 81, 0) 65%);
+}
+
+.hero :global(.page-title) {
+  margin: 0;
+}
+
+.duty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5) var(--space-8);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--ui-border);
+}
+
+.dutyCopy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.dutyCopy h2 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ui-text);
+}
+
+.dutyCopy p {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--text-body-lh);
+  color: var(--ui-text-muted);
+}
+
+.stage {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.dutyAction {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.dutyAction .punch {
+  min-width: 220px;
+  min-height: var(--btn-lg) !important;
+}
+
+.dutyMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-4);
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.done {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  font-size: var(--text-body);
+  font-weight: 700;
+  color: var(--badge-active-text);
+}
+
+/* ---------- Week and balances: one surface ---------- */
+
+.cluster {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-feature);
+  background: var(--ui-surface);
+  box-shadow: var(--elev-1);
+}
+
+.week {
+  padding: var(--space-5) var(--space-6);
+}
+
+.weekHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.weekHead h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  line-height: var(--text-subhead-lh);
+  font-weight: 700;
+  color: var(--ui-text);
+}
+
+.weekHead p {
+  margin: 0;
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.days {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.days li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: var(--space-3) var(--space-1);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-card);
+}
+
+.days span,
+.days small {
+  font-size: 12px;
+  color: var(--ui-text-muted);
+}
+
+.days b {
+  font-size: var(--text-subhead);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text);
+}
+
+.days small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.days i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ui-text-muted);
+}
+
+.days .dayToday {
+  border-color: var(--accent-text);
+  background: var(--ui-selected);
+}
+
+.days .dotDone {
+  background: var(--status-green);
+}
+
+.days .dotLate {
+  background: var(--status-yellow);
+}
+
+.days .dotAbsent {
+  background: var(--status-red);
+}
+
+.days .dotAway {
+  background: var(--fx-gold);
+}
+
+.days .dotNone {
+  display: none;
+}
+
+.readings {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 1px;
+  border-left: 1px solid var(--ui-border);
+  background: var(--ui-border);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--space-4);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  text-decoration: none;
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+
+.cell:hover {
+  background: var(--ui-surface-muted);
+}
+
+.cell:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+
+.cell span,
+.cell small {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  color: var(--ui-text-muted);
+}
+
+.cell span {
+  font-weight: 600;
+}
+
+.cell b {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cell em {
+  font-size: var(--text-body);
+  font-style: normal;
+  font-weight: 600;
+  color: var(--ui-text-muted);
+}
+
+@media (max-width: 1000px) {
+  .cluster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .readings {
+    border-top: 1px solid var(--ui-border);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero {
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-feature);
+  }
+
+  .dutyAction {
+    flex: 1 1 100%;
+    align-items: stretch;
+  }
+
+  .dutyAction .punch {
+    width: 100%;
+  }
+
+  .dutyMeta {
+    justify-content: space-between;
+  }
+
+  .week {
+    padding: var(--space-4);
+  }
+
+  .days {
+    gap: 4px;
+  }
+
+  .days li {
+    padding: var(--space-2) 0;
+  }
+
+  /* The word says it; there is no room for the dot beside it. */
+  .days i {
+    display: none;
+  }
+
+  .cell {
+    padding: var(--space-4) var(--space-3);
+  }
+
+  .cell b {
+    font-size: 26px;
+  }
+}
+
+.actionCenter {
+  width: 100%;
 }
 
 .status {
@@ -13,7 +336,7 @@
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -37,33 +360,6 @@
 .neutral {
   background: var(--badge-neutral-bg);
   color: var(--badge-neutral-text);
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 18px;
-  margin-top: 14px;
-  font-size: 13px;
-  color: var(--color-text-muted);
-}
-
-.meta b {
-  color: var(--color-text);
-  font-weight: 700;
-}
-
-.metaLink {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
 }
 
 /* Attention list: only things that actually need a step. */
@@ -118,7 +414,7 @@
 
 .attentionItem small {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--color-text-muted);
 }
 
@@ -140,7 +436,7 @@
   border: 1px solid var(--color-border);
   border-radius: 999px;
   color: var(--color-text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   text-decoration: none;
   transition: border-color 0.15s ease;
@@ -196,7 +492,7 @@
 }
 
 .upcomingRow small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
@@ -211,7 +507,7 @@
 .upcomingRow em {
   margin-top: 2px;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 13px;
   font-style: normal;
   color: var(--color-text-muted);
   text-overflow: ellipsis;
@@ -256,7 +552,7 @@
 
 .birthdayCopy {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--color-text, #333);
 }
 
@@ -269,5 +565,5 @@
   background: rgba(22, 163, 74, 0.15);
   color: #16a34a;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14px;
 }

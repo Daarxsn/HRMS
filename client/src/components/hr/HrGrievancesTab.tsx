@@ -105,7 +105,7 @@ export function AdminGrievancesTab({
                           display: 'inline-flex',
                           padding: '3px 8px',
                           borderRadius: '6px',
-                          fontSize: '11px',
+                          fontSize: '12px',
                           fontWeight: 700,
                           background:
                             g.category === 'POSH'

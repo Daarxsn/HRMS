@@ -237,7 +237,6 @@ router.get(
     const holidayName = data.holidayName || nationalNames.get(today) || '';
     const absenceCount = effectiveToday.filter((row) => row.status === 'ABSENT').length;
     const leaveCount = effectiveToday.filter((row) => row.status === 'ON_LEAVE').length;
-    const approvedWfhCount = effectiveToday.filter((row) => row.check_in_method === 'WFH').length;
     const attendanceMap = new Map(effectiveToday.map((row) => [row.employee_id, row]));
     const recent = data.staff.map((person: any) => {
       const row = attendanceMap.get(person.id);
@@ -260,6 +259,11 @@ router.get(
             : null,
       };
     });
+    // Active staff only, and each person once: "In office" is checked in and not remote.
+    const approvedWfhCount = recent.filter((row) => row.check_in_method === 'WFH').length;
+    const inOfficeCount = recent.filter(
+      (row) => row.check_in_at && row.check_in_method !== 'WFH',
+    ).length;
     res.json({
       date: today,
       officeHoliday,
@@ -267,6 +271,7 @@ router.get(
       stats: {
         employees: data.employees,
         present: data.present,
+        inOffice: inOfficeCount,
         onTime: data.onTime,
         late: data.late,
         stillIn: data.stillIn,

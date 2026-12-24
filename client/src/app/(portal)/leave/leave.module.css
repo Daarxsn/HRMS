@@ -10,8 +10,13 @@
   width: 100%;
 }
 
-.leaveEncashmentCard {
+.leaveEncashmentCard.leaveEncashmentCard {
   margin-top: 24px;
+  padding: 20px;
+}
+
+.leaveEncashmentCard :global(.card-heading) {
+  margin-bottom: 16px;
 }
 
 .encashmentSpinnerWrap {
@@ -41,7 +46,7 @@
 }
 
 .encashmentBalanceMeta {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ui-text-muted);
 }
 
@@ -50,6 +55,17 @@
   grid-template-columns: 130px 1fr auto;
   gap: 12px;
   align-items: end;
+}
+
+@media (max-width: 720px) {
+  .leaveEncashmentCard :global(.card-heading) {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .encashmentForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .encashmentIneligibleBox {
@@ -62,7 +78,7 @@
 .encashmentIneligibleText {
   margin: 0;
   color: var(--ui-text-muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .encashmentHistoryWrap {
@@ -96,7 +112,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--color-text-muted);
 }

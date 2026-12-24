@@ -372,6 +372,7 @@ export default function AdminAttendanceClient() {
                 </div>
                 <StatusPill value={r.status} />
               </div>
+              {Boolean(r.correction_pending) && <span className="correction-mark">Correction</span>}
               {r.late_review && (
                 <span className="correction-mark">{lateDecisionLabels[r.late_review]}</span>
               )}
