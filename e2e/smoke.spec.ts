@@ -39,14 +39,31 @@ test('login reference composition is measured and captured on desktop', async ({
     page.getByRole('heading', { name: /THE WORKPLACE BUILDS PEOPLE\.|Good work/i }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: /Welcome back|Welcome in/i })).toBeVisible();
+  await expect(page.locator('.login-feature')).toHaveCount(3);
   await expect(page.locator('.login-auth-card')).toBeVisible();
-  await expect(page.locator('.login-footer')).toContainText('Contact your administrator');
+  await expect(page.locator('.login-art-footer')).toContainText(
+    /(CULTURE TODAY\. STRONGER TOMORROW\.|FAIRNESS IN EVERY SHIFT)/,
+  );
+  await expect(page.locator('.login-panel-inner .login-trust')).toHaveCount(0);
+  const desktopTrustBox = await page.locator('.login-trust').boundingBox();
+  const desktopFooterBox = await page.locator('.login-footer').boundingBox();
+  expect(desktopTrustBox).not.toBeNull();
+  expect(desktopFooterBox).not.toBeNull();
+  expect(desktopFooterBox!.y).toBeGreaterThanOrEqual(
+    desktopTrustBox!.y + desktopTrustBox!.height - 1,
+  );
   const desktopBackground = await page
     .locator('.login-art')
     .evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(desktopBackground).toContain('login-architectural-scene.webp');
   await expect(page.locator('.fx-architectural-scene')).toHaveCount(0);
   await expect(page.locator('.art-orbit')).toHaveCount(0);
+  expect(
+    await page
+      .locator('.login-feature')
+      .first()
+      .evaluate((el) => getComputedStyle(el, '::after').content),
+  ).toBe('none');
   const geometry = await page.locator('.login-page').evaluate((root) => {
     const page = root.getBoundingClientRect();
     const art = root.querySelector('.login-art')!.getBoundingClientRect();
@@ -92,8 +109,14 @@ test('login reference composition is captured and readable on mobile', async ({
     page.getByRole('heading', { name: /THE WORKPLACE BUILDS PEOPLE\.|Good work/i }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: /Welcome back|Welcome in/i })).toBeVisible();
+  await expect(page.locator('.login-feature')).toHaveCount(3);
   await expect(page.locator('.login-auth-card')).toBeVisible();
-  await expect(page.locator('.login-footer')).toContainText('Contact your administrator');
+  await expect(page.locator('.login-panel-inner .login-trust')).toHaveCount(0);
+  const mobileTrustBox = await page.locator('.login-trust').boundingBox();
+  const mobileFooterBox = await page.locator('.login-footer').boundingBox();
+  expect(mobileTrustBox).not.toBeNull();
+  expect(mobileFooterBox).not.toBeNull();
+  expect(mobileFooterBox!.y).toBeGreaterThanOrEqual(mobileTrustBox!.y + mobileTrustBox!.height - 1);
   const mobileBackground = await page
     .locator('.login-art')
     .evaluate((element) => getComputedStyle(element).backgroundImage);
@@ -105,13 +128,11 @@ test('login reference composition is captured and readable on mobile', async ({
     documentWidth: document.documentElement.scrollWidth,
     documentHeight: document.documentElement.scrollHeight,
     artHeight: document.querySelector('.login-art')!.getBoundingClientRect().height,
-    cardBottom: document.querySelector('.login-auth-card')!.getBoundingClientRect().bottom,
-    viewportHeight: window.innerHeight,
+    panelHeight: document.querySelector('.login-panel')!.getBoundingClientRect().height,
   }));
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
-  expect(layout.artHeight).toBeGreaterThan(200);
-  // Signing in must not need a scroll.
-  expect(layout.cardBottom).toBeLessThanOrEqual(layout.viewportHeight);
+  expect(layout.artHeight).toBeGreaterThan(500);
+  expect(layout.panelHeight).toBeGreaterThan(500);
   await testInfo.attach('login-reference-mobile.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
     contentType: 'image/png',
