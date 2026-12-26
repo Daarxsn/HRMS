@@ -1,5 +1,7 @@
 # Production Database Migration Recovery — Aiven MySQL
 
+> **Historical.** This describes the earlier Aiven or Google Cloud setup, which is no longer used. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 ## Current findings
 
 The production read-only audit connected successfully to MySQL 8.4.8 and the defaultdb database. Migration checksums for 001–005 matched repository source. Migrations 006–008 were not recorded as applied. Missing tables, WFH active-date metadata, related keys, and attendance enum values are expected consequences of that schema drift.

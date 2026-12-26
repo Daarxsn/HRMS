@@ -1,7 +1,7 @@
 name: Production Smoke Test (read-only)
 
 # Read-only public HTTP checks only. This workflow never signs in or mutates HRMS data.
-# Intended for Vercel + Aiven URLs; it does not invoke Cloud SQL/GCP commands.
+# Intended for the live Vercel URLs; it does not invoke Cloud SQL/GCP commands.
 
 on:
   workflow_dispatch:

@@ -1,0 +1,88 @@
+# Production operations runbook: Vercel + Firestore
+
+The live HRMS runs on Vercel (Next.js client and Express API, two services in `vercel.json`) with
+Cloud Firestore as its database. It went live on 23 December 2026 with a fresh start; the earlier Aiven
+MySQL database is switched off and holds nothing the HRMS uses. Pushing to `main` deploys to real staff.
+
+Real people use this system and attendance decides payroll. **Never run tests, seeds or scripts against the
+live Firebase project.** Use the Firestore emulator (`firebase/README.md`) or a disposable MySQL database.
+
+The old Google Cloud workflows (`deploy-production.yml`, `backup-production.yml`, `rollback-production.yml`,
+`launch-production.yml`) and the two `aiven-*` workflows do not apply to this setup. Do not run them.
+**Production Backup** was switched off in GitHub on 26 December 2026: it backed up a Cloud SQL database that
+is no longer used.
+
+## Settings in Vercel
+
+Set these for Production under Project → Settings → Environment Variables. They take effect on the next
+deployment. Enter secrets there directly, never in chat, email or a commit. The checks made at startup are in
+`server/src/production-config.mts`.
+
+| Variable                                                                                | Purpose                                                                                                               |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `DATA_BACKEND`                                                                          | `firestore`. Without it the server looks for MySQL                                                                    |
+| `FIREBASE_PROJECT_ID`                                                                   | The Firebase project ID                                                                                               |
+| `FIREBASE_SERVICE_ACCOUNT`                                                              | The whole service-account JSON file, marked Sensitive. It gives full access to the data                               |
+| `APP_ORIGIN`                                                                            | The exact public address, scheme and host only                                                                        |
+| `JWT_SECRET`                                                                            | Random, at least 32 bytes. Changing it signs everyone out                                                             |
+| `GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`                                      | The same Google sign-in client ID, for the API and the browser                                                        |
+| `NEXT_PUBLIC_API_URL`                                                                   | `/api`                                                                                                                |
+| `OFFICE_NETWORK_IPS`                                                                    | The office's public internet addresses, separated by semicolons                                                       |
+| `BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN`                                              | Private file storage. Vercel adds it when the store is linked                                                         |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`      | Email delivery                                                                                                        |
+| `EMAIL_OUTBOX_CRON_SECRET`                                                              | At least 32 characters. Must match the GitHub secret below                                                            |
+
+Do not set `FIRESTORE_EMULATOR_HOST` or `DEMO_AUTH_ENABLED`. Any `DB_*` variables left over from Aiven are ignored
+and can be removed.
+
+## Putting a change live
+
+1. Run the checks in `CLAUDE.md`, including the browser tests, on a disposable database.
+2. If a query changed, compare it with `firebase/firestore.indexes.json`. The emulator does not enforce
+   indexes; production does. Deploy new indexes first and wait until each says **Enabled**:
+   `npx firebase-tools@15.40.0 deploy --only firestore --project <project-id>`, from `firebase/`.
+3. Get the owner's go-ahead, then push to `main`. Vercel deploys it.
+4. Open `/api/health/ready`. `status` and `database` should be `ok`, and `build` should be the commit you
+   pushed.
+5. Look in the deployment logs for `FAILED_PRECONDITION`. The message links to the index that is missing.
+
+There are no migrations to run: the files in `server/migrations/` are for MySQL only.
+
+## Going back
+
+Use **Instant Rollback** in Vercel to return to the previous deployment. This changes the code, not the data, so
+first check that the older version can read anything the newer one wrote. Setting `DATA_BACKEND` to `mysql` is no
+longer a way back, because there is no MySQL database behind it.
+
+## Backups
+
+**There is no backup of the live data yet.** Firestore's scheduled backups need the paid Blaze plan. Until the
+owner turns that on, a deleted or damaged record cannot be recovered.
+
+Once the plan is active: create a daily backup schedule for the `(default)` database, then restore one backup into a
+**separate** database and check it before relying on it. Never restore over the live one.
+
+## Email
+
+Requests put emails in a queue; they are not sent straight away. The **Email Outbox Delivery** workflow in GitHub
+calls the API to send them, and needs two repository secrets (Settings → Secrets and variables → Actions):
+
+- `HRMS_EMAIL_OUTBOX_URL`: `https://<hrms address>/api/internal/email-outbox`
+- `HRMS_EMAIL_OUTBOX_SECRET`: the same value as `EMAIL_OUTBOX_CRON_SECRET` in Vercel
+
+If that workflow is failing, emails are waiting, not lost. Details are in
+[`EMAIL_OUTBOX_OPERATIONS.md`](EMAIL_OUTBOX_OPERATIONS.md) and [`SMTP_SETUP.md`](SMTP_SETUP.md).
+
+## Once a year
+
+Add the next year's holidays in the HRMS under **Holiday calendar** in the admin menu before 1 January. Republic Day,
+Independence Day and Gandhi Jayanti are added automatically.
+
+## When something is wrong
+
+1. Note the time and the reference shown on the error page. It is the request ID in the Vercel logs.
+2. Open `/api/health/ready` to see whether the database answers, and whether file storage and email are set up.
+3. If the database is failing, check Firestore → Usage in the Firebase console. On the free plan, reads stop for the
+   day once the daily quota is used.
+4. If it began with a deployment, roll back as above.
+5. Do not copy staff details or secrets into the incident notes.

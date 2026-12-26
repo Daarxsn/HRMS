@@ -63,7 +63,7 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 - `db.mts` is the single mysql2 pool. **`namedPlaceholders` is on — write SQL with `:name` params**, call `query(sql, { name })` / `transaction(...)`. `undefined` params are coerced to `null`. `dateStrings: true`, `timezone: 'Z'`.
 - Migrations are numbered SQL files in `server/migrations/` (`NNN_*.sql`), recorded in `schema_migrations` with a SHA-256 checksum. One runner:
   - `migrate.ts` (`npm run db:migrate`): preflight checks, and it fails if an applied file's checksum changed. Never edit an applied file, add the next numbered one (the only exception is a hard-coded legacy checksum allow-list for `006`).
-  - **No migration runs on boot**: run `npm run db:migrate` by hand before deploying.
+  - **No migration runs on boot**: run `npm run db:migrate` by hand on a MySQL database. Firestore, and so production, has none.
 - Request validation is zod via `validate(schema, input)` in `validate.mts` (throws a 400); shared `idSchema` / `dateSchema` / `timeSchema` live there too, along with the central `errorHandler`.
 - `.mts` ESM throughout; always import with the explicit `.mts` extension.
 
@@ -88,9 +88,9 @@ A check-in after 10:30 (or 90 minutes after an approved later start) is stored w
 
 ## Production topology & docs caveat
 
-Current production = **Vercel-hosted frontend + API with Aiven MySQL** (`vercel.json` defines the two services + security headers/CSP). The authoritative ops doc is `docs/VERCEL_AIVEN_OPERATIONS_RUNBOOK.md`.
+Current production = **Vercel-hosted frontend + API with Cloud Firestore** (`DATA_BACKEND=firestore`; `vercel.json` defines the two services + security headers/CSP), live since 23 December 2026. Pushing to `main` deploys to real staff. Never run tests, seeds or scripts against the live Firebase project. The authoritative ops doc is `docs/VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`. The earlier Aiven MySQL database is switched off; documents and workflows about it are historical.
 
-The `README.md` and the `docs/PHASE*.md` files describe an older Google Cloud Run / Cloud SQL / GCS pipeline and a "Vite static build". Treat those as **legacy/historical** — they are not the current deploy path. Verify against `vercel.json`, the workspace `package.json` scripts, and the Vercel+Aiven runbook before acting on deployment instructions.
+The `README.md` and the `docs/PHASE*.md` files describe an older Google Cloud Run / Cloud SQL / GCS pipeline and a "Vite static build". Treat those as **legacy/historical** — they are not the current deploy path. Verify against `vercel.json`, the workspace `package.json` scripts, and the Vercel + Firestore runbook before acting on deployment instructions.
 
 `NewUI/` is not code: it holds the UI/UX audit (`HRMS-UI-UX-Audit.md` plus task CSVs) behind the ongoing `ui-audit-*` branches — check it for the intended direction before restyling screens.
 

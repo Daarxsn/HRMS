@@ -1,5 +1,7 @@
 # HRMS Production Deployment Checklist
 
+> **Historical.** This describes the earlier Aiven or Google Cloud setup, which is no longer used. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 ## Before deployment
 
 - Create a production Aiven MySQL MySQL 8 database.

@@ -1,5 +1,7 @@
 # Firebase migration — inventory and plan
 
+> **Done.** The live HRMS has run on Firestore since 23 December 2026, started fresh without the Aiven data. The design below (unique guards, `stamped()`, month summaries, read budget) still applies. To run it, see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 Decided by the owner on 22 December 2026, after Aiven retired its free MySQL plan and powered the
 production database off. Work happens on the `firebase-migration` branch; `ui-declutter-home`
 keeps the working MySQL version until the Firebase one passes the same tests.

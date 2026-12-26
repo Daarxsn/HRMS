@@ -1,5 +1,7 @@
 # Moving production to Firebase
 
+> **Historical.** The move is done. The live HRMS went to Firestore on 23 December 2026 through the fresh start, so the copy from Aiven was not used and there is no MySQL to go back to. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 The steps to switch the live HRMS from Aiven MySQL to Cloud Firestore, in order. Background and
 design are in [`FIREBASE-MIGRATION.md`](FIREBASE-MIGRATION.md). Allow a quiet hour or two: from step 3
 until step 6 nobody should be using the HRMS, because anything entered after the copy stays behind
@@ -41,8 +43,8 @@ npx firebase-tools@15.40.0 deploy --only firestore --project <project-id>
 
 ## 4. Copy the data
 
-In PowerShell, in the `server` folder. `server/.env` already points at Aiven; the copy only reads from
-it.
+In PowerShell, in the `server` folder. `server/.env` must point at Aiven for this step (the old lines are commented out in it);
+the copy only reads from it.
 
 ```powershell
 $env:FIREBASE_PROJECT_ID = "<project-id>"

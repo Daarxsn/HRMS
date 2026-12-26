@@ -1,5 +1,7 @@
 # Phase 21 — Backup & Disaster Recovery
 
+> **Historical.** The Production Backup workflow described here is switched off. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 ## Objective
 Protect production data and make recovery executable without guessing.
 

@@ -1,5 +1,7 @@
 # Step 2 — Production Database Repair and Migration
 
+> **Historical.** This describes the earlier Aiven or Google Cloud setup, which is no longer used. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 ## Current database facts
 
 The previous authorized production audit output reported migrations 006, 007 and 008 applied on Aiven MySQL, with matching recorded checksums, and identified three groups of employees with multiple open attendance shifts. That is historical terminal evidence, not a newly run production query. Never apply 006–008 again blindly: inspect the live migration ledger and schema first.

@@ -1,5 +1,7 @@
 # HRMS forensic audit closeout — Step 8 candidate
 
+> **Historical.** This describes the earlier Aiven or Google Cloud setup, which is no longer used. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 **Candidate branch:** `step-8/final-verification-closeout`  
 **Evidence reviewed:** repository source at the Step 7 candidate and GitHub Actions runs linked below, plus current repository workflow/documentation contents.  
 **Important limitation:** this is a repository/CI evidence report. No production credentials were accessed, no production database query was executed in this review, and no authenticated production mutation was performed. Therefore production behavior is not labelled verified.
@@ -22,7 +24,7 @@ This report uses the defect register below as the sole source of status totals. 
 - Step 7 Playwright: https://github.com/Daarxsn/HRMS/actions/runs/39723125491 — completed successfully on the same commit.
 - Earlier Step 7 Playwright failure: https://github.com/Daarxsn/HRMS/actions/runs/39721469086 — failure in sidebar navigation after an `aria-hidden` regression; the subsequent commit removed that attribute and the later Playwright run passed.
 - Candidate run evidence must be refreshed after every Step 8 change; Step 7 green checks do not prove Step 8 changes pass.
-- Provider topology and safe procedure: `docs/VERCEL_AIVEN_OPERATIONS_RUNBOOK.md`.
+- Provider topology and safe procedure: `docs/VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md` (at the time, `VERCEL_AIVEN_OPERATIONS_RUNBOOK.md`).
 - Existing provider-specific legacy workflows: `.github/workflows/deploy-production.yml`, `backup-production.yml`, `rollback-production.yml`, and `launch-production.yml` use Google Cloud Run / Cloud SQL / GCS assumptions. They must not be treated as the Vercel/Aiven production path.
 
 ## Master defect register

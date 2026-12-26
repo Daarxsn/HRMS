@@ -66,8 +66,7 @@ length — it proves the secret is long enough, **not** that the cron is reachin
 
 ## Proving it works — before deploying
 
-Do this against the **throwaway test database**, never `server/.env`, which points at
-production Aiven.
+Do this against the **throwaway test database**, never the live Firebase project.
 
 From `server/`, with real SMTP values substituted:
 

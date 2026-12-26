@@ -1,5 +1,7 @@
 # HRMS backup restoration and disaster recovery
 
+> **Historical.** The MySQL rehearsal below still runs in CI, but the live data is not in MySQL or Cloud SQL. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 ## Scope and safety
 
 Never restore over production as part of a test. Restore into a dedicated, isolated MySQL database or instance with no production application traffic and restricted network access. A successful backup job only proves that a backup operation ran; it does not prove that the backup is readable or that the application can use the restored database.

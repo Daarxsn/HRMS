@@ -1,5 +1,7 @@
 # Aiven Production Security Runbook
 
+> **Historical.** This describes the earlier Aiven or Google Cloud setup, which is no longer used. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 ## Status and safety boundaries
 
 The audited production database is Aiven MySQL, while the older `.github/workflows/backup-production.yml` and `docs/PHASE21_BACKUP_DISASTER_RECOVERY.md` describe Google Cloud SQL. Those Cloud SQL workflows are not evidence of an Aiven backup or a successful Aiven restore.

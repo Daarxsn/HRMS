@@ -1,7 +1,9 @@
 # Go-live deploy runbook — 21 December 2026
 
+> **Historical.** This describes the earlier Aiven or Google Cloud setup, which is no longer used. The live HRMS runs on Vercel + Firestore: see [`VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md`](VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md).
+
 The ordered sequence for putting this release on production. It covers the deploy
-itself; `VERCEL_AIVEN_OPERATIONS_RUNBOOK.md` remains the reference for the platform
+itself; `VERCEL_FIRESTORE_OPERATIONS_RUNBOOK.md` remains the reference for the platform
 (Aiven procedures, backups, incident response) and is not repeated here.
 
 Read the whole thing once before starting. Steps 1–3 happen **before** any deploy.
