@@ -891,6 +891,8 @@ router.post(
       itemRecord = item;
       employeeId = item.employee_id;
       recordDate = item.start_date || item.request_date || item.attendance_date;
+      if (input.decision === 'APPROVED')
+        await request.assertMonthOpen(recordDate, item.end_date || recordDate);
       if (input.decision === 'APPROVED' && kind === 'leave') {
         const employment = await request.employment();
         if (String(employment?.status || '').toUpperCase() === 'INACTIVE') {

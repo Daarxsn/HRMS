@@ -8,6 +8,7 @@
 import type { Transaction } from 'firebase-admin/firestore';
 import { query, transaction } from '../db.mts';
 import { dataBackend, firestore, utcNow, lockRef } from './firestore.mts';
+import { assertMonthOpen } from './month-store.mts';
 
 const fs = () => dataBackend === 'firestore';
 export type Ctx = { connection?: any; tx?: Transaction } | null;
@@ -309,6 +310,7 @@ export async function createLeaveRequest(
       const ctx = { tx };
       const lock = lockRef(`employee-requests__${r.employee}`);
       await tx.get(lock);
+      await assertMonthOpen({ tx }, r.start, r.end);
       const active = await fsDocs(ctx, myLeave(r.employee).where('status', 'in', ACTIVE));
       if (active.some((l) => String(l.start_date) <= r.end && String(l.end_date) >= r.start))
         throw fail.overlap();
@@ -365,6 +367,7 @@ export async function createLeaveRequest(
     await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
       employee: r.employee,
     });
+    await assertMonthOpen(ctx, r.start, r.end);
     const any = async (sql: string) =>
       (await rows(ctx, sql, { employee: r.employee, start: r.start, end: r.end }))[0];
     if (

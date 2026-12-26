@@ -31,6 +31,7 @@ import { InlineError } from '@/components/ui/InlineError';
 import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/StatusPill';
 import ValidatedForm from '@/components/ui/ValidatedForm';
+import { MonthCheck } from './MonthCheck';
 import styles from './attendance.module.css';
 
 export default function AttendanceClient() {
@@ -45,6 +46,8 @@ export default function AttendanceClient() {
   const attendanceRequest = useRef(0);
   const attendanceLoaded = useRef(false);
   const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [correctionDate, setCorrectionDate] = useState(today);
+  const [corrections, setCorrections] = useState(0);
   const [flexOpen, setFlexOpen] = useState(false);
   const [explaining, setExplaining] = useState<any>(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -309,7 +312,10 @@ export default function AttendanceClient() {
             <button
               className="button button-soft"
               type="button"
-              onClick={() => setCorrectionOpen(true)}
+              onClick={() => {
+                setCorrectionDate(today);
+                setCorrectionOpen(true);
+              }}
             >
               Request correction
             </button>
@@ -426,6 +432,15 @@ export default function AttendanceClient() {
           </div>
         )}
       </section>
+      {user?.worksAs && (
+        <MonthCheck
+          key={corrections}
+          onCorrect={(date) => {
+            setCorrectionDate(date);
+            setCorrectionOpen(true);
+          }}
+        />
+      )}
       <AttendanceHistoryExplorer
         rows={rows}
         loading={loading}
@@ -434,9 +449,11 @@ export default function AttendanceClient() {
       />
       {correctionOpen && (
         <CorrectionModal
+          initialDate={correctionDate}
           close={() => setCorrectionOpen(false)}
           onDone={() => {
             setCorrectionOpen(false);
+            setCorrections((n) => n + 1);
             notify('Your correction request was sent for review.');
             load();
           }}
@@ -777,9 +794,17 @@ function StatusPillLabel(value: string) {
   return labels[value] || value || 'No attendance record';
 }
 
-function CorrectionModal({ close, onDone }: { close: () => void; onDone: () => void }) {
+function CorrectionModal({
+  initialDate,
+  close,
+  onDone,
+}: {
+  initialDate: string;
+  close: () => void;
+  onDone: () => void;
+}) {
   const { today } = useApp();
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(initialDate);
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [reason, setReason] = useState('');

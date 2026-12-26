@@ -44,6 +44,7 @@ const requiredRoutes = [
   'src/app/(admin)/admin/attendance/page.tsx',
   'src/app/(admin)/admin/approvals/page.tsx',
   'src/app/(admin)/admin/reports/page.tsx',
+  'src/app/(admin)/admin/month-end/page.tsx',
   'src/app/(admin)/admin/settings/page.tsx',
   'src/app/(admin)/admin/audit/page.tsx',
 ];

@@ -14,6 +14,7 @@ import {
 import { byId, docs } from './admin-store.mts';
 import type { LateReview } from '../policy.mts';
 import { createAttendance, updateAttendance } from './attendance-months.mts';
+import { assertMonthOpen } from './month-store.mts';
 
 const fs = () => dataBackend === 'firestore';
 const ACTIVE = ['PENDING', 'APPROVED'];
@@ -205,6 +206,7 @@ export async function decideLateArrival(d: {
       const snap = await tx.get(firestore().collection('attendance_records').doc(d.id));
       const record: any = snap.data();
       const result = verify(record);
+      await assertMonthOpen({ tx }, result.date);
       updateAttendance(
         tx,
         { ...record, id: d.id },
@@ -223,6 +225,7 @@ export async function decideLateArrival(d: {
       { id: d.id },
     );
     const result = verify(found[0]);
+    await assertMonthOpen({ connection }, result.date);
     await connection.execute(
       'UPDATE attendance_records SET late_review=:to,late_review_note=:note,late_reviewed_by=:actor,late_reviewed_at=UTC_TIMESTAMP() WHERE id=:id',
       { id: d.id, to: d.to, note: d.note, actor: d.actorId },
@@ -241,6 +244,8 @@ export async function decideLateArrival(d: {
 export type PendingRequest = {
   /** The request's own row. */
   item: any;
+  /** Throws if a month between two dates is closed. */
+  assertMonthOpen(from: string, to?: string): Promise<void>;
   employment(): Promise<{ status: string; last_working_date: string | null } | undefined>;
   /** Whether the employee has another kind of request in `statuses` (default: pending or approved) between two dates. */
   hasRequest(
@@ -326,6 +331,7 @@ export async function withPendingRequest<T>(
           )[0];
         const result = await decide({
           item,
+          assertMonthOpen: (from, to) => assertMonthOpen({ tx }, from, to),
           async employment() {
             const e = await tx.get(db.collection('employees').doc(item.employee_id));
             if (!e.exists) return undefined;
@@ -502,6 +508,7 @@ export async function withPendingRequest<T>(
         if (!item) throw notPending();
         return decide({
           item,
+          assertMonthOpen: (from, to) => assertMonthOpen({ connection }, from, to),
           employment: () =>
             one(
               `SELECT status,

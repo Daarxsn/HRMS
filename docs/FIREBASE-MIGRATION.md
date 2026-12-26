@@ -278,6 +278,9 @@ API if a run uses up the allowance.
   emails. Under concurrency: four simultaneous creations with one email make one employee, four
   simultaneous decisions on a request count once, and two super admins stepping down together
   leave one.
+- `month-close.mjs` (added 26 December): 87 of 87 on both — closing, the lock on corrections,
+  leave, late decisions and holidays, requests arriving while the month closes, reopening, and
+  who can upload, publish and open payslips.
 - `enterprise.mjs`: 60 of 60 on MySQL and 60 of 60 on Firestore, the same assertions against both —
   onboarding tasks, employment history, emergency contacts, HR documents (only their owner and HR
   can open them, archived ones vanish), assets, policy publishing and the rule that acknowledged

@@ -41,6 +41,10 @@ All health responses use `Cache-Control: no-store`. API responses include an `X-
 | GET | `/files/:id` | Download a private attachment after owner/admin check |
 | GET/POST | `/wfh` | List or request WFH |
 | GET | `/calendar?year=YYYY` | National and company holidays |
+| GET | `/months/mine` | Own totals for last month, until HR closes it |
+| POST | `/months/mine/confirm` | Confirm those totals (409 if they have changed since they were shown) |
+| GET | `/months/payslips/mine` | Own published payslips |
+| GET | `/months/payslips/:id/file` | Open a payslip: its owner, or a Super Admin |
 | GET/PATCH | `/account/profile` | Own profile and contact number |
 | GET | `/account/notifications` | Own notifications |
 | POST | `/account/notifications/:id/read` | Mark an own notification read |
@@ -65,9 +69,17 @@ Leave JSON uses `{ "type":"SICK", "startDate":"YYYY-MM-DD", "endDate":"YYYY-MM-D
 | GET | `/admin/audit` | Recent sign-in, attendance, approval and settings events |
 | GET | `/admin/temporary-exits?date=...` | Temporary exit/return record list |
 | POST | `/calendar` | Add or update a company holiday |
+| GET | `/months/:month` | A month's totals per person, and the requests still waiting for a decision |
+| POST | `/months/:month/ask` | Ask everyone who has not confirmed last month to check it |
+| POST | `/months/:month/close` | Lock the month and keep its payroll sheet |
+| POST | `/months/:month/reopen` | Super Admin, with a reason |
+| GET | `/months/:month/payroll.csv` | The closed month's payroll sheet: days, no salaries |
+| GET/POST | `/months/:month/payslips` | Super Admin: list payslips, or upload one PDF (4 MB) matched by the employee code in its name |
+| POST | `/months/:month/payslips/publish` | Super Admin: show the checked payslips to their owners |
+| DELETE | `/months/payslips/:id` | Super Admin: remove a payslip and its file |
 
 ## Database entities
 
-`employees`, `system_settings`, `attendance_records`, `qr_challenges`, `qr_challenge_uses`, `attendance_correction_requests`, `employee_schedule_exceptions`, `flex_start_requests`, `attachments`, `leave_requests`, `wfh_requests`, `temporary_exits`, `company_holidays`, `notifications`, `audit_logs`, and `schema_migrations`. The QR tables are retained only as legacy schema from the pre-production implementation; the current application exposes no QR attendance flow.
+`employees`, `system_settings`, `attendance_records`, `qr_challenges`, `qr_challenge_uses`, `attendance_correction_requests`, `employee_schedule_exceptions`, `flex_start_requests`, `attachments`, `leave_requests`, `wfh_requests`, `temporary_exits`, `company_holidays`, `notifications`, `audit_logs`, `month_closings`, `month_confirmations`, `payslips`, and `schema_migrations`. The QR tables are retained only as legacy schema from the pre-production implementation; the current application exposes no QR attendance flow.
 
 The API returns generic errors for unexpected server failures. Input is validated server-side; employee routes are scoped to the signed-in account, and admin routes check the administrator role before database operations.

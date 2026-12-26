@@ -15,6 +15,7 @@ import {
   createAttendance,
   updateAttendance,
 } from './attendance-months.mts';
+import { assertMonthOpen } from './month-store.mts';
 
 const fs = () => dataBackend === 'firestore';
 const ACTIVE = ['PENDING', 'APPROVED'];
@@ -455,6 +456,7 @@ export async function checkOut(c: {
         );
       if (!open[0]) throw noShift();
       const shift = open[0];
+      await assertMonthOpen({ tx }, shift.attendance_date);
       const pass = docs(
         await tx.get(
           mine('birthday_passes', c.employee).where('pass_date', '==', c.today).limit(1),
@@ -513,6 +515,7 @@ export async function checkOut(c: {
       { employee: c.employee, today: c.today },
     );
     if (!rows[0]) throw noShift();
+    await assertMonthOpen({ connection }, rows[0].attendance_date);
     const out = c.compute({
       id: rows[0].id,
       date: String(rows[0].attendance_date).slice(0, 10),
@@ -609,6 +612,7 @@ export async function createCorrection(c: {
     await db.runTransaction(async (tx) => {
       const lock = lockRef(`employee-requests__${c.employee}`);
       await tx.get(lock);
+      await assertMonthOpen({ tx }, c.date);
       if (
         !(
           await tx.get(
@@ -664,6 +668,7 @@ export async function createCorrection(c: {
     await connection.execute('SELECT id FROM employees WHERE id=:employee FOR UPDATE', {
       employee: c.employee,
     });
+    await assertMonthOpen({ connection }, c.date);
     const [pending] = await connection.execute(
       `SELECT id FROM attendance_correction_requests WHERE employee_id=:employee AND attendance_date=:date AND status='PENDING' LIMIT 1 FOR UPDATE`,
       { employee: c.employee, date: c.date },

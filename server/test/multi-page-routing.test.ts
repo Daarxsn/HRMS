@@ -126,6 +126,7 @@ test('Next.js multi-page App Router architecture and route contracts', () => {
     '(admin)/admin/attendance/page.tsx',
     '(admin)/admin/approvals/page.tsx',
     '(admin)/admin/reports/page.tsx',
+    '(admin)/admin/month-end/page.tsx',
     '(admin)/admin/settings/page.tsx',
     '(admin)/admin/hr/[[...subTab]]/page.tsx',
     '(admin)/admin/audit/page.tsx',

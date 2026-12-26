@@ -449,7 +449,12 @@ check(
 check('a future date is refused (400)', (await corr(C['mira.desai'], '2027-01-05')).status === 400);
 check(
   'a day covered by full-day leave is refused (409)',
-  (await corr(C['anaya.patel'], today)).status === 409,
+  // A minute ago, because a time still to come is refused for another reason.
+  (
+    await corr(C['anaya.patel'], today, {
+      requestedCheckOut: new Date(Date.now() - 60_000).toISOString(),
+    })
+  ).status === 409,
 );
 const cb = await Promise.all(
   Array.from({ length: 4 }, () =>

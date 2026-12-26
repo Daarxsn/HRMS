@@ -29,6 +29,9 @@ const CASES = [
   ...[
     '/admin/dashboard',
     '/admin/users',
+    '/months/2026-11',
+    '/months/2026-12',
+    '/months/2026-11/payslips',
     '/admin/approvals',
     '/admin/settings',
     '/admin/temporary-exits',
@@ -81,6 +84,10 @@ const CASES = [
   ['mira.desai', '/admin/users'],
   ['aarav.mehta', '/wfh'],
   ['aarav.mehta', '/calendar?year=2026'],
+  ...['anaya.patel', 'mira.desai', 'aarav.mehta', 'kabir.joshi'].flatMap((u) => [
+    [u, '/months/mine'],
+    [u, '/months/payslips/mine'],
+  ]),
   ['aarav.mehta', '/account/profile'],
   ['aarav.mehta', '/account/notifications'],
   ['aarav.mehta', '/account/notifications/unread'],

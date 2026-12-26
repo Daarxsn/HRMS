@@ -322,3 +322,59 @@
     width: 100%;
   }
 }
+
+/* Last month's totals, until the person confirms them. */
+.monthCheck {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+
+.monthCheck h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
+}
+
+.monthCheck p {
+  max-width: 68ch;
+  margin: var(--space-1) 0 0;
+  color: var(--ui-text-muted);
+}
+
+.monthCheck dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  margin: 0;
+}
+
+.monthCheck dt {
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.monthCheck dd {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.monthActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+@media (max-width: 760px) {
+  .monthCheck {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .monthCheck dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

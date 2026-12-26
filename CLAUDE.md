@@ -58,7 +58,7 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 
 ### Server — Express 5 + mysql2
 
-- Entry `server/src/index.mts` builds the Express app, mounts route modules from `server/src/routes/*.mts` under `/api/*` (`auth`, `attendance`, `leave`, `workplace` at `/api`, `admin`, `account`, `enterprise`, internal `email-outbox`), exposes `/api/health{,/live,/ready}`, and, if `client/dist` (the legacy Vite build) exists, serves it as a static SPA fallback — the Next build is not served by Express. It exports `app` as default (Vercel function) and only calls `listen` when not on Vercel / not in test.
+- Entry `server/src/index.mts` builds the Express app, mounts route modules from `server/src/routes/*.mts` under `/api/*` (`auth`, `attendance`, `leave`, `months`, `workplace` at `/api`, `admin`, `account`, `enterprise`, internal `email-outbox`), exposes `/api/health{,/live,/ready}`, and, if `client/dist` (the legacy Vite build) exists, serves it as a static SPA fallback — the Next build is not served by Express. It exports `app` as default (Vercel function) and only calls `listen` when not on Vercel / not in test.
 - **Two databases.** `DATA_BACKEND` picks `mysql` (default) or `firestore`. All database code is in `server/src/store/`, where every function has both versions; routes contain no SQL. Read `docs/FIREBASE-MIGRATION.md` before changing a store: unique guards, `stamped()`, month summaries and the read budget. Production startup checks the settings of the chosen one (`production-config.mts`, `db.mts`).
 - `db.mts` is the single mysql2 pool. **`namedPlaceholders` is on — write SQL with `:name` params**, call `query(sql, { name })` / `transaction(...)`. `undefined` params are coerced to `null`. `dateStrings: true`, `timezone: 'Z'`.
 - Migrations are numbered SQL files in `server/migrations/` (`NNN_*.sql`), recorded in `schema_migrations` with a SHA-256 checksum. One runner:
@@ -85,6 +85,8 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 `server/src/policy.mts` holds the locked HR rules (leave pools, accrual, attendance timing, lunch deduction, holiday/Sunday exclusion, WFH notice). These are business-critical and have dedicated tests (`test/policy.test.ts`, root `tests/policy-math.test.ts`). Changing a number here is a policy change — update tests alongside.
 
 A check-in after 10:30 (or 90 minutes after an approved later start) is stored with `attendance_records.late_review = 'PENDING'` (`needsLateReview`) and joins the Requests queue as type `late`. An administrator makes it `HALF_DAY`, `FULL_DAY` or `LATE_ONLY`; the first two move 0.5 or 1 day from present to absent, in `summarizeAttendance` on the server and `client/src/lib/attendance-day.ts` for the row-based reports. Keep the two in step. Leave balances are not touched.
+
+An administrator closes each finished month on `/admin/month-end` (rules in `server/src/months.mts`). Anything that changes attendance, leave or holidays must call `assertMonthOpen` (`store/month-store.mts`) inside its transaction, or it can change a month that payroll has already used. Payslips open only for their owner and Super Admins, never for other administrators.
 
 ## Production topology & docs caveat
 

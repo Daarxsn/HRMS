@@ -6,26 +6,34 @@ import { assetUrl, formatDate, get } from '@/lib/api';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
+import { monthName } from '@/lib/months';
 import { sentence } from '@/lib/words';
 import { Status } from '@/components/hr/EnterpriseShared';
 import styles from './documents.module.css';
 
+type Payslip = { id: string; month: string; publishedAt: string };
+
 export function EmployeeDocumentsPage() {
   const [documents, setDocuments] = useState<any[]>([]);
+  const [payslips, setPayslips] = useState<Payslip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = async () => {
     setLoading(true);
-    try {
-      const result = await get('/enterprise/employee/documents');
-      setDocuments(result.documents || []);
-      setError('');
-    } catch (err: any) {
-      setError(err?.message || 'Your documents could not be loaded. Please try again.');
-    } finally {
-      setLoading(false);
-    }
+    const [shared, own] = await Promise.allSettled([
+      get('/enterprise/employee/documents'),
+      get('/months/payslips/mine'),
+    ]);
+    if (shared.status === 'fulfilled') setDocuments(shared.value.documents || []);
+    if (own.status === 'fulfilled') setPayslips(own.value.payslips || []);
+    const failed = [shared, own].find((r) => r.status === 'rejected');
+    setError(
+      failed
+        ? failed.reason?.message || 'Your documents could not be loaded. Please try again.'
+        : '',
+    );
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -34,7 +42,10 @@ export function EmployeeDocumentsPage() {
 
   return (
     <div className="fx-stack">
-      <PageTitle title="My documents" description="Employment documents HR has shared with you." />
+      <PageTitle
+        title="My documents"
+        description="Your payslips, and the documents HR has shared with you."
+      />
       {error && (
         <div className="employee-page-error" role="alert">
           <CircleAlert size={16} />
@@ -49,6 +60,33 @@ export function EmployeeDocumentsPage() {
             {loading ? 'Refreshing…' : 'Retry documents'}
           </button>
         </div>
+      )}
+      {payslips.length > 0 && (
+        <section className="card table-card">
+          <div className={styles.head}>
+            <h2>Payslips</h2>
+            <span className="fx-count">Only you and Super Admins can open these</span>
+          </div>
+          <ul className={styles.payslips}>
+            {payslips.map((p) => (
+              <li key={p.id}>
+                <span>
+                  <b>{monthName(p.month)}</b>
+                  <small>Added {formatDate(p.publishedAt)}</small>
+                </span>
+                <a
+                  className="button button-soft button-small"
+                  href={assetUrl(`/months/payslips/${encodeURIComponent(p.id)}/file`)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Open payslip for ${monthName(p.month)}`}
+                >
+                  Open
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <section className="card table-card" aria-busy={loading}>
         <div className={styles.head}>
@@ -68,7 +106,7 @@ export function EmployeeDocumentsPage() {
           <EmptyState
             icon={FileText}
             title="No documents available yet"
-            body="Documents shared by HR will appear here. Contact HR if you need a copy of a contract or payslip."
+            body="Documents shared by HR will appear here. Contact HR if you need a copy of your contract."
           />
         ) : (
           <div className="table-scroll">

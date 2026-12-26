@@ -19,6 +19,7 @@ import workplaceRoutes from './routes/workplace.mts';
 import adminRoutes from './routes/admin.mts';
 import accountRoutes from './routes/account.mts';
 import enterpriseRoutes from './routes/enterprise.mts';
+import monthRoutes from './routes/months.mts';
 import { getObjectStorageReadiness } from './object-storage.mts';
 import { assertProductionConfiguration } from './production-config.mts';
 import emailOutboxRoutes from './email-outbox-routes.mts';
@@ -255,6 +256,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/account', accountRoutes);
 app.use('/api/internal/email-outbox', emailOutboxRoutes);
 app.use('/api/enterprise', enterpriseRoutes);
+app.use('/api/months', monthRoutes);
 if (fs.existsSync(clientDistPath)) {
   app.use(
     express.static(clientDistPath, {

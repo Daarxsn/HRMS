@@ -3,6 +3,7 @@
 // auth-store.mts for the pattern.
 import { query, transaction } from '../db.mts';
 import { dataBackend, firestore, utcNow, uniqueGuard, lockRef } from './firestore.mts';
+import { assertMonthOpen } from './month-store.mts';
 
 const fs = () => dataBackend === 'firestore';
 const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
@@ -57,14 +58,19 @@ export async function deleteHoliday(date: string): Promise<boolean> {
     return db.runTransaction(async (tx) => {
       const ref = db.collection('company_holidays').doc(date);
       if (!(await tx.get(ref)).exists) return false;
+      await assertMonthOpen({ tx }, date);
       tx.delete(ref);
       return true;
     });
   }
-  const result: any = await query('DELETE FROM company_holidays WHERE holiday_date = :date', {
-    date,
+  return transaction(async (connection) => {
+    await assertMonthOpen({ connection }, date);
+    const [result]: any = await connection.execute(
+      'DELETE FROM company_holidays WHERE holiday_date = :date',
+      { date },
+    );
+    return Boolean(result.affectedRows);
   });
-  return Boolean(result.affectedRows);
 }
 
 /** Adds a holiday, or renames/re-kinds an existing one on the same date (keeping its created_at). */
@@ -79,16 +85,20 @@ export async function upsertHoliday(h: {
     await db.runTransaction(async (tx) => {
       const ref = db.collection('company_holidays').doc(h.date);
       const fields = { name: h.name, holiday_kind: h.kind, created_by: h.actor };
+      await assertMonthOpen({ tx }, h.date);
       if ((await tx.get(ref)).exists) tx.update(ref, fields);
       else tx.set(ref, { holiday_date: h.date, ...fields, created_at: utcNow() });
     });
     return;
   }
-  await query(
-    `INSERT INTO company_holidays (holiday_date, name, holiday_kind, created_by) VALUES (:date, :name, :kind, :actor)
-    ON DUPLICATE KEY UPDATE name=VALUES(name), holiday_kind=VALUES(holiday_kind), created_by=VALUES(created_by)`,
-    { date: h.date, name: h.name, kind: h.kind, actor: h.actor },
-  );
+  await transaction(async (connection) => {
+    await assertMonthOpen({ connection }, h.date);
+    await connection.execute(
+      `INSERT INTO company_holidays (holiday_date, name, holiday_kind, created_by) VALUES (:date, :name, :kind, :actor)
+      ON DUPLICATE KEY UPDATE name=VALUES(name), holiday_kind=VALUES(holiday_kind), created_by=VALUES(created_by)`,
+      { date: h.date, name: h.name, kind: h.kind, actor: h.actor },
+    );
+  });
 }
 
 // ---------------------------------------------------------------- attachments
