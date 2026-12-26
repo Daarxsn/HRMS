@@ -35,7 +35,9 @@ All health responses use `Cache-Control: no-store`. API responses include an `X-
 | POST | `/attendance/exits` | Record temporary exit (no location) |
 | PATCH | `/attendance/exits/:id/return` | Close own exit record |
 | GET | `/leave/balances` | Own yearly leave balances |
-| GET/POST | `/leave` | List or apply for leave |
+| GET/POST | `/leave` | List or apply for leave. The list also carries `covering`: approved leave this person covers, with the name, dates and note only |
+| GET | `/leave/cover-options` | Active colleagues who can cover, by name |
+| GET | `/leave/planner` | Ideas for the longest breaks over the next year, from the holiday calendar and the person's own balance. Saves nothing |
 | DELETE | `/leave/:id` | Withdraw a pending own leave request |
 | POST | `/files` | Upload private PDF/JPG/PNG attachment (4 MB limit) |
 | GET | `/files/:id` | Download a private attachment after owner/admin check |
@@ -52,7 +54,9 @@ All health responses use `Cache-Control: no-store`. API responses include an `X-
 
 Office GPS check-in/check-out JSON uses `{ "method":"GPS", "latitude":18.5, "longitude":73.8, "accuracy":20 }`. The server verifies the request's network identity against the configured `OFFICE_NETWORK_IPS` allow-list and then measures distance from the currently stored office coordinates and radius. WFH uses `{ "method":"WFH" }` and requires an approved WFH record for the date.
 
-Leave JSON uses `{ "type":"SICK", "startDate":"YYYY-MM-DD", "endDate":"YYYY-MM-DD", "reason":"...", "attachmentId":"uuid" }`. A note is required for 3+ consecutive sick leave calendar days. Casual and sick leave draw from the same balance.
+Leave JSON uses `{ "type":"SICK", "startDate":"YYYY-MM-DD", "endDate":"YYYY-MM-DD", "reason":"...", "attachmentId":"uuid" }`. A note is required for 3+ consecutive sick leave calendar days. Casual and sick leave draw from the same balance. `coverId` and `handoverNote` (up to 700 characters, only with a cover) are optional: the cover is told when the leave is approved and never sees its type or reason.
+
+`GET /admin/dashboard?warnings=1` adds `warnings`: people with no day off in 90 days, or over 10 net hours on 5 days within two weeks (`server/src/early-warnings.mts`). It reads three months of attendance, so the Overview asks for it once per visit.
 
 ## Administrator endpoints
 

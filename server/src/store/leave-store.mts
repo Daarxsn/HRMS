@@ -9,6 +9,8 @@ import type { Transaction } from 'firebase-admin/firestore';
 import { query, transaction } from '../db.mts';
 import { dataBackend, firestore, utcNow, lockRef } from './firestore.mts';
 import { assertMonthOpen } from './month-store.mts';
+import { byId } from './admin-store.mts';
+import { isStaffMember, staffSql } from '../people.mts';
 
 const fs = () => dataBackend === 'firestore';
 export type Ctx = { connection?: any; tx?: Transaction } | null;
@@ -199,7 +201,7 @@ export async function learningQuarterUsed(employee: string, start: string, ctx: 
 
 // ---------------------------------------------------------------- leave requests
 
-/** The employee's 100 most recent leave requests, with the attachment's file name. */
+/** The employee's 100 most recent leave requests, with the attachment's file name and who covers. */
 export async function listLeaveRequests(employee: string) {
   if (fs()) {
     const db = firestore();
@@ -209,6 +211,10 @@ export async function listLeaveRequests(employee: string) {
     if (ids.length)
       for (const s of await db.getAll(...ids.map((id) => db.collection('attachments').doc(id))))
         if (s.exists) names.set(s.id, (s.data() as any).original_filename);
+    const covers = await byId(
+      'employees',
+      docs.map((d) => d.cover_id),
+    );
     return docs.map((r) => ({
       id: r.id,
       leave_type: r.leave_type,
@@ -221,15 +227,122 @@ export async function listLeaveRequests(employee: string) {
       reviewer_note: r.reviewer_note ?? null,
       created_at: r.created_at,
       attachment_name: r.attachment_id ? (names.get(r.attachment_id) ?? null) : null,
+      cover_name: covers.get(r.cover_id)?.full_name ?? null,
+      handover_note: r.handover_note ?? null,
     }));
   }
   return query(
     `SELECT r.id, r.leave_type, r.start_date, r.end_date, r.days, r.half_day, r.reason, r.status, r.reviewer_note, r.created_at,
-      a.original_filename AS attachment_name
-    FROM leave_requests r LEFT JOIN attachments a ON a.id=r.attachment_id
+      a.original_filename AS attachment_name, c.full_name AS cover_name, r.handover_note
+    FROM leave_requests r LEFT JOIN attachments a ON a.id=r.attachment_id LEFT JOIN employees c ON c.id=r.cover_id
     WHERE r.employee_id=:employee ORDER BY r.created_at DESC, r.id DESC LIMIT 100`,
     { employee },
   );
+}
+
+/** The people someone can name to cover for them: every active colleague who is staff. */
+export async function listCoverOptions(
+  employee: string,
+): Promise<{ id: string; full_name: string }[]> {
+  if (fs()) {
+    const list = await fsDocs(
+      null,
+      firestore().collection('employees').where('status', '==', 'ACTIVE'),
+    );
+    return list
+      .filter((e) => e.id !== employee && isStaffMember(e))
+      .map((e) => ({ id: e.id, full_name: e.full_name }))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name) || a.id.localeCompare(b.id));
+  }
+  return query(
+    `SELECT id,full_name FROM employees WHERE status='ACTIVE' AND id<>:employee AND ${staffSql()} ORDER BY full_name,id`,
+    { employee },
+  );
+}
+
+/**
+ * Approved leave that `employee` covers, today or later. Only who is away, the dates and the note:
+ * the leave type and reason are private and must never be added here.
+ */
+export async function listCovering(employee: string, today: string) {
+  if (fs()) {
+    const mine = (
+      await fsDocs(
+        null,
+        firestore()
+          .collection('leave_requests')
+          .where('cover_id', '==', employee)
+          .where('status', '==', 'APPROVED'),
+      )
+    ).filter((l) => String(l.end_date) >= today);
+    const people = await byId(
+      'employees',
+      mine.map((l) => l.employee_id),
+    );
+    return mine
+      .filter((l) => people.has(l.employee_id))
+      .map((l) => ({
+        full_name: people.get(l.employee_id).full_name,
+        start_date: l.start_date,
+        end_date: l.end_date,
+        half_day: l.half_day ?? null,
+        note: l.handover_note ?? null,
+      }))
+      .sort(
+        (a, b) =>
+          a.start_date.localeCompare(b.start_date) || a.full_name.localeCompare(b.full_name),
+      );
+  }
+  return query(
+    `SELECT e.full_name, r.start_date, r.end_date, r.half_day, r.handover_note AS note
+    FROM leave_requests r JOIN employees e ON e.id=r.employee_id
+    WHERE r.cover_id=:employee AND r.status='APPROVED' AND r.end_date>=:today
+    ORDER BY r.start_date, e.full_name`,
+    { employee, today },
+  );
+}
+
+/** What the leave planner has to work around: leave, WFH and flex-start days from `from` onwards. */
+export async function getPlannerBookings(employee: string, from: string) {
+  const day = (value: unknown) => String(value).slice(0, 10);
+  let leaves: any[], others: any[];
+  if (fs()) {
+    const mine = (collection: string) =>
+      fsDocs(
+        null,
+        firestore()
+          .collection(collection)
+          .where('employee_id', '==', employee)
+          .where('status', 'in', ACTIVE),
+      );
+    const [leave, wfh, flex] = await Promise.all([
+      mine('leave_requests'),
+      mine('wfh_requests'),
+      mine('flex_start_requests'),
+    ]);
+    leaves = leave.filter((l) => day(l.end_date) >= from);
+    others = [...wfh, ...flex].filter((r) => day(r.request_date) >= from);
+  } else
+    [leaves, others] = await Promise.all([
+      query(
+        `SELECT leave_type,start_date,end_date,half_day FROM leave_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND end_date>=:from`,
+        { employee, from },
+      ),
+      query(
+        `SELECT request_date FROM wfh_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND request_date>=:from
+        UNION SELECT request_date FROM flex_start_requests WHERE employee_id=:employee AND status IN ('PENDING','APPROVED') AND request_date>=:from`,
+        { employee, from },
+      ),
+    ]);
+  return {
+    leaves: leaves.map((l) => ({
+      type: String(l.leave_type),
+      start: day(l.start_date),
+      end: day(l.end_date),
+      halfDay: Boolean(l.half_day),
+    })),
+    otherDays: others.map((r) => day(r.request_date)),
+  };
 }
 
 export async function getFixedHolidaysBetween(from: string, to: string): Promise<string[]> {
@@ -279,6 +392,8 @@ export async function createLeaveRequest(
     halfDay: string | null;
     reason: string;
     attachment: string | null;
+    cover: string | null;
+    handoverNote: string | null;
   },
   check: (ctx: Ctx) => Promise<void>,
 ) {
@@ -356,6 +471,8 @@ export async function createLeaveRequest(
         reviewed_at: null,
         created_at: utcNow(),
         half_day: r.halfDay,
+        cover_id: r.cover,
+        handover_note: r.handoverNote,
       });
       tx.set(lock, { touched_at: utcNow() });
     });
@@ -404,8 +521,8 @@ export async function createLeaveRequest(
     }
     await check(ctx);
     await connection.execute(
-      `INSERT INTO leave_requests (id, employee_id, leave_type, start_date, end_date, days, half_day, reason, attachment_id)
-      VALUES (:id, :employee, :type, :start, :end, :days, :halfDay, :reason, :attachment)`,
+      `INSERT INTO leave_requests (id, employee_id, leave_type, start_date, end_date, days, half_day, reason, attachment_id, cover_id, handover_note)
+      VALUES (:id, :employee, :type, :start, :end, :days, :halfDay, :reason, :attachment, :cover, :handoverNote)`,
       r,
     );
   });

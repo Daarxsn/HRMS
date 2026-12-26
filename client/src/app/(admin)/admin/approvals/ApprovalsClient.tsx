@@ -456,6 +456,11 @@ function ApprovalCard({
         <p className={styles.reason}>
           {item.reason || (item.type === 'late' ? 'No reason given yet.' : 'No reason given.')}
         </p>
+        {item.cover_name && (
+          <p className={styles.meta}>
+            {item.cover_name} covers{item.handover_note ? `: ${item.handover_note}` : '.'}
+          </p>
+        )}
         {others.length > 0 && (
           <p className={styles.sameDays}>
             <Users size={14} aria-hidden="true" />

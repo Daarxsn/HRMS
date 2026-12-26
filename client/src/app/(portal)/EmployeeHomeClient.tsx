@@ -15,6 +15,7 @@ import {
   Megaphone,
   RefreshCw,
   Sun,
+  Users,
   X,
 } from 'lucide-react';
 import { get, post, formatDate, formatTime, toInstant } from '@/lib/api';
@@ -80,6 +81,7 @@ export default function EmployeeHomeClient() {
   const [holiday, setHoliday] = useState<any>(null);
   const [calendarHolidays, setCalendarHolidays] = useState<any[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
+  const [covering, setCovering] = useState<any[]>([]);
   const [wfhData, setWfhData] = useState<{
     enabled: boolean;
     approvedToday: boolean;
@@ -151,8 +153,10 @@ export default function EmployeeHomeClient() {
           })
           .catch(() => {});
     } else unavailable.push('holiday calendar');
-    if (leave.status === 'fulfilled') setLeaveRequests(leave.value.requests || []);
-    else unavailable.push('leave requests');
+    if (leave.status === 'fulfilled') {
+      setLeaveRequests(leave.value.requests || []);
+      setCovering(leave.value.covering || []);
+    } else unavailable.push('leave requests');
     if (wfh.status === 'fulfilled')
       setWfhData({
         enabled: Boolean(wfh.value.enabled),
@@ -418,6 +422,14 @@ export default function EmployeeHomeClient() {
   const workingDays = weekProgress.filter((day) => day.working).length;
   const plural = (n: number) => (n === 1 ? '' : 's');
   const attention: { href: string; icon: typeof Bell; title: string; detail: string }[] = [];
+  // On the days themselves; the Leave page also lists what is still ahead.
+  for (const c of covering.filter((c) => c.start_date <= today && c.end_date >= today))
+    attention.push({
+      href: '/leave',
+      icon: Users,
+      title: `You’re covering for ${c.full_name}`,
+      detail: `Away ${c.end_date === today ? 'today' : `until ${formatDate(c.end_date, { weekday: 'long', day: 'numeric', month: 'long' })}`}.${c.note ? ' They left you a note.' : ''}`,
+    });
   if (pendingLeave)
     attention.push({
       href: '/leave',

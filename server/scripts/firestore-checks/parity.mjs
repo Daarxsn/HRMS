@@ -13,6 +13,8 @@ const CASES = [
   ...['aarav.mehta', 'mira.desai', 'anaya.patel', 'dev.malhotra', 'kabir.joshi'].flatMap((u) => [
     [u, '/leave/balances'],
     [u, '/leave'],
+    [u, '/leave/cover-options'],
+    [u, '/leave/planner'],
     [u, '/leave/encashments'],
     [u, '/leave/encashment/eligibility'],
   ]),
@@ -28,6 +30,7 @@ const CASES = [
   // Administration: every list and report, over a day, a month and a year.
   ...[
     '/admin/dashboard',
+    '/admin/dashboard?warnings=1',
     '/admin/users',
     '/months/2026-11',
     '/months/2026-12',

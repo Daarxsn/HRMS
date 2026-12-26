@@ -323,6 +323,9 @@ export default function AdminHomeClient() {
   const adminDashboardLoaded = useRef(false);
   const seenChange = useRef<string | null>(null);
   const lastFullLoad = useRef(-Infinity);
+  // Worked out from three months of attendance, so asked for once a visit, and again on a new day.
+  const [warnings, setWarnings] = useState<any[]>([]);
+  const warningsDay = useRef('');
   const [playEntrance] = useState(() => !overviewHasEntered);
   useEffect(() => {
     overviewHasEntered = true;
@@ -339,7 +342,7 @@ export default function AdminHomeClient() {
     if (!adminDashboardLoaded.current) setLoading(true);
     setError('');
     const results = await Promise.allSettled([
-      get('/admin/dashboard'),
+      get(warningsDay.current === today ? '/admin/dashboard' : '/admin/dashboard?warnings=1'),
       get('/admin/approvals'),
       get('/admin/recent-activity'),
       get('/admin/system-health'),
@@ -349,6 +352,10 @@ export default function AdminHomeClient() {
     const unavailable: string[] = [];
     if (dashboard.status === 'fulfilled') {
       setData(dashboard.value);
+      if (dashboard.value.warnings) {
+        setWarnings(dashboard.value.warnings);
+        warningsDay.current = today;
+      }
       adminDashboardLoaded.current = true;
       setAdminSections((s) => ({ ...s, dashboard: true }));
     } else unavailable.push('workplace metrics');
@@ -768,6 +775,42 @@ export default function AdminHomeClient() {
           )}
         </section>
       </div>
+      {warnings.length > 0 && (
+        <section className={styles.panel} aria-labelledby="warnings-heading">
+          <header className={styles.panelHead}>
+            <div>
+              <h2 id="warnings-heading">May need a rest</h2>
+              <p>From attendance and approved leave. Only administrators see this.</p>
+            </div>
+          </header>
+          <ul className={styles.queue}>
+            {warnings.map((w) => (
+              <li key={w.employeeId}>
+                <Link
+                  className={`${styles.queueRow} ${styles.normal}`}
+                  href={`/admin/team/${w.employeeId}`}
+                >
+                  <span className="avatar" aria-hidden="true">
+                    {initials(w.name)}
+                  </span>
+                  <span className={styles.queueText}>
+                    <b>{w.name}</b>
+                    <small>
+                      {[
+                        w.noDayOff &&
+                          'No day off in the last 90 days, apart from Sundays and holidays',
+                        w.longDays && `Over 10 hours on ${w.longDays} days in the last two weeks`,
+                      ]
+                        .filter(Boolean)
+                        .join('. ')}
+                    </small>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {announcementOpen && (
         <Modal
           title="Publish an announcement"

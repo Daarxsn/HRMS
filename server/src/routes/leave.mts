@@ -11,9 +11,12 @@ import {
   getFixedHolidaysBetween,
   getJoinedOn,
   getLeaveSettings,
+  getPlannerBookings,
   isOwnAttachment,
   learningQuarterUsed,
   listAllEncashments,
+  listCovering,
+  listCoverOptions,
   listEncashments,
   listLeaveRequests,
   pendingEncashmentDays,
@@ -21,7 +24,7 @@ import {
   withdrawLeaveRequest,
 } from '../store/leave-store.mts';
 import { audit, requireAuth, notify, notifyAdmins, requirePeople, isAdmin } from '../security.mts';
-import { asyncRoute, dateSchema, validate } from '../validate.mts';
+import { asyncRoute, dateSchema, idSchema, validate } from '../validate.mts';
 import {
   calculateTenureMonths,
   indiaDate,
@@ -29,6 +32,8 @@ import {
   POLICY,
   workingDaysInclusive,
 } from '../policy.mts';
+import { listHolidaysForYear } from '../store/workplace-store.mts';
+import { planBreaks, type PlannerBalance } from '../leave-planner.mts';
 import { assertNotOwnRequest, worksAsIntern } from '../people.mts';
 import { htmlEscape } from '../mailer.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
@@ -61,6 +66,7 @@ async function emailLeaveRequestToAdmin(request) {
         { label: 'Leave Type', value: request.leaveType },
         { label: 'Dates', value: `${request.startDate} → ${request.endDate}` },
         { label: 'Working Days', value: `${request.days} day(s)` },
+        ...(request.coverName ? [{ label: 'Covered by', value: request.coverName }] : []),
       ],
       reason: request.reason,
       attachmentNote,
@@ -214,8 +220,76 @@ router.get(
 router.get(
   '/',
   asyncRoute(async (req, res) => {
-    const requests = await listLeaveRequests(req.user.id);
-    res.json({ requests });
+    const [requests, covering] = await Promise.all([
+      listLeaveRequests(req.user.id),
+      listCovering(req.user.id, indiaDate()),
+    ]);
+    res.json({ requests, covering });
+  }),
+);
+router.get(
+  '/cover-options',
+  asyncRoute(async (req, res) => res.json({ people: await listCoverOptions(req.user.id) })),
+);
+
+/** Ideas for the longest breaks over the next year. Suggests only; nothing is requested or saved. */
+router.get(
+  '/planner',
+  asyncRoute(async (req, res) => {
+    const day = (offset: number) =>
+      new Date(Date.parse(`${indiaDate()}T12:00:00Z`) + offset * 86400000)
+        .toISOString()
+        .slice(0, 10);
+    const from = day(1);
+    const to = day(365);
+    const years = [...new Set([from, to].map((date) => Number(date.slice(0, 4))))];
+    const [calendars, bookings, balances] = await Promise.all([
+      Promise.all(years.map(listHolidaysForYear)),
+      getPlannerBookings(req.user.id, from),
+      Promise.all(years.map((year) => getLeaveBalances(req.user.id, null, year))),
+    ]);
+    const taken = new Map<string, string>();
+    const blocked = new Set(bookings.otherDays);
+    for (const leave of bookings.leaves)
+      for (
+        let date = leave.start;
+        date <= leave.end;
+        date = new Date(Date.parse(`${date}T12:00:00Z`) + 86400000).toISOString().slice(0, 10)
+      )
+        if (leave.halfDay) blocked.add(date);
+        else taken.set(date, leave.type);
+    const left = (rows: any[], type: string) => {
+      const row = rows.find((r) => r.type === type);
+      return row && !row.reviewRequired ? Number(row.remaining) : 0;
+    };
+    const plan = planBreaks({
+      from,
+      to,
+      holidays: calendars.flat().map((h: any) => ({
+        date: String(h.date),
+        name: String(h.name),
+        kind: String(h.kind),
+      })),
+      taken,
+      blocked,
+      balances: new Map<number, PlannerBalance>(
+        years.map((year, i) => [
+          year,
+          {
+            casual: left(balances[i], 'CASUAL'),
+            earned: left(balances[i], 'EARNED'),
+            floating: left(balances[i], 'FLOATING'),
+          },
+        ]),
+      ),
+    });
+    res.json({
+      from,
+      to,
+      ...plan,
+      // Years HR has not filled in yet: only the national days can be counted there.
+      yearsWithoutHolidays: years.filter((_, i) => !calendars[i].length),
+    });
   }),
 );
 
@@ -231,9 +305,16 @@ router.post(
         reason: z.string().trim().min(8).max(1000),
         attachmentId: z.string().uuid().optional(),
         halfDay: z.enum(['FIRST', 'SECOND']).optional(),
+        coverId: idSchema.optional(),
+        // Has to fit in the notification its reader gets, with the name and dates.
+        handoverNote: z.string().trim().max(700).optional(),
       }),
       req.body,
     );
+    if (input.handoverNote && !input.coverId)
+      throw Object.assign(new Error('Choose who covers for you, so someone gets your note.'), {
+        status: 400,
+      });
     if (input.halfDay && !['CASUAL', 'SICK', 'EARNED'].includes(input.type))
       throw Object.assign(
         new Error('Half-day leave is available for casual, sick and earned leave only.'),
@@ -292,6 +373,13 @@ router.post(
           status: 403,
         });
     }
+    const cover = input.coverId
+      ? (await listCoverOptions(req.user.id)).find((person) => person.id === input.coverId)
+      : null;
+    if (input.coverId && !cover)
+      throw Object.assign(new Error('Choose an active colleague to cover for you.'), {
+        status: 400,
+      });
     const id = crypto.randomUUID();
     await createLeaveRequest(
       {
@@ -304,6 +392,8 @@ router.post(
         halfDay: input.halfDay || null,
         reason: input.reason,
         attachment: input.attachmentId || null,
+        cover: cover?.id ?? null,
+        handoverNote: input.handoverNote || null,
       },
       async (ctx) => {
         if (input.type === 'EARNED' && worksAsIntern(req.user)) {
@@ -359,6 +449,7 @@ router.post(
         to: input.endDate,
         days,
         halfDay: input.halfDay || null,
+        ...(cover ? { coverId: cover.id } : {}),
       },
       ipAddress: req.ip,
     });
@@ -380,6 +471,7 @@ router.post(
       days,
       reason: input.reason,
       attachmentId: input.attachmentId || null,
+      coverName: cover?.full_name ?? null,
     });
     res.status(201).json({ ok: true, id, days, emailDelivery });
   }),

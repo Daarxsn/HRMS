@@ -114,6 +114,13 @@ export function formatDate(
   return new Intl.DateTimeFormat('en-IN', options).format(date);
 }
 
+/** One day or several, in words: "Mon, 25 Jan" or "Sun, 24 Jan to Tue, 26 Jan". */
+export function dayRange(from: string, to: string = from) {
+  const day = (date: string) =>
+    formatDate(date.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'short' });
+  return from.slice(0, 10) === to.slice(0, 10) ? day(from) : `${day(from)} to ${day(to)}`;
+}
+
 /** The moment a stored time stands for, or null when there is none. */
 export function toInstant(value?: string | number | Date | null): Date | null {
   if (value == null || value === '') return null;

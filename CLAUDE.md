@@ -86,6 +86,8 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 
 A check-in after 10:30 (or 90 minutes after an approved later start) is stored with `attendance_records.late_review = 'PENDING'` (`needsLateReview`) and joins the Requests queue as type `late`. An administrator makes it `HALF_DAY`, `FULL_DAY` or `LATE_ONLY`; the first two move 0.5 or 1 day from present to absent, in `summarizeAttendance` on the server and `client/src/lib/attendance-day.ts` for the row-based reports. Keep the two in step. Leave balances are not touched.
 
+Someone asking for leave can name a cover (`leave_requests.cover_id`, `handover_note`). The cover is told once it is approved and may see only the name, dates and note: never add the leave type or reason to `listCovering` or `tellCover`. The leave planner (`server/src/leave-planner.mts`) and the early warnings on the Overview (`server/src/early-warnings.mts`) are worked out on request and store nothing.
+
 An administrator closes each finished month on `/admin/month-end` (rules in `server/src/months.mts`). Anything that changes attendance, leave or holidays must call `assertMonthOpen` (`store/month-store.mts`) inside its transaction, or it can change a month that payroll has already used. Payslips open only for their owner and Super Admins, never for other administrators.
 
 ## Production topology & docs caveat

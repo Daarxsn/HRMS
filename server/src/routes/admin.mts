@@ -14,6 +14,7 @@ import {
   requireSuperAdmin,
 } from '../security.mts';
 import { asyncRoute, dateSchema, idSchema, validate } from '../validate.mts';
+import { earlyWarnings, warningsFrom } from '../early-warnings.mts';
 import { assertNotOwnRequest, countedFrom, worksAs, worksAsIntern } from '../people.mts';
 import {
   attendanceStatus,
@@ -71,6 +72,7 @@ import {
 import {
   getAttendanceData,
   getDashboardData,
+  getWarningData,
   getLeaveSummaryData,
   listLeaveBetween,
 } from '../store/report-store.mts';
@@ -104,6 +106,35 @@ function keepTracking(changes: Record<string, any>, target: any) {
     changes.works_as === undefined
   )
     changes.works_as = worksAs(target);
+}
+
+/**
+ * Tells the colleague who covers when someone's leave is approved: who is away, when, and their
+ * note. The leave type and reason are private and must never be added here.
+ */
+async function tellCover(leave: any) {
+  const person = await getEmployeeById(leave.employee_id);
+  if (!person) return;
+  const day = (value: unknown) =>
+    new Intl.DateTimeFormat('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    }).format(new Date(`${String(value).slice(0, 10)}T12:00:00Z`));
+  const [from, to] = [day(leave.start_date), day(leave.end_date)];
+  const when = leave.half_day
+    ? `for the ${leave.half_day === 'FIRST' ? 'first' : 'second'} half of ${from}`
+    : from === to
+      ? `on ${from}`
+      : `from ${from} to ${to}`;
+  await notify(
+    leave.cover_id,
+    `You are covering for ${person.full_name}`,
+    `${person.full_name} is away ${when}.${leave.handover_note ? ` Their note: ${leave.handover_note}` : ''}`,
+    'UPDATE',
+    { type: 'cover' },
+  );
 }
 
 /** A plain administrator cannot change a Super Administrator's account. */
@@ -234,9 +265,24 @@ router.get(
   '/dashboard',
   asyncRoute(async (req, res) => {
     const today = indiaDate();
-    const [data, configuredLunch] = await Promise.all([
+    // The warnings read three months of attendance, so the screen asks for them once per visit and
+    // not on every refresh. If they fail, the overview still loads.
+    const wantsWarnings = req.query.warnings === '1';
+    const [data, configuredLunch, warningData, startsOn] = await Promise.all([
       getDashboardData(today),
       getSetting('fixed_lunch_minutes'),
+      wantsWarnings
+        ? getWarningData(warningsFrom(today), today).catch((error) => {
+            console.error(
+              JSON.stringify({
+                type: 'early_warnings_failed',
+                error: String(error?.message || error),
+              }),
+            );
+            return null;
+          })
+        : null,
+      wantsWarnings ? getSetting('attendance_starts_on') : null,
     ]);
     const lunch = Number(configuredLunch || POLICY.fixedLunchMinutes);
     const effectiveToday = await effectiveAttendance(today, today, data.attendance);
@@ -299,6 +345,17 @@ router.get(
       },
       temporaryExits: data.out,
       recent,
+      ...(warningData
+        ? {
+            warnings: earlyWarnings({
+              today,
+              people: data.attendance.people,
+              startsOn,
+              lunchMinutes: lunch,
+              ...warningData,
+            }),
+          }
+        : {}),
     });
   }),
 );
@@ -1112,6 +1169,8 @@ router.post(
       'APPROVAL',
       { type: kind, id: req.params.id, decision: input.decision },
     );
+    if (kind === 'leave' && input.decision === 'APPROVED' && itemRecord.cover_id)
+      await tellCover(itemRecord);
     await audit({
       actorId: req.user.id,
       action: `${kind.toUpperCase()}_${input.decision}`,

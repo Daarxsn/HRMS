@@ -61,10 +61,10 @@ export async function listPendingRequests(): Promise<any[]> {
       pending('attendance_records', 'late_review'),
     ]);
     const [people, attachments, current] = await Promise.all([
-      byId(
-        'employees',
-        [...leave, ...wfh, ...correction, ...flex, ...late].map((r) => r.employee_id),
-      ),
+      byId('employees', [
+        ...[...leave, ...wfh, ...correction, ...flex, ...late].map((r) => r.employee_id),
+        ...leave.map((r) => r.cover_id),
+      ]),
       byId(
         'attachments',
         leave.map((r) => r.attachment_id),
@@ -110,6 +110,8 @@ export async function listPendingRequests(): Promise<any[]> {
         half_day: r.half_day ?? null,
         attachment_id: r.attachment_id ?? null,
         attachment_name: attachments.get(r.attachment_id)?.original_filename ?? null,
+        cover_name: people.get(r.cover_id)?.full_name ?? null,
+        handover_note: r.handover_note ?? null,
       })),
       ...wfh.filter(known).map((r) => ({
         ...base(r, 'wfh'),
@@ -149,9 +151,9 @@ export async function listPendingRequests(): Promise<any[]> {
     ];
   }
   const [leave, wfh, correction, flex, late] = await Promise.all([
-    query(`SELECT r.id,'leave' AS type,r.employee_id,e.full_name,e.employee_code,r.leave_type AS category,r.start_date AS date,r.end_date,r.days,r.half_day,r.reason,r.created_at,r.attachment_id,a.original_filename AS attachment_name,
+    query(`SELECT r.id,'leave' AS type,r.employee_id,e.full_name,e.employee_code,r.leave_type AS category,r.start_date AS date,r.end_date,r.days,r.half_day,r.reason,r.created_at,r.attachment_id,a.original_filename AS attachment_name,c.full_name AS cover_name,r.handover_note,
       NULL AS requested_check_in_at, NULL AS requested_check_out_at, NULL AS current_check_in_at, NULL AS current_check_out_at
-      FROM leave_requests r JOIN employees e ON e.id=r.employee_id LEFT JOIN attachments a ON a.id=r.attachment_id WHERE r.status='PENDING' ORDER BY r.created_at, r.id`),
+      FROM leave_requests r JOIN employees e ON e.id=r.employee_id LEFT JOIN attachments a ON a.id=r.attachment_id LEFT JOIN employees c ON c.id=r.cover_id WHERE r.status='PENDING' ORDER BY r.created_at, r.id`),
     query(`SELECT r.id,'wfh' AS type,r.employee_id,e.full_name,e.employee_code,r.request_kind AS category,r.request_date AS date,NULL AS end_date,1 AS days,r.reason,r.created_at,NULL AS attachment_name,
       NULL AS requested_check_in_at, NULL AS requested_check_out_at, NULL AS current_check_in_at, NULL AS current_check_out_at
       FROM wfh_requests r JOIN employees e ON e.id=r.employee_id WHERE r.status='PENDING' ORDER BY r.created_at, r.id`),

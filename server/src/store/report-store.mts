@@ -158,6 +158,37 @@ export async function getAttendanceData(from: string, to: string) {
   return { records, people, leaves, wfh, customHolidays, scheduleExceptions };
 }
 
+/**
+ * What the early warnings need between two dates: times worked, approved leave (half days included)
+ * and fixed holidays. Who the people are comes from the overview, which has already loaded them.
+ */
+export async function getWarningData(from: string, to: string) {
+  if (fs()) {
+    const [records, leaves, holidays] = await Promise.all([
+      attendanceBetween(from, to),
+      firestore().collection('leave_requests').where('end_date', '>=', from).get(),
+      fixedHolidays(from, to),
+    ]);
+    return {
+      records,
+      leaves: docs(leaves).filter((l) => l.status === 'APPROVED' && String(l.start_date) <= to),
+      holidays: holidays.map((h: any) => String(h.date)),
+    };
+  }
+  const [records, leaves, holidays] = await Promise.all([
+    query(
+      'SELECT employee_id,attendance_date,check_in_at,check_out_at FROM attendance_records WHERE attendance_date BETWEEN :from AND :to',
+      { from, to },
+    ),
+    query(
+      `SELECT employee_id,start_date,end_date FROM leave_requests WHERE status='APPROVED' AND start_date<=:to AND end_date>=:from`,
+      { from, to },
+    ),
+    fixedHolidays(from, to),
+  ]);
+  return { records, leaves, holidays: holidays.map((h: any) => String(h.date)) };
+}
+
 /** Today's figures for the admin overview, and today's attendance data (loaded once for both). */
 export async function getDashboardData(today: string) {
   if (fs()) {

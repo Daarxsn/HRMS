@@ -50,6 +50,116 @@
   color: var(--ui-text-muted);
 }
 
+/* Colleagues this person covers for: name and dates on one line, their note below. */
+.covering {
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-feature);
+  background: var(--ui-surface);
+}
+
+.covering h2,
+.planner h3 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.covering ul,
+.breaks,
+.breakParts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.covering li {
+  padding-top: var(--space-3);
+  font-size: var(--text-compact);
+}
+
+.covering li + li {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--ui-border);
+}
+
+.covering b {
+  margin-right: var(--space-2);
+  font-weight: 600;
+}
+
+.covering span {
+  color: var(--ui-text-muted);
+}
+
+.covering p {
+  max-width: 70ch;
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.cover {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.cover > label {
+  width: 100%;
+}
+
+.formAnchor {
+  scroll-margin-top: calc(72px + var(--space-4));
+}
+
+/* The planner: each break on the left, the leave to ask for on the right. */
+.plannerBody {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.plannerBody > p {
+  margin: 0;
+}
+
+.breaks {
+  margin-top: var(--space-2);
+}
+
+.breaks > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--ui-border);
+  font-size: var(--text-compact);
+}
+
+.breakHead {
+  display: grid;
+  align-content: start;
+}
+
+.breakHead b {
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.breakHead small,
+.breakParts small {
+  color: var(--ui-text-muted);
+}
+
+.breakParts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-4);
+  min-height: 32px;
+}
+
 .leaveEncashmentCard {
   margin-top: var(--space-8);
   padding: var(--space-6);
@@ -119,6 +229,14 @@
 @media (max-width: 760px) {
   .formCard form > button {
     align-self: stretch;
+  }
+
+  .breaks > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .breakParts li {
+    min-height: 44px;
   }
 
   .leaveEncashmentCard {

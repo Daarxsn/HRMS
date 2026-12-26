@@ -9,9 +9,10 @@ import {
   Paperclip,
   RefreshCw,
   Send,
+  UserPlus,
   X,
 } from 'lucide-react';
-import { del, formatDate, get, post } from '@/lib/api';
+import { dayRange, del, formatDate, get, post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeading } from '@/components/ui/Card';
@@ -22,6 +23,7 @@ import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
 import { StatusPill } from '@/components/ui/StatusPill';
 import ValidatedForm from '@/components/ui/ValidatedForm';
+import { BreakPlanner, type BreakPart } from './BreakPlanner';
 import styles from './leave.module.css';
 
 // Balances and day counts can be halves (4.5): show at most one decimal, drop a trailing .0.
@@ -224,6 +226,15 @@ export default function LeaveClient() {
   const [endDate, setEnd] = useState('');
   const [half, setHalf] = useState<'' | 'FIRST' | 'SECOND'>('');
   const [reason, setReason] = useState('');
+  const [covering, setCovering] = useState<any[]>([]);
+  // Who covers while they are away. The list of colleagues loads only when it is wanted.
+  const [colleagues, setColleagues] = useState<{ id: string; full_name: string }[] | null>(null);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverId, setCoverId] = useState('');
+  const [handoverNote, setHandoverNote] = useState('');
+  const [planVersion, setPlanVersion] = useState(0);
+  const formCard = useRef<HTMLDivElement>(null);
 
   const load = async () => {
     const requestId = ++leaveRequest.current;
@@ -236,8 +247,10 @@ export default function LeaveClient() {
     const unavailable: string[] = [];
     if (balanceResult.status === 'fulfilled') setBalances(balanceResult.value.balances || []);
     else unavailable.push('leave balances');
-    if (requestResult.status === 'fulfilled') setRequests(requestResult.value.requests || []);
-    else unavailable.push('leave requests');
+    if (requestResult.status === 'fulfilled') {
+      setRequests(requestResult.value.requests || []);
+      setCovering(requestResult.value.covering || []);
+    } else unavailable.push('leave requests');
     setLoadError(
       unavailable.length
         ? `Could not refresh ${unavailable.join(' and ')}. Your last available data is retained; retry when the connection is available.`
@@ -284,6 +297,33 @@ export default function LeaveClient() {
           : 'Up to 2 days a quarter for courses, certifications and conferences. It does not use your other balances.';
   const requiresDoctorNote = type === 'SICK' && sickDays >= 3;
 
+  const openCover = async () => {
+    setCoverBusy(true);
+    setError('');
+    try {
+      if (!colleagues) setColleagues((await get('/leave/cover-options')).people || []);
+      setCoverOpen(true);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+  const closeCover = () => {
+    setCoverOpen(false);
+    setCoverId('');
+    setHandoverNote('');
+  };
+  /** Puts a planner suggestion into the form. They still write the note and send it themselves. */
+  const fillBreak = (part: BreakPart) => {
+    pickType(part.type);
+    setHalf('');
+    setStart(part.startDate);
+    setEnd(part.endDate);
+    formCard.current?.scrollIntoView({ block: 'start' });
+    formCard.current?.querySelector('textarea')?.focus({ preventScroll: true });
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -315,6 +355,7 @@ export default function LeaveClient() {
         reason,
         attachmentId,
         ...(halfDay ? { halfDay } : {}),
+        ...(coverId ? { coverId, handoverNote: handoverNote.trim() || undefined } : {}),
       });
       notify(
         result?.emailDelivery?.queued || result?.emailDelivery?.sent
@@ -326,6 +367,8 @@ export default function LeaveClient() {
       setHalf('');
       setReason('');
       setFile(null);
+      closeCover();
+      setPlanVersion((v) => v + 1);
       await load();
       refresh();
     } catch (e: any) {
@@ -342,6 +385,7 @@ export default function LeaveClient() {
     try {
       await del(`/leave/${id}`);
       notify('The pending request was withdrawn.');
+      setPlanVersion((v) => v + 1);
       await load();
       refresh();
     } catch (e: any) {
@@ -454,7 +498,25 @@ export default function LeaveClient() {
             </ul>
           </section>
         )}
-        <div className="fx-split">
+        {covering.length > 0 && (
+          <section className={styles.covering} aria-labelledby="covering-heading">
+            <h2 id="covering-heading">You’re covering</h2>
+            <ul>
+              {covering.map((c) => (
+                <li key={c.full_name + c.start_date + (c.half_day || '')}>
+                  <b>{c.full_name}</b>
+                  <span>
+                    Away {dayRange(c.start_date, c.end_date)}
+                    {halfLabel(c) && `, ${halfLabel(c).toLowerCase()}`}
+                  </span>
+                  {c.note && <p>{c.note}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <BreakPlanner version={planVersion} onUse={fillBreak} />
+        <div className={`${styles.formAnchor} fx-split`} ref={formCard}>
           <Card className={`${styles.formCard} fx-panel`}>
             <CardHeading title="Request time off" />
             <ValidatedForm className="form-stack" onSubmit={submit}>
@@ -552,6 +614,53 @@ export default function LeaveClient() {
                   required
                 />
               </label>
+              {coverOpen ? (
+                <div className={styles.cover}>
+                  <label className="form-field">
+                    <span>Who covers for you</span>
+                    <select
+                      aria-label="Who covers for you"
+                      value={coverId}
+                      onChange={(e) => setCoverId(e.target.value)}
+                      required
+                    >
+                      <option value="">Choose a colleague</option>
+                      {(colleagues || []).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.full_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="form-field">
+                    <span>Handover note (optional)</span>
+                    <textarea
+                      aria-label="Handover note (optional)"
+                      value={handoverNote}
+                      onChange={(e) => setHandoverNote(e.target.value)}
+                      placeholder="What is open, and where to find it"
+                      maxLength={700}
+                    />
+                    <small>
+                      They see your dates and this note once your leave is approved, never the type
+                      of leave or your reason.
+                    </small>
+                  </label>
+                  <button type="button" className="text-link" onClick={closeCover}>
+                    Remove cover
+                  </button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="soft"
+                  icon={UserPlus}
+                  loading={coverBusy}
+                  onClick={() => void openCover()}
+                >
+                  Add someone to cover
+                </Button>
+              )}
               {requiresDoctorNote && (
                 <div className="inline-alert">
                   <FileText size={16} />
@@ -689,6 +798,9 @@ export default function LeaveClient() {
                             <FileText size={12} /> {r.attachment_name}
                           </small>
                         )}
+                        {r.cover_name && (
+                          <small className="table-subline">Covered by {r.cover_name}</small>
+                        )}
                       </td>
                       <td>
                         {formatDate(r.start_date, { day: 'numeric', month: 'short' })}
@@ -761,6 +873,7 @@ export default function LeaveClient() {
                           formatDate(r.end_date, { day: 'numeric', month: 'short' })}
                       {halfLabel(r) && ` · ${halfLabel(r)}`}
                     </small>
+                    {r.cover_name && <small>Covered by {r.cover_name}</small>}
                   </div>
                   <StatusPill value={r.status} />
                 </div>
