@@ -1,7 +1,8 @@
 /*
- * The sign-in screen, kept exactly as it was before the redesign of the other screens.
+ * The sign-in screen, kept as it was before the redesign of the other screens.
  * These are the rules it used from the old shared stylesheet, in their old order, and they
  * apply inside .loginPage only. Do not restyle this page from system.css.
+ * What the owner asked to add (the light, the sky, the phone layout) is at the end of this file.
  */
 .loginPage,
 .loginPage :global(.eyebrow) {
@@ -1527,4 +1528,240 @@
   --sem-danger-fg: #fca5a5;
   --sem-danger-border: rgba(239, 68, 68, 0.3);
   --color-success: #22c55e;
+}
+
+/* ---- Added at the owner's request: the scene comes alive, and phones reach the button at once. ---- */
+
+/* The photo again, as a layer of its own, with everything on it placed by its position in the photo
+   (1200 by 800), which is sized to cover this box and centred. */
+.loginPage .scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: inherit;
+  container-type: size;
+  pointer-events: none;
+}
+.scene > * {
+  --photo-w: max(100cqw, 150cqh);
+  --photo-h: calc(var(--photo-w) / 1.5);
+  --photo-x: calc(50cqw - var(--photo-w) / 2);
+  --photo-y: calc(50cqh - var(--photo-h) / 2);
+  position: absolute;
+}
+
+/* A part of the photo as it is at another moment, under the same shading: the window at another time of
+   day, and the wall once the emblem has left it. */
+.sky {
+  --x: calc(var(--photo-x) + var(--photo-w) * 880 / 1200);
+  --y: var(--photo-y);
+  --w: calc(var(--photo-w) * 320 / 1200);
+  --h: calc(var(--photo-h) * 760 / 800);
+}
+.wall {
+  --part: url('/login-wall.webp');
+  --x: calc(var(--photo-x) + var(--photo-w) * 680 / 1200);
+  --y: calc(var(--photo-y) + var(--photo-h) * 76 / 800);
+  --w: calc(var(--photo-w) * 196 / 1200);
+  --h: calc(var(--photo-h) * 224 / 800);
+  opacity: 0;
+}
+:global([data-motion='sign-in']) .wall {
+  opacity: 1;
+}
+.sky,
+.wall {
+  inset: 0;
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(2, 4, 6, 0.94) 0%,
+      rgba(2, 4, 6, 0.82) 30%,
+      rgba(2, 4, 6, 0.48) 52%,
+      rgba(2, 4, 6, 0.08) 100%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(2, 3, 4, 0.58) 0%,
+      rgba(2, 3, 4, 0.16) 24%,
+      transparent 48%,
+      rgba(2, 3, 4, 0.12) 100%
+    ),
+    var(--part);
+  background-repeat: no-repeat;
+  background-position:
+    0 0,
+    0 0,
+    var(--x) var(--y);
+  background-size:
+    100% 100%,
+    100% 100%,
+    var(--w) var(--h);
+  /* Faded in at its left and bottom edges, where it is the same as the photo beneath. */
+  --from-left: linear-gradient(
+    90deg,
+    transparent var(--x),
+    #000 calc(var(--x) + var(--w) / 12),
+    #000 calc(var(--x) + var(--w)),
+    transparent 0
+  );
+  --to-foot: linear-gradient(
+    #000 calc(var(--y) + var(--h) * 0.97),
+    transparent calc(var(--y) + var(--h))
+  );
+  -webkit-mask: var(--from-left), var(--to-foot);
+  -webkit-mask-composite: source-in;
+  mask: var(--from-left), var(--to-foot);
+  mask-composite: intersect;
+}
+
+.emblem {
+  left: calc(var(--photo-x) + var(--photo-w) * 690 / 1200);
+  top: calc(var(--photo-y) + var(--photo-h) * 86 / 800);
+  width: calc(var(--photo-w) * 176 / 1200);
+  height: calc(var(--photo-h) * 204 / 800);
+}
+/* The light that crosses the wings, kept to their shape. */
+.emblem::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(
+      105deg,
+      transparent 38%,
+      rgba(255, 226, 158, 0.75) 47%,
+      #fff6dc 50%,
+      rgba(255, 226, 158, 0.75) 53%,
+      transparent 62%
+    )
+    100% 0 / 320% 100% no-repeat;
+  mix-blend-mode: screen;
+  -webkit-mask: url('/login-emblem.webp') center / 100% 100% no-repeat;
+  mask: url('/login-emblem.webp') center / 100% 100% no-repeat;
+}
+/* The emblem itself, seen only when it leaves the wall for the menu. */
+.emblem::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: url('/login-emblem.webp') center / 100% 100% no-repeat;
+}
+:global([data-motion='sign-in']) .emblem::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sky {
+    animation: sky-in 0.9s linear both;
+  }
+  .emblem::before {
+    animation: wing-light 1.7s 0.7s cubic-bezier(0.45, 0, 0.3, 1);
+  }
+}
+@keyframes sky-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes wing-light {
+  0% {
+    opacity: 1;
+    background-position: 100% 0;
+  }
+  100% {
+    opacity: 1;
+    background-position: 0 0;
+  }
+}
+
+/* The shield was the colour of its own white tile. This is the darker gold already used here. */
+.loginPage .loginPanel :global(.login-access-icon.login-access-icon) svg {
+  color: #946a0f;
+}
+
+/* Phones: the photo is a short band with the name on it, the button comes into the first screen, and
+   the rest of the words follow below. */
+@media (max-width: 720px), (max-width: 900px) and (max-height: 600px) {
+  .loginPage.loginPage {
+    grid-template-columns: minmax(0, 1fr) !important;
+    align-content: start;
+  }
+  .loginPage .loginArt:global(.login-art),
+  .loginPage .loginArt :global(.login-art-copy.login-art-copy) {
+    display: contents !important;
+  }
+  .loginPage .scene {
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 1 / 4 / 2;
+    border-radius: 0 0 24px 24px;
+  }
+  .loginPage .loginArt :global(.login-art-top.login-art-top) {
+    grid-area: 1 / 1;
+    min-height: 0;
+    margin: 18px 24px 0;
+    padding: 0 0 14px;
+  }
+  .loginPage .loginArt :global(.login-reference-brand.login-reference-brand) {
+    width: min(190px, 44vw) !important;
+  }
+  .loginPage .loginArt :global(.art-label.art-label) {
+    grid-area: 2 / 1;
+    position: relative;
+    z-index: 3;
+    margin: 16px 24px 0;
+  }
+  .loginPage .loginArt h1 {
+    grid-area: 3 / 1;
+    z-index: 3;
+    margin: 10px 24px 20px !important;
+    font-size: clamp(26px, 8.4vw, 52px) !important;
+  }
+  .wideBreak {
+    display: none;
+  }
+  .loginPage .loginPanel:global(.login-panel) {
+    grid-area: 4 / 1;
+    min-height: 0 !important;
+    padding-top: 16px !important;
+    padding-bottom: 24px !important;
+  }
+  .loginPage .loginPanel :global(.login-panel-inner) {
+    padding-top: 20px !important;
+    padding-bottom: 20px !important;
+  }
+  .loginPage .loginPanel :global(.login-access-mark) {
+    margin-bottom: 14px;
+  }
+  .loginPage .loginPanel h2 {
+    margin-bottom: 10px !important;
+    font-size: 34px !important;
+  }
+  .loginPage .loginPanel :global(.login-lede.login-lede) {
+    margin-bottom: 16px !important;
+    line-height: 1.5 !important;
+  }
+  .loginPage .loginPanel :global(.login-auth-card.login-auth-card) {
+    padding: 16px 16px 14px !important;
+  }
+  .loginPage .loginPanel :global(.login-auth-card-heading) {
+    margin-bottom: 14px;
+  }
+  .loginPage .loginArt :global(.login-art-copy) > p {
+    grid-area: 5 / 1;
+    max-width: none !important;
+    margin: 24px 24px 24px !important;
+  }
+  .loginPage .loginArt :global(.login-feature-row.login-feature-row) {
+    grid-area: 6 / 1;
+    max-width: none !important;
+    margin: 0 24px !important;
+  }
+  .loginPage .loginArt :global(.login-art-footer.login-art-footer) {
+    grid-area: 7 / 1;
+    margin: 24px !important;
+  }
 }

@@ -5,14 +5,29 @@ import { flushSync } from 'react-dom';
  * The styles for each kind are at the end of system.css. Where the browser cannot do it, or the
  * person asked for less motion, the change simply happens.
  */
-export type MotionKind = 'theme' | 'person' | 'queue' | 'check-in' | 'check-out';
+export type MotionKind = 'theme' | 'person' | 'queue' | 'check-in' | 'check-out' | 'sign-in';
 
-type ViewTransition = { finished: Promise<void>; ready: Promise<void> };
-type Transitions = Document & { startViewTransition?: (update: () => void) => ViewTransition };
+type ViewTransition = {
+  finished: Promise<void>;
+  ready: Promise<void>;
+  skipTransition: () => void;
+};
+type Transitions = Document & {
+  startViewTransition?: (update: () => void | Promise<void>) => ViewTransition;
+};
 
 let latest = 0;
 
-export function withMotion(kind: MotionKind, update: () => void, after?: () => void) {
+/**
+ * `arrived` is for a change that ends on another page: the movement waits for it, and is left out if
+ * it answers false. The page is held still meanwhile, so it must answer within a second.
+ */
+export function withMotion(
+  kind: MotionKind,
+  update: () => void,
+  after?: () => void,
+  arrived?: () => Promise<boolean>,
+) {
   const page = document as Transitions;
   if (
     !page.startViewTransition ||
@@ -30,7 +45,14 @@ export function withMotion(kind: MotionKind, update: () => void, after?: () => v
   root.dataset.motionStep = 'before';
   const transition = page.startViewTransition(() => {
     flushSync(update);
-    root.dataset.motionStep = 'after';
+    if (!arrived) {
+      root.dataset.motionStep = 'after';
+      return;
+    }
+    return arrived().then((there) => {
+      root.dataset.motionStep = 'after';
+      if (!there) transition.skipTransition();
+    });
   });
   // A newer change replaces this one; that is expected, not a fault.
   transition.ready.catch(() => {});

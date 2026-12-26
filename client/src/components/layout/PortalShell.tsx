@@ -311,7 +311,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
             className={`${styles.brandLink} workspace-chip`}
             aria-label={`Falchion Xeniaa ${isAdmin ? role.label : 'People portal'}`}
           >
-            <span className={styles.mark}>
+            <span className={styles.mark} data-brand-mark>
               <img src="/falchion-xeniaa-mark.svg" alt="" />
             </span>
             <span className={styles.wordmark}>

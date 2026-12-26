@@ -1,22 +1,38 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { GoogleLogin } from '@react-oauth/google';
 import { CalendarDays, CircleAlert, MapPin, ShieldCheck, Users } from 'lucide-react';
 import { post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { getSafeReturnUrl } from '@/lib/auth-utils';
+import { withMotion } from '@/lib/motion';
 import { IconLogo } from '@/components/ui/IconLogo';
 import { Spinner } from '@/components/ui/Spinner';
+import { LoginScene } from './LoginScene';
 import styles from './login.module.css';
 
-// Google draws its button at a fixed width. Below 476px the full 320px does not fit, so it gets what
-// is left after the side spacing set for phones in login.module.css (58px a side).
-const googleButtonWidth = () =>
-  typeof window === 'undefined' || window.innerWidth >= 476
-    ? 320
-    : Math.max(200, Math.min(320, window.innerWidth - 116));
+// Google draws its button at a fixed width, between these two.
+const BUTTON_WIDTH = { least: 200, most: 320 };
+
+/**
+ * Resolves once the home page has taken the place of this screen. It gives up after a moment, so a
+ * slow connection never holds anyone at the door: the page then simply appears when it is ready.
+ */
+const homeShown = () =>
+  new Promise<boolean>((resolve) => {
+    const shown = () => !document.querySelector('.login-page, .loading-screen');
+    const finish = (result: boolean) => {
+      watch.disconnect();
+      window.clearTimeout(limit);
+      resolve(result);
+    };
+    const watch = new MutationObserver(() => shown() && finish(true));
+    const limit = window.setTimeout(() => finish(shown()), 900);
+    watch.observe(document.body, { childList: true, subtree: true });
+    if (shown()) finish(true);
+  });
 
 function LockKeyholeIcon() {
   return <ShieldCheck size={14} />;
@@ -28,13 +44,32 @@ export default function LoginClient() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
-  const [buttonWidth, setButtonWidth] = useState(googleButtonWidth);
+  const [buttonWidth, setButtonWidth] = useState(BUTTON_WIDTH.most);
+  const buttonSpace = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const fit = () => setButtonWidth(googleButtonWidth());
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+  // The button takes the room its box has, so it never runs past the edge.
+  useLayoutEffect(() => {
+    const space = buttonSpace.current;
+    if (!space) return;
+    const fit = () =>
+      setButtonWidth(
+        Math.max(
+          BUTTON_WIDTH.least,
+          Math.min(BUTTON_WIDTH.most, Math.floor(space.getBoundingClientRect().width)),
+        ),
+      );
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(space);
+    return () => watch.disconnect();
   }, []);
+
+  // The home pages are fetched while Google checks the account, so the way in is short.
+  useEffect(() => {
+    if (!busy) return;
+    router.prefetch('/');
+    router.prefetch('/admin');
+  }, [busy, router]);
 
   const googleClientId =
     typeof process !== 'undefined'
@@ -48,9 +83,16 @@ export default function LoginClient() {
     setError('');
     try {
       const result = await post('/auth/google', { credential, rememberMe });
-      setUser(result.user);
       const destination = getSafeReturnUrl(result.user.platform);
-      router.replace(destination);
+      withMotion(
+        'sign-in',
+        () => {
+          setUser(result.user);
+          router.replace(destination);
+        },
+        undefined,
+        homeShown,
+      );
     } catch (e: any) {
       setError(e.message);
       setBusy(false);
@@ -63,6 +105,7 @@ export default function LoginClient() {
         className={`${styles.loginArt} login-art`}
         aria-label="Welcome to the Falchion Xeniaa people portal"
       >
+        <LoginScene />
         <div className="login-art-top">
           <img
             className="login-reference-brand"
@@ -80,12 +123,9 @@ export default function LoginClient() {
             <span className="pulse-dot" /> PEOPLE · WORKPLACE · TRUST
           </div>
           <h1>
-            THE
-            <br />
-            WORKPLACE
-            <br />
-            BUILDS
-            <br />
+            THE <br className={styles.wideBreak} />
+            WORKPLACE <br />
+            BUILDS <br className={styles.wideBreak} />
             <em>PEOPLE.</em>
           </h1>
           <p>A modern HR platform for teams that aim higher.</p>
@@ -153,7 +193,7 @@ export default function LoginClient() {
               <ShieldCheck size={17} className="login-auth-shield" />
             </div>
             {googleClientId ? (
-              <div className="google-login-wrap">
+              <div ref={buttonSpace} className="google-login-wrap">
                 {busy ? (
                   <div className="google-loading">
                     <Spinner /> Verifying your account…

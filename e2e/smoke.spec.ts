@@ -127,11 +127,13 @@ test('login reference composition is captured and readable on mobile', async ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
     documentHeight: document.documentElement.scrollHeight,
-    artHeight: document.querySelector('.login-art')!.getBoundingClientRect().height,
+    photoHeight: document.querySelector('.login-scene')!.getBoundingClientRect().height,
     panelHeight: document.querySelector('.login-panel')!.getBoundingClientRect().height,
   }));
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
-  expect(layout.artHeight).toBeGreaterThan(500);
+  // The photo is a band at the top, so the way in is on the first screen.
+  expect(layout.photoHeight).toBeGreaterThan(150);
+  expect(layout.photoHeight).toBeLessThan(260);
   expect(layout.panelHeight).toBeGreaterThan(500);
   await testInfo.attach('login-reference-mobile.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
