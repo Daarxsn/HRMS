@@ -31,6 +31,8 @@ deployment. Enter secrets there directly, never in chat, email or a commit. The 
 | `BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN`                                              | Private file storage. Vercel adds it when the store is linked                                                         |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`      | Email delivery                                                                                                        |
 | `EMAIL_OUTBOX_CRON_SECRET`                                                              | At least 32 characters. Must match the GitHub secret below                                                            |
+| `CRON_SECRET`                                                                           | Random, at least 32 characters. Vercel sends it to the timer below                                                    |
+| `PUSH_PUBLIC_KEY`, `PUSH_PRIVATE_KEY`                                                   | Phone alerts. Without them the switch is hidden. Make the pair once and keep it                                       |
 
 Do not set `FIRESTORE_EMULATOR_HOST` or `DEMO_AUTH_ENABLED`. Any `DB_*` variables left over from Aiven are ignored
 and can be removed.
@@ -72,6 +74,26 @@ calls the API to send them, and needs two repository secrets (Settings → Secre
 
 If that workflow is failing, emails are waiting, not lost. Details are in
 [`EMAIL_OUTBOX_OPERATIONS.md`](EMAIL_OUTBOX_OPERATIONS.md) and [`SMTP_SETUP.md`](SMTP_SETUP.md).
+
+## The timer
+
+`schedules` in `vercel.json` calls `/api/internal/timer` every 15 minutes. It sends waiting emails and reminds
+anyone still checked in 15 minutes after their day ended, once a day. On the free plan Vercel may start a run up to
+15 minutes late, so a reminder comes 15 to 45 minutes after the end of the day.
+
+It needs `CRON_SECRET`, and only runs in production. After the first deployment with it, open the project in Vercel →
+Observability → Schedules and press **Run Schedule**: the run should say 200. A 401 means the secret is missing or
+too short; a 404 means the call did not reach the API. The GitHub workflow above can stay on as a second sender: an
+email is never sent by both.
+
+## Phone alerts
+
+Each person turns them on per device, on the Notifications page. On an iPhone, HRMS has to be added to the Home
+Screen first. An alert has fixed wording without names, leave types or reasons, and stops when the person signs out.
+
+Make the two keys on your own computer with `npx web-push generate-vapid-keys` and enter them in Vercel. If they are
+ever replaced, everyone has to turn alerts on again. An alert that could not be sent is logged as
+`phone_alert_failed`; the notification itself is always in HRMS.
 
 ## Once a year
 

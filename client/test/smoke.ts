@@ -136,7 +136,17 @@ assert.ok(
   contains(sw, "url.pathname.startsWith('/api/')"),
   'Service worker must exclude API responses',
 );
+assert.ok(
+  contains(sw, "addEventListener('push'") && contains(sw, "addEventListener('notificationclick'"),
+  'Phone alerts need a push and a click handler in the service worker',
+);
 assert.ok(contains(manifest, '"display": "standalone"'), 'PWA standalone display contract missing');
+for (const [, icon] of manifest.matchAll(/"src": "([^"]+)"/g))
+  assert.ok(fs.existsSync(path.join(root, 'public', icon)), `App icon ${icon} is missing`);
+assert.ok(
+  contains(layout, 'rel="apple-touch-icon" href="/apple-touch-icon.png"'),
+  'iPhones need a PNG icon for the Home Screen',
+);
 assert.ok(
   !contains(layout, 'http-equiv="Permissions-Policy"'),
   'Permissions-Policy must be delivered as an HTTP response header, not an HTML meta tag',

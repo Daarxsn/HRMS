@@ -45,7 +45,7 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 
 - **Routing** is file-based under `client/src/app/**`, split into three route groups, each with its own `layout.tsx`:
   - `(auth)` — just `/login`.
-  - `(portal)` — employee self-service (`attendance`, `leave`, `wfh`, `calendar`, `policies`, `profile`, `documents`, `grievance`, `notifications`, `out`, and the home `page.tsx`).
+  - `(portal)` — employee self-service (`attendance`, `leave`, `wfh`, `calendar`, `policies`, `profile`, `documents`, `ask`, `grievance`, `notifications`, `out`, and the home `page.tsx`).
   - `(admin)` — admin/HR. The real screens are the `admin/*` tree (including `admin/hr/[[...subTab]]` and `admin/team/[id]`); top-level `approvals`, `team`, `reports`, `audit`, `settings` and `admin-attendance` are only legacy redirects into it.
   - `admin/team/layout.tsx` renders the People list for both of its pages, so opening a person keeps the search. The portal/admin layouts wrap pages in access gates (`PortalAuthGate`, `AdminGate`) from `src/components/layout`.
 - **App state** is one React context. `client/src/app/providers.tsx` (`AppProviders`) wires `GoogleOAuthProvider`, session boot, toast, notifications and theme, and provides `AppContext` (defined in `client/src/lib/app-context.tsx`). Screens read it with `useApp()`.
@@ -58,7 +58,7 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 
 ### Server — Express 5 + mysql2
 
-- Entry `server/src/index.mts` builds the Express app, mounts route modules from `server/src/routes/*.mts` under `/api/*` (`auth`, `attendance`, `leave`, `months`, `workplace` at `/api`, `admin`, `account`, `enterprise`, internal `email-outbox`), exposes `/api/health{,/live,/ready}`, and, if `client/dist` (the legacy Vite build) exists, serves it as a static SPA fallback — the Next build is not served by Express. It exports `app` as default (Vercel function) and only calls `listen` when not on Vercel / not in test.
+- Entry `server/src/index.mts` builds the Express app, mounts route modules from `server/src/routes/*.mts` under `/api/*` (`auth`, `attendance`, `leave`, `months`, `workplace` at `/api`, `admin`, `account`, `ask`, `enterprise`, internal `email-outbox` and `timer`), exposes `/api/health{,/live,/ready}`, and, if `client/dist` (the legacy Vite build) exists, serves it as a static SPA fallback — the Next build is not served by Express. It exports `app` as default (Vercel function) and only calls `listen` when not on Vercel / not in test.
 - **Two databases.** `DATA_BACKEND` picks `mysql` (default) or `firestore`. All database code is in `server/src/store/`, where every function has both versions; routes contain no SQL. Read `docs/FIREBASE-MIGRATION.md` before changing a store: unique guards, `stamped()`, month summaries and the read budget. Production startup checks the settings of the chosen one (`production-config.mts`, `db.mts`).
 - `db.mts` is the single mysql2 pool. **`namedPlaceholders` is on — write SQL with `:name` params**, call `query(sql, { name })` / `transaction(...)`. `undefined` params are coerced to `null`. `dateStrings: true`, `timezone: 'Z'`.
 - Migrations are numbered SQL files in `server/migrations/` (`NNN_*.sql`), recorded in `schema_migrations` with a SHA-256 checksum. One runner:
@@ -77,7 +77,7 @@ The client (`client/`) is a single Next.js 16 App Router app (React 19). An earl
 ### Side-effect services
 
 - **File storage** (`object-storage.mts`): local `server/private-uploads/` outside production; Vercel Blob (private) when `NODE_ENV=production` or on Vercel, which requires `BLOB_STORE_ID` (on Vercel only) or `BLOB_READ_WRITE_TOKEN`. Readiness is reported on `/api/health/ready`.
-- **Email** is a durable outbox, not inline sends: request flows enqueue rows (`email-outbox.mts`, retry with backoff, row leases) that are drained either by `worker:email` or, on serverless, by a cron hitting `/api/internal/email-outbox` guarded by `EMAIL_OUTBOX_CRON_SECRET` (`.github/workflows/email-outbox-worker.yml`). Delivery is SMTP (`mailer.mts`); routing rules live in `email-routing.mts`.
+- **Email** is a durable outbox, not inline sends: request flows enqueue rows (`email-outbox.mts`, retry with backoff, row leases) that are drained either by `worker:email` or, on serverless, by a cron hitting `/api/internal/email-outbox` guarded by `EMAIL_OUTBOX_CRON_SECRET` (`.github/workflows/email-outbox-worker.yml`), and by the timer below. Delivery is SMTP (`mailer.mts`); routing rules live in `email-routing.mts`.
 - Boot fails fast in production: `index.mts` calls `assertProductionConfiguration` (`JWT_SECRET` ≥32 bytes, `APP_ORIGIN`, `GOOGLE_CLIENT_ID`) and `db.mts` throws without `DB_NAME`/`DB_USER`/`DB_PASSWORD`.
 
 ### Policy engine
@@ -89,6 +89,12 @@ A check-in after 10:30 (or 90 minutes after an approved later start) is stored w
 Someone asking for leave can name a cover (`leave_requests.cover_id`, `handover_note`). The cover is told once it is approved and may see only the name, dates and note: never add the leave type or reason to `listCovering` or `tellCover`. The leave planner (`server/src/leave-planner.mts`) and the early warnings on the Overview (`server/src/early-warnings.mts`) are worked out on request and store nothing.
 
 An administrator closes each finished month on `/admin/month-end` (rules in `server/src/months.mts`). Anything that changes attendance, leave or holidays must call `assertMonthOpen` (`store/month-store.mts`) inside its transaction, or it can change a month that payroll has already used. Payslips open only for their owner and Super Admins, never for other administrators.
+
+Phone alerts (`server/src/phone-alerts.mts`) go out with every notification, from `notifyMany`. Their wording is a fixed list, because a locked phone shows it to anyone: never put a name, leave type, reason or note in one, and never let tapping one decide a request. A new notification type says "You have a new notification" until it is added there. `client/public/sw.js` and `client/src/sw.ts` must stay the same.
+
+Ask HR (`server/src/ask-hr.mts`, page `/ask`) has no AI: it is a list of answers written from the rules and settings, and `client/src/lib/ask.ts` matches the question in the browser, so what people type is never sent. When a rule in `policy.mts` or a route changes, change its sentence there too.
+
+Work that runs by the clock goes in `server/src/timer-routes.mts`, which Vercel calls every 15 minutes (`schedules` in `vercel.json`, guarded by `CRON_SECRET`). It must be safe to run twice; `claimReminder` lets a reminder through once a day.
 
 ## Production topology & docs caveat
 

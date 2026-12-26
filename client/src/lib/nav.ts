@@ -5,6 +5,7 @@ import {
   Calendar,
   CalendarCheck,
   CalendarDays,
+  CircleHelp,
   ClipboardCheck,
   Clock3,
   FileText,
@@ -34,6 +35,7 @@ export const employeeNav: NavItem[] = [
   { to: '/documents', label: 'My documents', icon: FileText },
   { to: '/calendar', label: 'Holiday calendar', icon: Calendar },
   { to: '/policies', label: 'Policy center', icon: FileText },
+  { to: '/ask', label: 'Ask HR', icon: CircleHelp },
   { to: '/grievance', label: 'Speak-Up & Grievance', icon: ShieldAlert },
 ];
 

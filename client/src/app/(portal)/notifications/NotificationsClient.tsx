@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { InlineError } from '@/components/ui/InlineError';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PhoneAlerts } from './PhoneAlerts';
 import styles from './notifications.module.css';
 
 export default function NotificationsClient() {
@@ -163,6 +164,7 @@ export default function NotificationsClient() {
           </Button>
         }
       />
+      <PhoneAlerts />
       {loadError && (
         <div className="employee-page-error" role="alert">
           <CircleAlert size={16} />

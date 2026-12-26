@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { get, post, todayLocal } from '@/lib/api';
 import { AppContext, type AppContextValue } from '@/lib/app-context';
+import { forgetAlerts, keepAlertsPrivate } from '@/lib/phone-alerts';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { setMotionOrigin, withMotion } from '@/lib/motion';
 import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
@@ -110,6 +111,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         return;
       }
     }
+    void forgetAlerts();
     setUser(null);
     setToast(null);
     setNotifications(NO_NOTIFICATIONS);
@@ -139,6 +141,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       else setNotifications((current) => ({ ...current, unread }));
     } catch {}
   };
+  useEffect(() => {
+    if (user?.id) void keepAlertsPrivate(user.id);
+  }, [user?.id]);
   useVisibleRefresh(() => void pollNotifications(), 5 * 60_000, {
     restartKey: `${user?.id || ''}:${refresh}`,
   });

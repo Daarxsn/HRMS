@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { Readable } from 'node:stream';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import {
   getManagerName,
@@ -12,12 +13,14 @@ import {
   swapProfilePhoto,
   updatePhone,
 } from '../store/account-store.mts';
+import { listDeviceIds, removeOwnDevice, saveDevice } from '../store/alert-store.mts';
 import { getEmployeeById } from '../store/auth-store.mts';
 import { audit, requireAuth, publicUser } from '../security.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
 import { getSetting } from '../store/workplace-store.mts';
 import { worksAsIntern } from '../people.mts';
 import { earnedLeaveAccrual, indiaDate, POLICY, probationAfter } from '../policy.mts';
+import { deviceId, isPushEndpoint, pushKeys } from '../phone-alerts.mts';
 import {
   profilePhotoUpload,
   saveProfilePhoto,
@@ -208,6 +211,88 @@ router.post(
   '/notifications/read-all',
   asyncRoute(async (req, res) => {
     await markAllNotificationsRead(req.user.id);
+    res.json({ ok: true });
+  }),
+);
+
+// ---------------------------------------------------------------- phone alerts
+
+const alertLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: any) => `user:${req.user.id}`,
+});
+const endpointSchema = z
+  .string()
+  .max(1000)
+  .refine(isPushEndpoint, 'This browser’s alert service is not supported.');
+
+/** Whether alerts are set up, the key a browser needs, and which devices are on (as hashes of their address). */
+router.get(
+  '/alerts',
+  asyncRoute(async (req, res) => {
+    const keys = pushKeys();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      publicKey: keys?.publicKey ?? null,
+      devices: keys ? await listDeviceIds(req.user.id) : [],
+    });
+  }),
+);
+router.post(
+  '/alerts',
+  alertLimiter,
+  asyncRoute(async (req, res) => {
+    if (!pushKeys())
+      throw Object.assign(new Error('Phone alerts are not set up yet.'), { status: 503 });
+    // Alerts stop when the sign-in they were turned on from ends, so there has to be one.
+    if (!req.sessionId)
+      throw Object.assign(new Error('Sign out and in again, then turn on phone alerts.'), {
+        status: 409,
+      });
+    const input = validate(
+      z.object({
+        endpoint: endpointSchema,
+        keys: z.object({
+          p256dh: z.string().regex(/^[A-Za-z0-9_-]{80,100}={0,2}$/),
+          auth: z.string().regex(/^[A-Za-z0-9_-]{20,30}={0,2}$/),
+        }),
+      }),
+      req.body,
+    );
+    const id = deviceId(input.endpoint);
+    await saveDevice({
+      id,
+      employee_id: req.user.id,
+      session_id: req.sessionId,
+      endpoint: input.endpoint,
+      ...input.keys,
+    });
+    await audit({
+      actorId: req.user.id,
+      action: 'PHONE_ALERTS_TURNED_ON',
+      entityType: 'employee',
+      entityId: req.user.id,
+      ipAddress: req.ip,
+    });
+    res.status(201).json({ ok: true });
+  }),
+);
+router.delete(
+  '/alerts/:id',
+  alertLimiter,
+  asyncRoute(async (req, res) => {
+    const id = validate(z.string().regex(/^[a-f0-9]{64}$/), req.params.id);
+    await removeOwnDevice(id, req.user.id);
+    await audit({
+      actorId: req.user.id,
+      action: 'PHONE_ALERTS_TURNED_OFF',
+      entityType: 'employee',
+      entityId: req.user.id,
+      ipAddress: req.ip,
+    });
     res.json({ ok: true });
   }),
 );

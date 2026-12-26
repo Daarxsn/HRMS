@@ -58,3 +58,34 @@ worker.addEventListener('fetch', (event: any) => {
     }),
   );
 });
+
+// Phone alerts. The server sends only a short title, a line of text and the page to open.
+worker.addEventListener('push', (event: any) => {
+  let alert: any = {};
+  try {
+    alert = event.data?.json() || {};
+  } catch {
+    // Not one of ours: the general wording below still tells the person something is there.
+  }
+  event.waitUntil(
+    worker.registration.showNotification(alert.title || 'You have a new notification', {
+      body: alert.body || 'Open HRMS to see it.',
+      icon: '/app-icon-192.png',
+      data: { url: alert.url || '/notifications' },
+    }),
+  );
+});
+
+worker.addEventListener('notificationclick', (event: any) => {
+  event.notification.close();
+  let url = new URL(event.notification.data?.url || '/notifications', worker.location.origin);
+  if (url.origin !== worker.location.origin)
+    url = new URL('/notifications', worker.location.origin);
+  // A page that is already open is brought forward; any other is left alone, with whatever is typed in it.
+  event.waitUntil(
+    worker.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows: any) => {
+      const open = windows.find((client: any) => client.url === url.href);
+      return open ? open.focus() : worker.clients.openWindow(url.href);
+    }),
+  );
+});

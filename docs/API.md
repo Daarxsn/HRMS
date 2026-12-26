@@ -51,6 +51,10 @@ All health responses use `Cache-Control: no-store`. API responses include an `X-
 | GET | `/account/notifications` | Own notifications |
 | POST | `/account/notifications/:id/read` | Mark an own notification read |
 | POST | `/account/notifications/read-all` | Mark all own notifications read |
+| GET/POST | `/account/alerts` | Phone alerts: the public key and own devices (as hashes), or add this browser |
+| DELETE | `/account/alerts/:id` | Stop alerts on one of your own devices |
+| GET | `/ask` | Every Ask HR answer for this person. The page finds the right one, so questions are never sent |
+| POST | `/internal/timer` | Called by Vercel with `CRON_SECRET`: sends waiting emails and check-out reminders |
 
 Office GPS check-in/check-out JSON uses `{ "method":"GPS", "latitude":18.5, "longitude":73.8, "accuracy":20 }`. The server verifies the request's network identity against the configured `OFFICE_NETWORK_IPS` allow-list and then measures distance from the currently stored office coordinates and radius. WFH uses `{ "method":"WFH" }` and requires an approved WFH record for the date.
 

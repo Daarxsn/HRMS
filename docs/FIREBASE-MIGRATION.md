@@ -281,6 +281,9 @@ API if a run uses up the allowance.
 - `month-close.mjs` (added 26 December): 87 of 87 on both — closing, the lock on corrections,
   leave, late decisions and holidays, requests arriving while the month closes, reopening, and
   who can upload, publish and open payslips.
+- `phone-alerts.mjs` (added 26 December): 39 of 39 on both — turning alerts on and off, what an alert
+  may say, devices that are gone, the timer's secret, the check-out reminder and Ask HR. Start the
+  API with `push-stub.mjs` (its first lines say how), so nothing is sent to a real phone.
 - `handover.mjs` (added 26 December): 34 of 34 on both — who can cover for leave and what they may
   see, the leave planner, and the early warnings.
 - `enterprise.mjs`: 60 of 60 on MySQL and 60 of 60 on Firestore, the same assertions against both —

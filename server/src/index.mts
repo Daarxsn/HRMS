@@ -20,9 +20,11 @@ import adminRoutes from './routes/admin.mts';
 import accountRoutes from './routes/account.mts';
 import enterpriseRoutes from './routes/enterprise.mts';
 import monthRoutes from './routes/months.mts';
+import askRoutes from './routes/ask.mts';
 import { getObjectStorageReadiness } from './object-storage.mts';
 import { assertProductionConfiguration } from './production-config.mts';
 import emailOutboxRoutes from './email-outbox-routes.mts';
+import timerRoutes from './timer-routes.mts';
 
 const app = express();
 const APP_VERSION = process.env.APP_VERSION || '1.0.0';
@@ -255,8 +257,10 @@ app.use('/api', workplaceRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/account', accountRoutes);
 app.use('/api/internal/email-outbox', emailOutboxRoutes);
+app.use('/api/internal/timer', timerRoutes);
 app.use('/api/enterprise', enterpriseRoutes);
 app.use('/api/months', monthRoutes);
+app.use('/api/ask', askRoutes);
 if (fs.existsSync(clientDistPath)) {
   app.use(
     express.static(clientDistPath, {

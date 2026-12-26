@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { ipKeyGenerator } from 'express-rate-limit';
 import { worksAs, worksAsIntern } from './people.mts';
+import { sendPhoneAlerts } from './phone-alerts.mts';
 import {
   getEmployeeById,
   getSessionBySid,
@@ -295,9 +296,10 @@ export async function audit({
 // grew past ~30 active people - failing the request after committing a partial notification set.
 export async function notifyMany(userIds, title, body, kind = 'UPDATE', entity = null) {
   await insertNotifications(userIds, title, body, kind, entity);
+  await sendPhoneAlerts(userIds, kind, entity);
 }
 export async function notify(userId, title, body, kind = 'UPDATE', entity = null) {
-  await insertNotifications([userId], title, body, kind, entity);
+  await notifyMany([userId], title, body, kind, entity);
 }
 export async function notifyAdmins(title, body, kind = 'REQUEST', entity = null) {
   const adminIds = await getActiveAdminIds();

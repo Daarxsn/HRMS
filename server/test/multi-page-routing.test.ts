@@ -120,6 +120,7 @@ test('Next.js multi-page App Router architecture and route contracts', () => {
     '(portal)/notifications/page.tsx',
     '(portal)/documents/page.tsx',
     '(portal)/policies/page.tsx',
+    '(portal)/ask/page.tsx',
     '(portal)/grievance/page.tsx',
     '(admin)/layout.tsx',
     '(admin)/admin/page.tsx',

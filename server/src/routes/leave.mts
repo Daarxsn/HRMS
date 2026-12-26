@@ -101,7 +101,7 @@ async function emailLeaveRequestToAdmin(request) {
   }
 }
 
-async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear = null) {
+export async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear = null) {
   const today = indiaDate();
   const currentYear = Number(today.slice(0, 4));
   // The year-scoped pools (casual/sick/floating/learning) must be measured against the year the

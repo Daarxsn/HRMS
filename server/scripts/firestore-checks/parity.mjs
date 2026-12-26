@@ -15,6 +15,8 @@ const CASES = [
     [u, '/leave'],
     [u, '/leave/cover-options'],
     [u, '/leave/planner'],
+    [u, '/ask'],
+    [u, '/account/alerts'],
     [u, '/leave/encashments'],
     [u, '/leave/encashment/eligibility'],
   ]),

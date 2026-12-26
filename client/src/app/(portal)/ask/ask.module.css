@@ -1,0 +1,99 @@
+.box {
+  max-width: 640px;
+  min-height: 52px;
+}
+
+.box input {
+  height: 50px;
+  font-size: var(--text-body);
+}
+
+/* Two stacks side by side: opening a question moves only what is below it. */
+.groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.groups > div {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.group {
+  margin: 0;
+  padding: var(--space-5) var(--space-6) var(--space-3);
+  font-size: var(--text-subhead);
+  font-weight: 700;
+}
+
+.group ~ .item,
+.item + .item {
+  border-top: 1px solid var(--ui-border);
+}
+
+.item summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-3) var(--space-6);
+  list-style: none;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+
+.item summary::-webkit-details-marker {
+  display: none;
+}
+
+.item summary:hover {
+  background: var(--ui-row-hover);
+}
+
+.item summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.item summary > svg {
+  flex: 0 0 auto;
+  color: var(--ui-text-muted);
+  transition: transform var(--dur-micro) var(--ease-standard);
+}
+
+.item[open] summary > svg {
+  transform: rotate(90deg);
+}
+
+.item summary b {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.answer {
+  padding: 0 var(--space-6) var(--space-5) calc(var(--space-6) + 18px + var(--space-3));
+}
+
+.answer p {
+  max-width: 68ch;
+  margin: 0 0 var(--space-3);
+  line-height: 1.6;
+}
+
+@media (max-width: 1000px) {
+  .groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .group,
+  .item summary {
+    padding-inline: var(--space-4);
+  }
+
+  .answer {
+    padding: 0 var(--space-4) var(--space-4) calc(var(--space-4) + 18px + var(--space-3));
+  }
+}

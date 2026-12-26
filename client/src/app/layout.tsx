@@ -30,7 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <link rel="icon" href="/falchion-xeniaa-mark.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/falchion-xeniaa-mark.svg" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         {/* The theme before the first paint, and the session check started while the scripts are still
             arriving. lib/api.ts picks up the answer, so it is one request, only earlier. */}

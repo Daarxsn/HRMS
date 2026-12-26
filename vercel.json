@@ -11,6 +11,12 @@
       "entrypoint": "src/index.mts"
     }
   },
+  "schedules": {
+    "hrms-timer": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/internal/timer"
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",

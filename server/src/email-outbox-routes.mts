@@ -1,7 +1,7 @@
-import crypto from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { processEmailOutboxBatch } from './email-outbox.mts';
+import { bearerMatches } from './internal-auth.mts';
 
 const router = Router();
 const limiter = rateLimit({
@@ -11,17 +11,8 @@ const limiter = rateLimit({
   legacyHeaders: false,
 });
 
-function secretMatches(req): boolean {
-  const secret = String(process.env.EMAIL_OUTBOX_CRON_SECRET || '');
-  const authorization = String(req.get('Authorization') || '');
-  if (secret.length < 32 || !authorization.startsWith('Bearer ')) return false;
-  const supplied = Buffer.from(authorization.slice(7));
-  const expected = Buffer.from(secret);
-  return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
-}
-
 router.post('/', limiter, async (req, res, next) => {
-  if (!secretMatches(req))
+  if (!bearerMatches(req, process.env.EMAIL_OUTBOX_CRON_SECRET))
     return res.status(401).json({ error: 'Outbox worker authorization failed.' });
   try {
     const result = await processEmailOutboxBatch({ batchSize: 10 });

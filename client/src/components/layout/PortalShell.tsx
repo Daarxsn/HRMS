@@ -46,7 +46,7 @@ const MY_WORK_LABELS: Record<string, string> = {
 };
 
 // Pages that belong to the person rather than to today's work sit in a second group.
-const RECORD_PAGES = ['/documents', '/calendar', '/policies', '/grievance'];
+const RECORD_PAGES = ['/documents', '/calendar', '/policies', '/ask', '/grievance'];
 const ADMIN_RECORD_PAGES = ['/admin/settings', '/admin/audit', '/admin/calendar'];
 
 const indiaTime = () =>
