@@ -21,6 +21,7 @@ import { dayShare, isRemoteDay, lateArrivalNotice, lateDecisionLabels } from '@/
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { locationFailureMessage } from '@/lib/location';
 import { dayBefore, openNightShift, spanLabel, useNow } from '@/lib/day-time';
+import { withMotion } from '@/lib/motion';
 import { DayLine } from '@/components/ui/DayLine';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -68,7 +69,7 @@ export default function AttendanceClient() {
     requests: [],
   });
 
-  const load = async () => {
+  const load = async (saved?: 'check-in' | 'check-out') => {
     const requestId = ++attendanceRequest.current;
     if (!attendanceLoaded.current) setLoading(true);
     setError('');
@@ -93,9 +94,21 @@ export default function AttendanceClient() {
     const [attendance, calendar, wfh] = results;
     const unavailable: string[] = [];
     if (attendance.status === 'fulfilled') {
-      setRows(attendance.value.records || []);
-      setAttendanceAvailable(true);
-    } else unavailable.push('attendance history');
+      const records = attendance.value.records || [];
+      const show = () => {
+        setRows(records);
+        setAttendanceAvailable(true);
+      };
+      if (saved)
+        withMotion(saved, () => {
+          show();
+          setRecorded(true);
+        });
+      else show();
+    } else {
+      if (saved) setRecorded(true);
+      unavailable.push('attendance history');
+    }
     if (calendar.status === 'fulfilled')
       setTodayHoliday(
         (calendar.value.holidays || []).find((h: any) => h.date === today && h.kind === 'FIXED') ||
@@ -250,8 +263,7 @@ export default function AttendanceClient() {
         ...(type === 'check-in' && workLocation === 'OFFICE' ? { workLocation: 'OFFICE' } : {}),
         ...geo,
       });
-      await load();
-      setRecorded(true);
+      await load(type);
       const successMessage =
         method === 'WIFI'
           ? 'Attendance recorded using approved office Wi-Fi.'
@@ -344,6 +356,11 @@ export default function AttendanceClient() {
                     : 'Not checked in yet'}
           </h2>
           <p>
+            {statusLabel === 'Complete' && current.worked_minutes != null && (
+              <>
+                <b data-day="total">{spanLabel(current.worked_minutes)}</b> worked.{' '}
+              </>
+            )}
             {nightShift
               ? 'Check out when you finish.'
               : todayHoliday
@@ -401,7 +418,12 @@ export default function AttendanceClient() {
               <Check size={16} /> Done for today
             </span>
           ) : (
-            <Button loading={actionBusy} icon={LogIn} onClick={() => punch('check-in')}>
+            <Button
+              data-day="button"
+              loading={actionBusy}
+              icon={LogIn}
+              onClick={() => punch('check-in')}
+            >
               {remoteCheckInAvailable ? 'Check in remotely' : 'Check in'}
             </Button>
           )}

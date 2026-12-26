@@ -25,8 +25,10 @@ import { locationFailureMessage } from '@/lib/location';
 import { Drawer } from '@/components/ui/Drawer';
 import { methodLabel } from '@/lib/words';
 import { dayBefore, openNightShift, spanLabel } from '@/lib/day-time';
+import { withMotion } from '@/lib/motion';
 import { DayLine } from '@/components/ui/DayLine';
 import { Gauge } from '@/components/ui/Gauge';
+import { Rolling } from '@/components/ui/Rolling';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
@@ -383,14 +385,16 @@ export default function EmployeeHomeClient() {
       );
       try {
         const { records = [] } = await get(`/attendance?from=${dayBefore(today)}&to=${today}`);
-        setRecentRows(records);
-        setRecorded(true);
-        setWeekRecords((prev) => [
-          ...prev.filter(
-            (row) => !records.some((r: any) => r.attendance_date === row.attendance_date),
-          ),
-          ...records,
-        ]);
+        withMotion(type, () => {
+          setRecentRows(records);
+          setRecorded(true);
+          setWeekRecords((prev) => [
+            ...prev.filter(
+              (row) => !records.some((r: any) => r.attendance_date === row.attendance_date),
+            ),
+            ...records,
+          ]);
+        });
       } catch {
         setError(
           'Your attendance action was recorded, but the latest status could not be refreshed. Retry the overview to confirm it.',
@@ -546,6 +550,7 @@ export default function EmployeeHomeClient() {
               </span>
             ) : (
               <Button
+                data-day="button"
                 className={styles.punch}
                 loading={punchBusy}
                 icon={checkedIn ? LogOut : LogIn}
@@ -589,7 +594,7 @@ export default function EmployeeHomeClient() {
         {!holiday && !nightShift && (
           <div className={styles.instrument}>
             <p className={styles.worked}>
-              <b>
+              <b data-day="total">
                 {checkedOut && todayRow.worked_minutes != null
                   ? spanLabel(todayRow.worked_minutes)
                   : spanLabel(minutesSoFar)}
@@ -641,8 +646,12 @@ export default function EmployeeHomeClient() {
           ].map(({ label, row }) => (
             <Link className={styles.cell} href="/leave" key={label}>
               <span>{label}</span>
-              <Gauge value={Number(row?.remaining || 0)} of={Number(row?.accrued || 0)}>
-                {row?.remaining ?? '—'}
+              <Gauge
+                value={Number(row?.remaining || 0)}
+                of={Number(row?.accrued || 0)}
+                remember={`${user?.id}:home:${row?.type}`}
+              >
+                <Rolling value={row?.remaining ?? '—'} remember={`${user?.id}:home:${row?.type}`} />
               </Gauge>
               <small>days left</small>
             </Link>
@@ -653,8 +662,12 @@ export default function EmployeeHomeClient() {
               <Gauge
                 value={Math.max(0, wfhData.monthlyCap - approvedWfhThisMonth)}
                 of={wfhData.monthlyCap}
+                remember={`${user?.id}:home:wfh`}
               >
-                {Math.max(0, wfhData.monthlyCap - approvedWfhThisMonth)}
+                <Rolling
+                  value={Math.max(0, wfhData.monthlyCap - approvedWfhThisMonth)}
+                  remember={`${user?.id}:home:wfh`}
+                />
               </Gauge>
               <small>left this month</small>
             </Link>

@@ -114,10 +114,170 @@
   background: var(--accent-text);
 }
 
+/* ---------- Going back through the day ---------- */
+
+/* Sideways slides through the day; up and down still scrolls the page on a phone. */
+.slides {
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* What had not happened yet at the chosen time. */
+.later {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 1;
+  background: color-mix(in srgb, var(--ui-surface) 72%, transparent);
+  pointer-events: none;
+}
+
+.at {
+  position: absolute;
+  top: 0;
+  bottom: -5px;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ui-text);
+  pointer-events: none;
+}
+
+/* As wide as the day so far, with half a handle over each end, so the handle sits on the line. */
+.slider {
+  display: block;
+  width: calc(var(--reach) * 100% + 20px);
+  height: 28px;
+  min-height: 0;
+  margin: 0 0 0 -10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--ui-control-border);
+}
+
+.slider::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--ui-control-border);
+}
+
+.slider::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border: 5px solid var(--ui-text);
+  border-radius: 50%;
+  background: var(--ui-surface);
+  appearance: none;
+}
+
+.slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 5px solid var(--ui-text);
+  border-radius: 50%;
+  background: var(--ui-surface);
+}
+
+/* Doubled to outrank the ring every other field gets: here it goes around the handle instead. */
+.chart .slider.slider:is(:focus, :focus-visible) {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+.slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.slider:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.moment {
+  min-height: 62px;
+  margin-top: var(--space-2);
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+.moment p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  margin: 0;
+}
+
+.moment p b {
+  min-width: 72px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text);
+}
+
+.moment ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moment li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 3px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-full);
+  font-size: var(--text-caption);
+  color: var(--ui-text);
+  animation: arrive var(--dur-base) var(--ease-standard);
+}
+
+.moment li > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--avatar-bg);
+  color: var(--avatar-fg);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.moment .more {
+  padding-left: 10px;
+  color: var(--ui-text-muted);
+}
+
+@keyframes arrive {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+}
+
 .ticks {
   position: relative;
   height: 18px;
-  margin-top: 6px;
+  margin-top: 2px;
 }
 
 .ticks span {
@@ -140,7 +300,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawn {
+  .drawn,
+  .moment li {
     animation: none;
   }
 }

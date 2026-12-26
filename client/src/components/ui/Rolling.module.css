@@ -1,0 +1,45 @@
+/* A changed figure: the old digits leave one way as the new ones arrive from the other. */
+.roll {
+  --step: 100%;
+  display: inline-flex;
+  font: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.down {
+  --step: -100%;
+}
+
+.roll > span,
+.column > span {
+  font: inherit;
+  color: inherit;
+}
+
+.column {
+  display: inline-grid;
+  justify-items: end;
+  overflow: clip;
+}
+
+.column > span {
+  grid-area: 1 / 1;
+  animation: arrive var(--dur-signature) var(--ease-standard) var(--wait) both;
+}
+
+.column > span:first-child {
+  animation-name: leave;
+}
+
+@keyframes arrive {
+  from {
+    transform: translateY(var(--step));
+  }
+}
+
+@keyframes leave {
+  to {
+    transform: translateY(calc(var(--step) * -1));
+  }
+}

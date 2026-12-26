@@ -215,7 +215,16 @@ export async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear 
 
 router.get(
   '/balances',
-  asyncRoute(async (req, res) => res.json({ balances: await getLeaveBalances(req.user.id) })),
+  asyncRoute(async (req, res) => {
+    // Next year too, for leave asked for before the year has begun.
+    const thisYear = Number(indiaDate().slice(0, 4));
+    const year = req.query.year === undefined ? thisYear : Number(req.query.year);
+    if (year !== thisYear && year !== thisYear + 1)
+      throw Object.assign(new Error('Balances are kept for this year and the next.'), {
+        status: 400,
+      });
+    res.json({ balances: await getLeaveBalances(req.user.id, null, year) });
+  }),
 );
 router.get(
   '/',

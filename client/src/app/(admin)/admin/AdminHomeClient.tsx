@@ -27,9 +27,11 @@ import { PageTitle } from '@/components/ui/PageTitle';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import ValidatedForm from '@/components/ui/ValidatedForm';
-import { dayBefore, openNightShift, useNow } from '@/lib/day-time';
+import { dayBefore, openNightShift, spanLabel, useNow } from '@/lib/day-time';
 import { InlineError } from '@/components/ui/InlineError';
+import { withMotion } from '@/lib/motion';
 import { DayLine } from '@/components/ui/DayLine';
+import { Rolling } from '@/components/ui/Rolling';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PresenceCurve } from './PresenceCurve';
 import { eventLabel } from '@/lib/words';
@@ -105,7 +107,7 @@ function AdminSelfAttendanceCard() {
   const nightShift = Boolean(row) && row.attendance_date !== today;
   const remoteCheckInAvailable = Boolean(user?.wfh_enabled);
 
-  const load = async () => {
+  const load = async (saved?: 'check-in' | 'check-out') => {
     setLoading(true);
     setError('');
     try {
@@ -113,7 +115,13 @@ function AdminSelfAttendanceCard() {
         get(`/attendance?from=${dayBefore(today)}&to=${today}`),
         calendarLoaded.current === today ? null : get(`/calendar?year=${today.slice(0, 4)}`),
       ]);
-      setRows(attendance.records || []);
+      const show = () => setRows(attendance.records || []);
+      if (saved)
+        withMotion(saved, () => {
+          show();
+          setRecorded(true);
+        });
+      else show();
       if (calendar) {
         calendarLoaded.current = today;
         setHoliday(
@@ -123,6 +131,7 @@ function AdminSelfAttendanceCard() {
         );
       }
     } catch (e: any) {
+      if (saved) setRecorded(true);
       setError(e.message);
     } finally {
       setLoading(false);
@@ -185,8 +194,7 @@ function AdminSelfAttendanceCard() {
           : {}),
         ...geo,
       });
-      await load();
-      setRecorded(true);
+      await load(type);
       const message =
         method === 'WIFI'
           ? 'Attendance recorded using approved office Wi-Fi.'
@@ -239,7 +247,14 @@ function AdminSelfAttendanceCard() {
       )}
       <div className={styles.selfText}>
         <b>Your attendance</b>
-        <span>{summary}</span>
+        <span>
+          {summary}
+          {checkedOut && row.worked_minutes != null && (
+            <>
+              , <b data-day="total">{spanLabel(row.worked_minutes)}</b> worked
+            </>
+          )}
+        </span>
         {attendanceProgress && (
           <small role="status" aria-live="polite">
             {attendanceProgress}
@@ -248,7 +263,7 @@ function AdminSelfAttendanceCard() {
         {error && (
           <small className={styles.selfError} role="alert">
             <CircleAlert size={13} /> {error}{' '}
-            <button type="button" className="text-button" onClick={load}>
+            <button type="button" className="text-button" onClick={() => void load()}>
               Retry
             </button>
           </small>
@@ -269,6 +284,7 @@ function AdminSelfAttendanceCard() {
                 </button>
               )}
               <Button
+                data-day="button"
                 size="small"
                 onClick={() => punch('check-in')}
                 loading={busy}
@@ -581,7 +597,9 @@ export default function AdminHomeClient() {
                 {item.label}
                 <item.icon size={16} aria-hidden="true" />
               </span>
-              <span className={styles.cellValue}>{statsReady ? (item.value ?? 0) : '—'}</span>
+              <span className={styles.cellValue}>
+                <Rolling value={statsReady ? (item.value ?? 0) : '—'} />
+              </span>
               <span className={styles.cellMeta}>{item.meta}</span>
               <span className={styles.cellBar} aria-hidden="true">
                 <i style={{ transform: `scaleX(${statsReady ? share(item.value) / 100 : 0})` }} />
@@ -599,7 +617,10 @@ export default function AdminHomeClient() {
             </p>
             {statsReady && !data?.officeHoliday && (
               <p className={styles.atWork}>
-                <b>{atWork}</b> at work now
+                <b>
+                  <Rolling value={atWork} />
+                </b>{' '}
+                at work now
               </p>
             )}
           </div>
@@ -614,28 +635,36 @@ export default function AdminHomeClient() {
                 <i className={styles.segOnTime} />
                 On time
               </dt>
-              <dd>{statsReady ? onTimeCount : '—'}</dd>
+              <dd>
+                <Rolling value={statsReady ? onTimeCount : '—'} />
+              </dd>
             </div>
             <div>
               <dt>
                 <i className={styles.segLate} />
                 Late entry
               </dt>
-              <dd>{statsReady ? lateCount : '—'}</dd>
+              <dd>
+                <Rolling value={statsReady ? lateCount : '—'} />
+              </dd>
             </div>
             <div>
               <dt>
                 <i className={styles.segAway} />
                 {data?.officeHoliday ? 'Scheduled holiday' : 'Not checked in'}
               </dt>
-              <dd>{statsReady ? awayCount : '—'}</dd>
+              <dd>
+                <Rolling value={statsReady ? awayCount : '—'} />
+              </dd>
             </div>
             <div>
               <dt>
                 <i className={styles.segOut} />
                 Temporary exit
               </dt>
-              <dd>{statsReady ? (stats.outNow ?? 0) : '—'}</dd>
+              <dd>
+                <Rolling value={statsReady ? (stats.outNow ?? 0) : '—'} />
+              </dd>
             </div>
           </dl>
           {exits.length > 0 && (

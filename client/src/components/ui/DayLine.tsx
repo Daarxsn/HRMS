@@ -44,7 +44,7 @@ export function DayLine({ row, now }: { row: any; now?: number }) {
 
   return (
     <div className={styles.line} role="img" aria-label={label}>
-      <div className={styles.rail}>
+      <div className={styles.rail} data-day="rail">
         <i
           className={styles.hours}
           style={{ left: at(DAY_START) + '%', width: at(DAY_END) - at(DAY_START) + '%' }}

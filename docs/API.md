@@ -34,7 +34,7 @@ All health responses use `Cache-Control: no-store`. API responses include an `X-
 | GET | `/attendance/exits/current` | Current temporary-exit record |
 | POST | `/attendance/exits` | Record temporary exit (no location) |
 | PATCH | `/attendance/exits/:id/return` | Close own exit record |
-| GET | `/leave/balances` | Own yearly leave balances |
+| GET | `/leave/balances` | Own yearly leave balances; `?year=` accepts this year or the next |
 | GET/POST | `/leave` | List or apply for leave. The list also carries `covering`: approved leave this person covers, with the name, dates and note only |
 | GET | `/leave/cover-options` | Active colleagues who can cover, by name |
 | GET | `/leave/planner` | Ideas for the longest breaks over the next year, from the holiday calendar and the person's own balance. Saves nothing |

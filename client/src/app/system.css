@@ -2087,3 +2087,59 @@ tr:has(.fx-row-open) {
     opacity: 0;
   }
 }
+
+/* Your day: checking in, the button becomes the line of the day; checking out, the line closes into the
+   hours worked. The parts are marked data-day="button", "rail" and "total". */
+[data-motion='check-in'][data-motion-step='before'] [data-day='button'],
+[data-motion='check-in'][data-motion-step='after'] [data-day='rail'],
+[data-motion='check-out'][data-motion-step='before'] [data-day='rail'],
+[data-motion='check-out'][data-motion-step='after'] [data-day='total'] {
+  view-transition-name: day;
+}
+
+:is([data-motion='check-in'], [data-motion='check-out'])::view-transition-old(root) {
+  animation: fade-away var(--dur-base) linear both;
+}
+
+:is([data-motion='check-in'], [data-motion='check-out'])::view-transition-new(root) {
+  animation: fade-in var(--dur-base) linear both;
+}
+
+::view-transition-group(day) {
+  z-index: 1;
+  animation-duration: 680ms;
+}
+
+/* The shape itself: one solid bar that changes size, so nothing written on it is ever stretched. */
+::view-transition-image-pair(day) {
+  border-radius: var(--radius-compact);
+  animation: day-bar 680ms var(--ease-standard) both;
+}
+
+[data-motion='check-in']::view-transition-image-pair(day) {
+  --bar: var(--accent);
+}
+
+[data-motion='check-out']::view-transition-image-pair(day) {
+  --bar: var(--status-green);
+}
+
+::view-transition-old(day) {
+  animation: fade-away var(--dur-micro) linear both;
+}
+
+::view-transition-new(day) {
+  animation: fade-in var(--dur-base) linear 420ms both;
+}
+
+@keyframes day-bar {
+  from,
+  60% {
+    background: var(--bar);
+  }
+
+  to {
+    border-radius: 12px;
+    background: transparent;
+  }
+}

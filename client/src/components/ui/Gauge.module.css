@@ -22,7 +22,16 @@
 .value {
   stroke: var(--fx-gold);
   stroke-linecap: round;
-  animation: fill var(--dur-signature) var(--ease-standard) both;
+  animation: fill var(--dur-signature) var(--ease-standard) backwards;
+  transition:
+    stroke-dasharray var(--dur-spatial) var(--ease-standard),
+    opacity var(--dur-micro) linear;
+}
+
+/* A round end would still show as a dot with nothing left. */
+.empty {
+  opacity: 0;
+  transition-delay: 0s, var(--dur-base);
 }
 
 .gauge b {
@@ -35,12 +44,13 @@
 
 @keyframes fill {
   from {
-    stroke-dasharray: 0 1;
+    stroke-dasharray: var(--from, 0) 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .value {
     animation: none;
+    transition: none;
   }
 }

@@ -48,6 +48,7 @@
   border-radius: 50%;
   background: var(--ui-surface);
   box-shadow: 0 0 0 2px var(--ui-surface);
+  animation: land var(--dur-spatial) var(--ease-standard) backwards;
 }
 
 .rail .now {
@@ -91,8 +92,15 @@
   }
 }
 
+@keyframes land {
+  from {
+    transform: scale(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .worked {
+  .worked,
+  .mark {
     animation: none;
   }
 }

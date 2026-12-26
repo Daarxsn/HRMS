@@ -48,3 +48,28 @@ export function useNow() {
   }, []);
   return now;
 }
+
+/** "11:20 am" for a minute of the day. */
+export const clockLabel = (minute: number) => {
+  const hour = Math.floor(minute / 60) % 24;
+  return `${hour % 12 || 12}:${String(minute % 60).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
+};
+
+/**
+ * When someone was at work today, in minutes since midnight. Null without a check-in; `out` is null
+ * while they are still in, and midnight for a shift that ran past it.
+ */
+export function shiftSpan(row: any): { in: number; out: number | null } | null {
+  const inAt = indiaMinute(row?.check_in_at);
+  const outAt = indiaMinute(row?.check_out_at);
+  if (inAt === null) return null;
+  return { in: inAt, out: outAt === null ? null : outAt < inAt ? 1440 : outAt };
+}
+
+/** The people who were at work at a minute of the day, in the order they arrived. */
+export const atWorkAt = (rows: any[], minute: number) =>
+  rows
+    .map((row) => ({ row, span: shiftSpan(row) }))
+    .filter(({ span }) => span && span.in <= minute && (span.out === null || span.out > minute))
+    .sort((a, b) => a.span!.in - b.span!.in)
+    .map(({ row }) => row);

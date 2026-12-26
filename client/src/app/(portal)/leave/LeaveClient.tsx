@@ -23,7 +23,9 @@ import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
 import { StatusPill } from '@/components/ui/StatusPill';
 import ValidatedForm from '@/components/ui/ValidatedForm';
+import { Rolling } from '@/components/ui/Rolling';
 import { BreakPlanner, type BreakPart } from './BreakPlanner';
+import { LeaveCalendar } from './LeaveCalendar';
 import styles from './leave.module.css';
 
 // Balances and day counts can be halves (4.5): show at most one decimal, drop a trailing .0.
@@ -443,7 +445,11 @@ export default function LeaveClient() {
               <div className="fx-reading" key={b.type}>
                 <span>{b.type === 'CASUAL' ? 'Casual + sick' : b.label}</span>
                 <b>
-                  {b.reviewRequired ? 'HR review' : fmt(b.remaining)}{' '}
+                  {b.reviewRequired ? (
+                    'HR review'
+                  ) : (
+                    <Rolling value={fmt(b.remaining)} remember={`${user?.id}:leave:${b.type}`} />
+                  )}{' '}
                   <small>{b.reviewRequired ? 'balance provisional' : 'days left'}</small>
                 </b>
                 <small>
@@ -573,6 +579,20 @@ export default function LeaveClient() {
                   )}
                 </div>
               )}
+              <LeaveCalendar
+                today={today}
+                start={startDate}
+                end={lastDay}
+                half={Boolean(halfDay)}
+                type={type}
+                balances={balances}
+                requests={requests}
+                version={planVersion}
+                onChange={(first, last) => {
+                  setStart(first);
+                  setEnd(last);
+                }}
+              />
               <div className="form-two">
                 <label className="form-field">
                   <span>First day</span>
@@ -709,9 +729,6 @@ export default function LeaveClient() {
                   </button>
                 )}
               </label>
-              <small className={styles.note}>
-                Sundays and fixed holidays are not taken from your balance.
-              </small>
               <Button type="submit" loading={busy} icon={Send}>
                 Send leave request
               </Button>

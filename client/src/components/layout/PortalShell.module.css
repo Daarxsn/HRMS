@@ -152,7 +152,7 @@
 }
 
 .link:global(.nav-active) {
-  background: var(--accent-subtle);
+  background: none;
   color: var(--accent-text);
   font-weight: 600;
 }
@@ -174,9 +174,9 @@
 .marker {
   position: absolute;
   top: 0;
+  right: 0;
   left: 0;
-  z-index: 1;
-  width: 3px;
+  pointer-events: none;
   transition:
     transform var(--dur-spatial) var(--ease-standard),
     height var(--dur-spatial) var(--ease-standard);
@@ -185,9 +185,19 @@
 .marker::before {
   content: '';
   position: absolute;
-  inset: 8px 0;
+  inset: 8px auto 8px 0;
+  width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--fx-gold);
+}
+
+/* The highlight travels with it. */
+.marker::after {
+  content: '';
+  position: absolute;
+  inset: 0 var(--space-3);
+  border-radius: var(--radius-compact);
+  background: var(--accent-subtle);
 }
 
 .account {

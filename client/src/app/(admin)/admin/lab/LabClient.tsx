@@ -8,10 +8,12 @@ import { Card, CardHeading } from '@/components/ui/Card';
 import { DayLine } from '@/components/ui/DayLine';
 import { Drawer } from '@/components/ui/Drawer';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Gauge } from '@/components/ui/Gauge';
 import { InlineError } from '@/components/ui/InlineError';
 import { Modal } from '@/components/ui/Modal';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { RecordedMark } from '@/components/ui/RecordedMark';
+import { Rolling } from '@/components/ui/Rolling';
 import { Spinner } from '@/components/ui/Spinner';
 import { StatusPill } from '@/components/ui/StatusPill';
 import styles from './lab.module.css';
@@ -69,6 +71,7 @@ export default function LabClient() {
   const [open, setOpen] = useState<'dialog' | 'drawer' | null>(null);
   const [recorded, setRecorded] = useState(0);
   const [replay, setReplay] = useState(0);
+  const [left, setLeft] = useState(12);
   const [broken, setBroken] = useState(false);
 
   return (
@@ -199,6 +202,21 @@ export default function LabClient() {
             Play the confirmation
           </Button>
           {recorded > 0 && <RecordedMark key={recorded} />}
+        </div>
+      </Card>
+
+      <Card className={styles.card}>
+        <CardHeading title="Figures that change" />
+        <div className={styles.line}>
+          <Gauge value={left} of={15}>
+            <Rolling value={left} />
+          </Gauge>
+          <Button variant="soft" disabled={left < 1} onClick={() => setLeft((n) => n - 1)}>
+            Use a day
+          </Button>
+          <Button variant="soft" disabled={left > 14} onClick={() => setLeft((n) => n + 1)}>
+            Give one back
+          </Button>
         </div>
       </Card>
 

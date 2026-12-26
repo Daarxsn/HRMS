@@ -1,0 +1,271 @@
+/* Choosing leave by painting days. Gold is what you have left: it leaves the ring and fills the days. */
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px;
+  gap: var(--space-4) var(--space-6);
+  align-items: start;
+  padding: var(--space-4);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-card);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.head b {
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.weekdays,
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.weekdays {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: 12px;
+  text-align: center;
+  color: var(--ui-text-muted);
+}
+
+/* A sideways drag paints; an up or down drag still scrolls the page on a phone. */
+.grid {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  /* Room for six weeks, so changing the month moves nothing below. */
+  min-height: 260px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.day {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-compact);
+  background: none;
+  font: inherit;
+  font-size: var(--text-compact);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
+.day:hover:not(:disabled, .painted) {
+  background: var(--ui-surface-muted);
+}
+
+.day:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+
+.off {
+  color: var(--ui-text-muted);
+  font-weight: 400;
+}
+
+.day:disabled {
+  color: var(--ui-text-faint);
+  cursor: default;
+}
+
+.day[aria-current] span {
+  text-decoration: underline;
+  text-decoration-color: var(--accent-text);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+/* ---------- Chosen ---------- */
+
+.painted {
+  color: var(--fx-charcoal);
+  font-weight: 700;
+}
+
+.painted::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--fx-gold);
+  transform-origin: left;
+  animation: paint var(--dur-base) var(--ease-standard);
+}
+
+.painted.backwards::before {
+  transform-origin: right;
+}
+
+.first::before {
+  border-top-left-radius: var(--radius-compact);
+  border-bottom-left-radius: var(--radius-compact);
+}
+
+.last::before {
+  border-top-right-radius: var(--radius-compact);
+  border-bottom-right-radius: var(--radius-compact);
+}
+
+.painted[aria-current] span {
+  text-decoration-color: currentcolor;
+}
+
+/* Inside the choice but already off: the line passes under it and nothing is spent. */
+.skipped::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 5px;
+  height: 2px;
+  background: var(--fx-gold);
+}
+
+/* A holiday, or leave already asked for: said in words under the month as well. */
+.holiday::after,
+.asked::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: calc(50% - 15px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.asked:not(.painted) {
+  box-shadow: inset 0 0 0 1.5px var(--fx-gold);
+}
+
+.asked:not(.holiday)::after {
+  content: none;
+}
+
+.notes {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--ui-border);
+  list-style: none;
+  font-size: var(--text-caption);
+  color: var(--ui-text-muted);
+}
+
+.notes b {
+  display: inline-block;
+  min-width: 18px;
+  font-weight: 700;
+  color: var(--ui-text);
+}
+
+.askedNote::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border: 1.5px solid var(--fx-gold);
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+
+/* ---------- What it costs ---------- */
+
+.side {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
+}
+
+.left {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--ui-text-muted);
+}
+
+.words {
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+}
+
+.words > b {
+  display: block;
+  font-size: var(--text-section);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.words p {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-text-muted);
+}
+
+.words > b + p {
+  color: var(--ui-text);
+}
+
+.words .problem {
+  margin-top: var(--space-2);
+  font-weight: 600;
+  color: var(--sem-danger-fg);
+}
+
+.problem svg {
+  vertical-align: -2px;
+}
+
+@keyframes paint {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 640px) {
+  .picker {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3) var(--space-2) var(--space-4);
+  }
+
+  .grid {
+    min-height: 284px;
+  }
+
+  .day {
+    height: 44px;
+  }
+
+  /* Always the same height, so painting never moves the days under your finger. */
+  .side {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    min-height: 124px;
+    padding: 0 var(--space-2);
+  }
+
+  .left {
+    width: 92px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .painted::before {
+    animation: none;
+  }
+}

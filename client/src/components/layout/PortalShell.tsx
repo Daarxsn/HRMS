@@ -49,6 +49,11 @@ const MY_WORK_LABELS: Record<string, string> = {
 const RECORD_PAGES = ['/documents', '/calendar', '/policies', '/ask', '/grievance'];
 const ADMIN_RECORD_PAGES = ['/admin/settings', '/admin/audit', '/admin/calendar'];
 
+// Where the menu marker last was. The staff and administrator pages each draw their own menu, so this
+// lets the marker carry on from there.
+let markerSeen: { top: number; height: number } | null = null;
+let sectionSeen = '';
+
 const indiaTime = () =>
   new Date().toLocaleTimeString('en-IN', {
     timeZone: 'Asia/Kolkata',
@@ -192,11 +197,45 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
 
   // One gold marker that travels to the page you open.
   const navRef = useRef<HTMLElement>(null);
-  const [marker, setMarker] = useState<{ top: number; height: number } | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [marker, setMarker] = useState(markerSeen);
   const links = [...nav, ...workNav].map((item) => item.to).join();
   useLayoutEffect(() => {
-    const el = navRef.current?.querySelector<HTMLElement>('.nav-active');
-    setMarker(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
+    const menu = navRef.current;
+    if (!menu) return;
+    const place = () => {
+      const el = menu.querySelector<HTMLElement>('.nav-active');
+      const next = el ? { top: el.offsetTop, height: el.offsetHeight } : null;
+      if (next?.top !== markerSeen?.top || next?.height !== markerSeen?.height) {
+        markerSeen = next;
+        setMarker(next);
+      }
+    };
+    const before = markerSeen?.top;
+    place();
+    // The page arrives from the side the marker is heading for. Moving within a section stays still.
+    const section = menu.querySelector('.nav-active')?.getAttribute('href') || pathname;
+    const page = pageRef.current;
+    if (
+      page &&
+      sectionSeen &&
+      sectionSeen !== section &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      const step = markerSeen && before !== undefined ? Math.sign(markerSeen.top - before) * 14 : 0;
+      page.animate(
+        [
+          { opacity: 0, transform: `translateY(${step}px)` },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+      );
+    }
+    sectionSeen = section;
+    // The links change height with the width of the window.
+    const watch = new ResizeObserver(place);
+    watch.observe(menu);
+    return () => watch.disconnect();
   }, [pathname, sidebarCollapsed, links]);
 
   const [searchKeys, setSearchKeys] = useState('Ctrl K');
@@ -396,7 +435,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
           </div>
         </header>
         <ConnectionNotice />
-        <div className={`${styles.page} page-wrap`}>
+        <div ref={pageRef} className={`${styles.page} page-wrap`}>
           <Suspense fallback={<PageSkeletonLoader />}>{children}</Suspense>
         </div>
         <nav className={`${styles.bottomNav} mobile-bottom-nav`} aria-label="Mobile navigation">

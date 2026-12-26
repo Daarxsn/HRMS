@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
  * The styles for each kind are at the end of system.css. Where the browser cannot do it, or the
  * person asked for less motion, the change simply happens.
  */
-export type MotionKind = 'theme' | 'person' | 'queue';
+export type MotionKind = 'theme' | 'person' | 'queue' | 'check-in' | 'check-out';
 
 type ViewTransition = { finished: Promise<void>; ready: Promise<void> };
 type Transitions = Document & { startViewTransition?: (update: () => void) => ViewTransition };
@@ -26,11 +26,19 @@ export function withMotion(kind: MotionKind, update: () => void, after?: () => v
   const turn = ++latest;
   const root = document.documentElement;
   root.dataset.motion = kind;
-  const transition = page.startViewTransition(() => flushSync(update));
+  // Lets one part of the page turn into another: the styles name the first before, the second after.
+  root.dataset.motionStep = 'before';
+  const transition = page.startViewTransition(() => {
+    flushSync(update);
+    root.dataset.motionStep = 'after';
+  });
   // A newer change replaces this one; that is expected, not a fault.
   transition.ready.catch(() => {});
   const done = () => {
-    if (turn === latest) delete root.dataset.motion;
+    if (turn === latest) {
+      delete root.dataset.motion;
+      delete root.dataset.motionStep;
+    }
     after?.();
   };
   transition.finished.then(done, done);
