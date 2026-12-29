@@ -260,7 +260,7 @@ test('mobile navigation opens and remains usable', async ({ page }, testInfo) =>
   ).toBeVisible();
 });
 
-async function openSidebarLink(page: any, name: string) {
+async function openSidebarLink(page: any, name: string | RegExp) {
   const openNav = page.getByRole('button', { name: 'Open navigation' });
   if (await openNav.isVisible()) {
     await openNav.click();
@@ -399,7 +399,8 @@ test('employee portal pages remain navigable and display useful states', async (
   await expect(page.getByRole('heading', { name: 'Out of office', exact: true })).toBeVisible();
   await expect(page.locator('.out-layout')).toBeVisible();
 
-  await openSidebarLink(page, 'Notifications');
+  // The link also says how many are unread, when any are.
+  await openSidebarLink(page, /^Notifications( \d+\+? unread)?$/);
   await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
   await expect(page.locator('.notification-page-summary')).toBeVisible();
   await expect(page.locator('.employee-page-error')).toHaveCount(0);
