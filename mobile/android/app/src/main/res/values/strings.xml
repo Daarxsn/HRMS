@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Falchion People</string>
+    <string name="title_activity_main">Falchion People</string>
+    <string name="package_name">com.falchionxeniaa.hrms</string>
+    <string name="custom_url_scheme">com.falchionxeniaa.hrms</string>
+</resources>
