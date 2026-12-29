@@ -7,14 +7,22 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// The staff version is signed with a key kept outside this repository. local.properties says where its
+// settings are: signing.settings=C:/.../signing.properties
+def local = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.exists()) localFile.withInputStream { local.load(it) }
+def signing = new Properties()
+if (local['signing.settings']) file(local['signing.settings']).withInputStream { signing.load(it) }
+
 android {
     namespace = "com.falchionxeniaa.hrms"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.falchionxeniaa.hrms"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 2
-        versionName "0.2"
+        versionCode 3
+        versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,10 +30,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (!signing.isEmpty()) {
+            staff {
+                storeFile file(signing['storeFile'])
+                storePassword signing['password']
+                keyAlias signing['alias']
+                keyPassword signing['password']
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Not shrunk: shrinking can remove sign-in code that is only found while the app runs.
+            minifyEnabled false
+            if (!signing.isEmpty()) signingConfig = signingConfigs.staff
         }
     }
 }
@@ -36,6 +55,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Opening files (the same version Capacitor uses)
+    implementation "androidx.webkit:webkit:1.17.1"
     // The phone's own Google sign-in
     implementation "androidx.credentials:credentials:1.6.0"
     implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
