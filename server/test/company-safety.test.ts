@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 // This file runs as another company's copy, in a process of its own. Nothing of Falchion's may be used
 // to fill a gap: their HR address, website, office or name.
@@ -15,7 +16,8 @@ Object.assign(process.env, {
   APP_ORIGIN: 'https://hr.acme.example, https://acme.vercel.example/',
   HR_NOTIFICATION_EMAIL: '',
 });
-const { officeLocation, portalOrigin } = await import('../src/company.mts');
+const { errorHandler } = await import('../src/validate.mts');
+const { officeLocation, officeNotSetUp, portalOrigin } = await import('../src/company.mts');
 const { getPortalOrigin, rfcFromHeader } = await import('../src/email-routing.mts');
 const { getHrNotificationEmail, renderBrandedEmailHtml, renderBrandedEmailText } =
   await import('../src/mailer.mts');
@@ -70,6 +72,13 @@ test('without an office location there is none', () => {
   });
 });
 
+test('someone checking in before the office is set up is told so', () => {
+  let sent: any;
+  const res: any = { status: () => res, json: (body: unknown) => ((sent = body), res) };
+  errorHandler(officeNotSetUp(), { method: 'POST', path: '/' } as any, res, () => {});
+  assert.equal(sent.error, 'The office location is not set up yet. Ask an administrator.');
+});
+
 test('emails carry their own name and colour', () => {
   const email = {
     heading: 'Leave request',
@@ -107,4 +116,21 @@ test('production needs Firestore, because the MySQL migrations write Falchion’
       }),
     /Set DATA_BACKEND=firestore/,
   );
+});
+
+test('a real database is never filled without saying whose it is', () => {
+  // No Firebase settings are passed on, so this cannot reach a project whatever happens.
+  const { PATH, SystemRoot } = process.env;
+  const run = spawnSync(
+    process.execPath,
+    [
+      '--experimental-strip-types',
+      'scripts/start-fresh-firestore.mts',
+      'no-such-list.csv',
+      '--to-production',
+    ],
+    { encoding: 'utf8', cwd: new URL('..', import.meta.url), env: { PATH, SystemRoot } },
+  );
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /Set COMPANY_KEY/);
 });

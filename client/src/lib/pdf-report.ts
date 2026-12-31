@@ -577,9 +577,11 @@ export function generatePdfBlob(data: PdfReportData, logo: ReportLogo | null): B
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-async function loadLogo(): Promise<ReportLogo | null> {
+export async function loadLogo(patience = 5000): Promise<ReportLogo | null> {
   try {
-    const response = await fetch('/brand/report.jpg');
+    const response = await fetch('/brand/report.jpg', {
+      signal: AbortSignal.timeout(patience),
+    });
     return response.ok ? readLogo(new Uint8Array(await response.arrayBuffer())) : null;
   } catch {
     return null; // The report matters more than its logo.

@@ -41,7 +41,7 @@ import {
   statusWithoutCheckIn,
   TIME_ZONE,
 } from '../policy.mts';
-import { company, officeLocation } from '../company.mts';
+import { company, officeLocation, officeNotSetUp } from '../company.mts';
 
 const router = Router();
 router.use(requireAuth, (req, res, next) => {
@@ -310,11 +310,7 @@ router.post(
           method = 'WIFI';
           distance = null;
         } catch {
-          if (!office)
-            throw Object.assign(
-              new Error('The office location is not set up yet. Ask an administrator.'),
-              { status: 503 },
-            );
+          if (!office) throw officeNotSetUp();
           if (!gpsProvided)
             throw Object.assign(
               new Error(

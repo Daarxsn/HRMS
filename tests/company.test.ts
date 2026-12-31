@@ -55,6 +55,21 @@ describe.each([
     expect(() => companyFrom({ COMPANY_NAME: 'Acme' })).toThrow('Set COMPANY_KEY');
   });
 
+  it('stops when Falchion’s key is set with another company’s details', () => {
+    expect(() => companyFrom({ ...acme, COMPANY_KEY: 'falchion' })).toThrow('COMPANY_KEY');
+    expect(
+      companyFrom({ COMPANY_KEY: 'falchion', COMPANY_NAME: 'Falchion Xeniaa', COMPANY_CITY: '' }),
+    ).toEqual(FALCHION);
+  });
+
+  it('refuses names the report and the email headers cannot carry', () => {
+    for (const name of ['Müller Söhne', 'फाल्कन', 'Acme™'])
+      expect(() => companyFrom({ ...acme, COMPANY_NAME: name })).toThrow('COMPANY_NAME');
+    expect(companyFrom({ ...acme, COMPANY_NAME: "O'Neil & Sons (Pvt.) Ltd" }).name).toBe(
+      "O'Neil & Sons (Pvt.) Ltd",
+    );
+  });
+
   it('refuses values it cannot use, and names them', () => {
     expect(() => companyFrom({ ...acme, COMPANY_KEY: 'Acme Works' })).toThrow('COMPANY_KEY');
     expect(() => companyFrom({ ...acme, COMPANY_COLOUR: 'red' })).toThrow('COMPANY_COLOUR');

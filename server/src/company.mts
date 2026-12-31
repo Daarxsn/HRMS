@@ -39,7 +39,16 @@ export function companyFrom(env: Record<string, string | undefined>): Company {
     if (other) throw new Error(`Set COMPANY_KEY: ${other} is set without it.`);
     return FALCHION;
   }
-  if (key === FALCHION.key) return FALCHION;
+  if (key === FALCHION.key) {
+    // Somebody else's details under this key would quietly start a second copy of Falchion's.
+    const names = { COMPANY_NAME: FALCHION.name, COMPANY_SHORT_NAME: FALCHION.shortName };
+    for (const [name, own] of Object.entries(names))
+      if (read(name) && read(name) !== own)
+        throw new Error(
+          `COMPANY_KEY is ${key}, but ${name} is not. Give each company its own key.`,
+        );
+    return FALCHION;
+  }
 
   const need = (name: string, valid: (value: string) => boolean, wanted: string) => {
     const value = read(name);
@@ -48,8 +57,8 @@ export function companyFrom(env: Record<string, string | undefined>): Company {
     return value;
   };
   const isKey = (value: string) => /^[a-z0-9-]{2,30}$/.test(value);
-  // Names go into email headers, page titles and reports.
-  const isName = (value: string) => value.length <= 80 && !/[<>"\\\p{Cc}]/u.test(value);
+  // Names go into email headers and PDF reports, which are written in plain English letters.
+  const isName = (value: string) => /^[ -~]{1,80}$/.test(value) && !/[<>"\\]/.test(value);
   const isColour = (value: string) => /^#[0-9a-f]{6}$/i.test(value);
   const isZone = (value: string) => {
     try {
@@ -58,7 +67,8 @@ export function companyFrom(env: Record<string, string | undefined>): Company {
       return false;
     }
   };
-  const nameWanted = 'a name of up to 80 characters, without quotes or angle brackets';
+  const nameWanted =
+    'up to 80 English letters, numbers and signs, without accents, double quotes or angle brackets';
   const name = need('COMPANY_NAME', isName, nameWanted);
   return {
     key: need('COMPANY_KEY', isKey, '2 to 30 lowercase letters, numbers or dashes'),
@@ -102,6 +112,12 @@ export const messageHost = () => fallback?.messageHost ?? new URL(portalOrigin()
 export const hrEmailFallback = fallback?.hrEmail ?? '';
 /** What this server calls itself when it hands over an email. */
 export const smtpName = fallback?.smtpName ?? `${company.key}-hrms`;
+
+// 422, not 5xx: the reader has to see this message, and the error handler hides those of a 5xx.
+export const officeNotSetUp = () =>
+  Object.assign(new Error('The office location is not set up yet. Ask an administrator.'), {
+    status: 422,
+  });
 
 /** Where the office is, or null when nobody has set it. */
 export function officeLocation(

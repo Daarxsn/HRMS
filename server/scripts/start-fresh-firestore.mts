@@ -46,6 +46,9 @@ if (toProduction && emulator)
 if (args.includes('--write') && !emulator)
   stop('To write to the real project, use --to-production.');
 const write = toProduction || args.includes('--write');
+// What is written here (policies, office) is not changed by running this again, so nothing is assumed.
+if (toProduction && !process.env.COMPANY_KEY?.trim())
+  stop('Set COMPANY_KEY first: falchion, or the key of the company this database is for.');
 
 const startArg = args.find((a) => a.startsWith('--attendance-from='))?.split('=')[1];
 const attendanceFrom = startArg === undefined ? indiaDate() : parseDate(startArg);

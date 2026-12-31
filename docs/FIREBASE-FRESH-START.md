@@ -19,7 +19,7 @@ holds personal details. Open it in Excel, replace the two example rows, and save
 | `email`                | yes    | The Google account they sign in with. No other address will work                                            |
 | `role`                 | yes    | `SUPER_ADMIN`, `ADMIN`, `EMPLOYEE` or `INTERN`. At least one person must be `SUPER_ADMIN`                   |
 | `position`             |        | Job title. Empty means `Employee`                                                                           |
-| `department`, `branch` |        | Empty means `General` and `Pune`                                                                            |
+| `department`, `branch` |        | Empty means `General` and `COMPANY_CITY` (`Pune`)                                                                       |
 | `phone`                |        | Format the column as Text in Excel, or it shortens the number                                               |
 | `joined_on` | | `2025-06-01`. If Excel changes it to `01-06-2025`, that is read day first. Empty means the person is asked for it, once, when they first sign in |
 | `probation_end_date`   |        | Empty means four months after joining                                                                       |
@@ -64,6 +64,16 @@ It names each row that needs fixing, or shows the whole list. **Read the dates i
 a swapped day and month is easy to see.
 
 ## 4. Create the records
+
+First say whose database it is. For Falchion Xeniaa:
+
+```powershell
+$env:COMPANY_KEY = "falchion"
+```
+
+For another company, set every `COMPANY_*` value from [`.env.example`](../.env.example) the same way. Its name goes
+into the policies, and the office location is left empty for an administrator to set in Office settings. The first
+line the command prints is the company's name: stop if it is not the right one.
 
 ```powershell
 $env:FIREBASE_PROJECT_ID = "<project-id>"

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import { generatePdfBlob, readLogo } from '../client/src/lib/pdf-report';
+import { generatePdfBlob, loadLogo, readLogo } from '../client/src/lib/pdf-report';
 import manifest from '../client/src/app/manifest';
 import { renderBrandedEmailHtml, renderBrandedEmailText } from '../server/src/mailer.mts';
 import { rfcFromHeader } from '../server/src/email-routing.mts';
@@ -58,6 +58,19 @@ describe('Falchion Xeniaa stays as it was', () => {
     expect(text).toContain('(Falchion Xeniaa) Tj');
     expect(text).not.toContain('/Logo');
   });
+
+  it('does not wait for a logo that never arrives', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = ((_: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(new Error('too slow'))),
+      )) as typeof fetch;
+    try {
+      expect(await loadLogo(20)).toBeNull();
+    } finally {
+      globalThis.fetch = real;
+    }
+  }, 2000);
 
   it('installs under the same name and colours', () => {
     expect(manifest()).toEqual({
