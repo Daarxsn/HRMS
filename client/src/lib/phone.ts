@@ -50,11 +50,25 @@ export function useAsk(answer: (what: string) => void) {
   }, [ask]);
 }
 
-/** On a phone the Back button closes what is open on top, instead of leaving the page. */
+const openNow: (() => void)[] = [];
+
+/**
+ * On a phone the Back button closes what is open on top, instead of leaving the page. Browsers tell the
+ * page about Back with CloseWatcher; the Android app has no such thing, so it calls window.closeTop
+ * first (MainActivity.java) and goes back a page only if nothing was open.
+ */
 export function closeOnBack(close: () => void) {
+  openNow.push(close);
+  (window as any).closeTop = () => {
+    const top = openNow.at(-1);
+    top?.();
+    return Boolean(top);
+  };
   const CloseWatcher = (window as any).CloseWatcher;
-  if (!CloseWatcher || !window.matchMedia(PHONE).matches) return () => {};
-  const watcher = new CloseWatcher();
-  watcher.onclose = close;
-  return () => watcher.destroy();
+  const watcher = CloseWatcher && window.matchMedia(PHONE).matches ? new CloseWatcher() : undefined;
+  if (watcher) watcher.onclose = close;
+  return () => {
+    openNow.splice(openNow.lastIndexOf(close), 1);
+    watcher?.destroy();
+  };
 }

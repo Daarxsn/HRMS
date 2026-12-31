@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { assetUrl, formatDate } from '@/lib/api';
 import { sentence } from '@/lib/words';
+import { useIsPhone } from '@/lib/phone';
 import { DetailList, LoadError, SectionHead, Status, documentExpiry } from './EnterpriseShared';
 import styles from './hr.module.css';
 
@@ -32,6 +33,7 @@ export function People({
 }) {
   const [q, setQ] = useState('');
   const record = useRef<HTMLElement>(null);
+  const isPhone = useIsPhone();
   const filtered = useMemo(
     () =>
       people.filter((p) =>
@@ -53,18 +55,39 @@ export function People({
   return (
     <div className={styles.records}>
       <section className={`card ${styles.card}`} aria-label="Choose a person">
-        <div className={styles.search}>
-          <div className="search-box">
-            <Search size={16} />
-            <input
-              aria-label="Search people by name, ID or email"
-              placeholder="Search name, ID or email"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
+        {/* One box to pick from, so the record is not below a list as long as the company. */}
+        {isPhone && (
+          <div className={styles.search}>
+            <div className="select-wrap">
+              <select
+                aria-label="Choose a person"
+                value={selectedId}
+                onChange={(e) => setSelectedId(e.target.value)}
+              >
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name}, {p.employee_code}
+                    {p.status !== 'ACTIVE' && ' (left)'}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
-        {filtered.length ? (
+        )}
+        {!isPhone && (
+          <div className={styles.search}>
+            <div className="search-box">
+              <Search size={16} />
+              <input
+                aria-label="Search people by name, ID or email"
+                placeholder="Search name, ID or email"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+        {isPhone ? null : filtered.length ? (
           <ul className={`${styles.rows} ${styles.people}`}>
             {filtered.map((p) => (
               <li key={p.id}>

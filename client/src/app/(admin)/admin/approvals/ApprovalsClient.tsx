@@ -28,11 +28,13 @@ import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InlineError } from '@/components/ui/InlineError';
-import { leaveLabel } from '@/lib/words';
 import { withMotion } from '@/lib/motion';
+import { PHONE, useIsPhone } from '@/lib/phone';
 import { Modal } from '@/components/ui/Modal';
 import { LateDecisionModal } from '@/components/hr/LateDecisionModal';
 import { lateDecisionLabels } from '@/lib/attendance-day';
+import { DecidedList } from './DecidedList';
+import { requestDates, requestLabel } from './request-words';
 import styles from './approvals.module.css';
 
 const TYPES = [
@@ -43,15 +45,6 @@ const TYPES = [
   ['flex', 'Flexible start'],
   ['late', 'Late arrival'],
 ] as const;
-
-/** What was asked for, in the words the employee chose. */
-const requestLabel = (item: any) => {
-  if (item.type === 'leave') return leaveLabel(item.category);
-  if (item.type === 'wfh')
-    return item.category === 'EMERGENCY' ? 'Unexpected work from home' : 'Work from home';
-  if (item.type === 'late') return 'Late arrival';
-  return String(item.category || '').replace('Flex start · ', 'Start at ');
-};
 
 /** Others in this queue whose leave overlaps, so two people are not let go by accident. */
 const sameDays = (item: any, items: any[]): string[] =>
@@ -92,6 +85,8 @@ export default function ApprovalsClient() {
   const [search, setSearchState] = useState(() => searchParams?.get('search') || '');
   const [reviewing, setReviewing] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const isPhone = useIsPhone();
+  const [decided, setDecided] = useState(false);
   const approvalsRequest = useRef(0);
   const approvalsLoaded = useRef(false);
   const deepLinkedProcessed = useRef(false);
@@ -167,7 +162,9 @@ export default function ApprovalsClient() {
     setError('');
     setLoadFailed(false);
     try {
-      const r = await get('/admin/approvals');
+      // On a phone each leave request also says what it leaves over and who else is away.
+      const onPhone = window.matchMedia(PHONE).matches;
+      const r = await get(`/admin/approvals${onPhone ? '?details=1' : ''}`);
       if (requestId !== approvalsRequest.current) return;
       setItems(Array.isArray(r.approvals) ? r.approvals : []);
       approvalsLoaded.current = true;
@@ -249,23 +246,44 @@ export default function ApprovalsClient() {
     }
   };
 
+  const showDecided = isPhone && decided;
+  // A phone lists only the kinds that are waiting, and the search only once there is a lot to go through.
+  const types = isPhone
+    ? TYPES.filter(([key]) => key === 'all' || counts[key] || filter === key.toUpperCase())
+    : TYPES;
+  const manyTypes = !isPhone || types.length > 2 || filter !== 'ALL';
+  const searchable = !isPhone || items.length > 6 || Boolean(search);
+
   return (
     <div className={styles.approvalsPage}>
       <PageTitle
         title="Requests"
         description={
-          loading || loadFailed
+          loading || loadFailed || isPhone
             ? undefined
             : counts.all
               ? `${counts.all} ${counts.all === 1 ? 'request is' : 'requests are'} waiting for a decision.`
               : 'Nothing is waiting for a decision.'
         }
         action={
-          <Button variant="soft" icon={RefreshCw} onClick={() => void load()} disabled={loading}>
-            {loading ? 'Refreshing…' : 'Refresh'}
-          </Button>
+          // A phone is pulled down to refresh.
+          !isPhone && (
+            <Button variant="soft" icon={RefreshCw} onClick={() => void load()} disabled={loading}>
+              {loading ? 'Refreshing…' : 'Refresh'}
+            </Button>
+          )
         }
       />
+      {isPhone && (
+        <div className="fx-segments" role="group" aria-label="Which requests">
+          <button type="button" aria-pressed={!decided} onClick={() => setDecided(false)}>
+            Waiting {counts.all > 0 && <small>{counts.all}</small>}
+          </button>
+          <button type="button" aria-pressed={decided} onClick={() => setDecided(true)}>
+            Decided
+          </button>
+        </div>
+      )}
       {error && (
         <div className="admin-page-error" role="alert">
           <CircleAlert size={16} />
@@ -280,10 +298,16 @@ export default function ApprovalsClient() {
           </button>
         </div>
       )}
-      <Card className={`${styles.workspace} approval-workspace`}>
-        <div className="fx-toolbar">
-          <div className="fx-segments" role="group" aria-label="Type of request">
-            {TYPES.map(([key, label]) => {
+      {showDecided && <DecidedList />}
+      <Card className={`${styles.workspace} approval-workspace`} hidden={showDecided}>
+        <div className="fx-toolbar" hidden={!manyTypes && !searchable}>
+          <div
+            className={isPhone ? 'fx-chips' : 'fx-segments'}
+            role="group"
+            aria-label="Type of request"
+            hidden={!manyTypes}
+          >
+            {types.map(([key, label]) => {
               const count = counts[key];
               return (
                 <button
@@ -298,7 +322,7 @@ export default function ApprovalsClient() {
               );
             })}
           </div>
-          <div className={`search-box ${styles.search}`}>
+          <div className={`search-box ${styles.search}`} hidden={!searchable}>
             <Search size={16} />
             <input
               value={search}
@@ -322,12 +346,13 @@ export default function ApprovalsClient() {
             </Button>
           </div>
         ) : visible.length ? (
-          <div>
+          <div className={styles.list}>
             {visible.map((item) => (
               <ApprovalCard
                 key={item.type + '-' + item.id}
                 item={item}
                 sameDays={sameDays(item, items)}
+                isPhone={isPhone}
                 onReview={(decision: string) => openReview(item, decision)}
               />
             ))}
@@ -358,6 +383,7 @@ export default function ApprovalsClient() {
             reason: reviewing.item.reason,
             current: 'PENDING',
           }}
+          choice={reviewing.decision in lateDecisionLabels ? reviewing.decision : undefined}
           close={closeReview}
           onDone={(decision) => {
             notify(`${reviewing.item.full_name}: ${lateDecisionLabels[decision]}.`);
@@ -387,10 +413,12 @@ export default function ApprovalsClient() {
 function ApprovalCard({
   item,
   sameDays: others,
+  isPhone,
   onReview,
 }: {
   item: any;
   sameDays: string[];
+  isPhone: boolean;
   onReview: (decision: string) => void;
 }) {
   const [downloading, setDownloading] = useState(false);
@@ -431,17 +459,7 @@ function ApprovalCard({
         <h2>{item.full_name}</h2>
         <p className={styles.what}>
           <b>{requestLabel(item)}</b>
-          {item.date && (
-            <span>
-              {formatDate(item.date, { weekday: 'short', day: 'numeric', month: 'short' })}
-              {item.end_date && item.end_date !== item.date
-                ? ' to ' +
-                  formatDate(item.end_date, { weekday: 'short', day: 'numeric', month: 'short' })
-                : ''}
-              {item.days != null &&
-                ` (${Number(item.days)} day${Number(item.days) === 1 ? '' : 's'})`}
-            </span>
-          )}
+          {item.date && <span>{requestDates(item)}</span>}
           {item.type === 'late' && (
             <span>Checked in at {formatTime(item.current_check_in_at)}</span>
           )}
@@ -456,6 +474,15 @@ function ApprovalCard({
         <p className={styles.reason}>
           {item.reason || (item.type === 'late' ? 'No reason given yet.' : 'No reason given.')}
         </p>
+        {item.also_away && (
+          <p className={styles.left}>
+            {item.days_left != null &&
+              `${item.days_left} ${item.days_left === 1 ? 'day' : 'days'} left after this. `}
+            {item.also_away.length
+              ? `${listNames(item.also_away)} ${item.also_away.length === 1 ? 'is' : 'are'} away on some of these days.`
+              : 'Nobody else is away.'}
+          </p>
+        )}
         {item.cover_name && (
           <p className={styles.meta}>
             {item.cover_name} covers{item.handover_note ? `: ${item.handover_note}` : '.'}
@@ -479,7 +506,18 @@ function ApprovalCard({
         </p>
       </div>
       <div className={styles.actions}>
-        {item.type === 'late' ? (
+        {item.type === 'late' && isPhone ? (
+          // Each opens the same question with that answer filled in, to be saved there.
+          [
+            ['LATE_ONLY', 'Late only'],
+            ['HALF_DAY', 'Half day off'],
+            ['FULL_DAY', 'Full day off'],
+          ].map(([value, label]) => (
+            <Button key={value} size="small" variant="soft" onClick={() => onReview(value)}>
+              {label}
+            </Button>
+          ))
+        ) : item.type === 'late' ? (
           <Button size="small" onClick={() => onReview('APPROVED')}>
             Decide
           </Button>

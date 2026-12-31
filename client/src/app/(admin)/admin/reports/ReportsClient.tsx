@@ -15,6 +15,8 @@ import { Spinner } from '@/components/ui/Spinner';
 import { dayShare, isRemoteDay, lateDecisionLabels } from '@/lib/attendance-day';
 import { leaveLabel } from '@/lib/words';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { DateBar } from '@/components/ui/DateBar';
+import { useIsPhone } from '@/lib/phone';
 import { AttendanceMap } from './AttendanceMap';
 import styles from './reports.module.css';
 
@@ -95,9 +97,20 @@ export default function ReportsClient() {
     }, true);
   };
 
-  const load = async () => {
+  const isPhone = useIsPhone();
+  const showDates = (first: string, last: string) => {
+    setFromState(first);
+    setToState(last);
+    updateSearchParams((n) => {
+      n.set('from', first);
+      n.set('to', last);
+    }, true);
+    void load(first, last);
+  };
+
+  const load = async (first = from, last = to) => {
     const requestId = ++reportsRequest.current;
-    if (from > to) {
+    if (first > last) {
       setError('The start date must be on or before the end date.');
       setLoading(false);
       return;
@@ -105,9 +118,9 @@ export default function ReportsClient() {
     setLoading(true);
     setError('');
     const results = await Promise.allSettled([
-      get(`/admin/attendance?from=${from}&to=${to}`),
-      get(`/admin/leave-report?from=${from}&to=${to}`),
-      get(`/admin/leave-attendance-summary?from=${from}&to=${to}`),
+      get(`/admin/attendance?from=${first}&to=${last}`),
+      get(`/admin/leave-report?from=${first}&to=${last}`),
+      get(`/admin/leave-attendance-summary?from=${first}&to=${last}`),
     ]);
     if (requestId !== reportsRequest.current) return;
     const [attendance, leave, balances] = results;
@@ -115,7 +128,7 @@ export default function ReportsClient() {
     if (attendance.status === 'fulfilled') {
       setRows(Array.isArray(attendance.value.records) ? attendance.value.records : []);
       setAttendanceReportLoaded(true);
-      setShown({ from, to });
+      setShown({ from: first, to: last });
     } else unavailable.push('attendance report');
     if (leave.status === 'fulfilled') {
       setLeaveReport(leave.value);
@@ -400,8 +413,9 @@ export default function ReportsClient() {
           </Link>
         </div>
       )}
+      {isPhone && <DateBar from={from} to={to} today={today} step="month" onShow={showDates} />}
       <Card className={`${styles.overview} report-filter-card`}>
-        <div className="fx-toolbar">
+        <div className="fx-toolbar" hidden={isPhone}>
           <div className="fx-dates">
             <label>
               From
@@ -421,7 +435,7 @@ export default function ReportsClient() {
                 onChange={(e) => setTo(e.target.value)}
               />
             </label>
-            <Button variant="soft" onClick={load}>
+            <Button variant="soft" onClick={() => void load()}>
               Show dates
             </Button>
           </div>

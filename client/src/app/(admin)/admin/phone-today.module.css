@@ -1,0 +1,83 @@
+/* An administrator's Today on a phone. */
+.card {
+  padding: var(--space-4);
+}
+
+.card h2 {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.card .figure {
+  font-size: 32px;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+
+.bar {
+  display: block;
+  height: 6px;
+  margin: var(--space-3) 0 var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--ui-surface-muted);
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--status-green);
+  transform-origin: left center;
+  transition: transform var(--dur-signature) var(--ease-standard);
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  margin: 0 0 calc(var(--space-2) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.counts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--ui-text-muted);
+  font-size: var(--text-compact);
+}
+
+.counts b {
+  font-weight: 700;
+  color: var(--ui-text);
+}
+
+.quiet {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-compact);
+  color: var(--ui-text-muted);
+}
+
+/* The rows reach the edges of the card, so the whole width can be pressed. */
+.rows {
+  margin: var(--space-2) calc(var(--space-4) * -1) calc(var(--space-3) * -1);
+}
+
+.still {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar i {
+    transition: none;
+  }
+}

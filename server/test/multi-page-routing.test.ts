@@ -114,6 +114,7 @@ test('Next.js multi-page App Router architecture and route contracts', () => {
     '(portal)/attendance/page.tsx',
     '(portal)/leave/page.tsx',
     '(portal)/me/page.tsx',
+    '(admin)/admin/more/page.tsx',
     '(portal)/wfh/page.tsx',
     '(portal)/out/page.tsx',
     '(portal)/calendar/page.tsx',

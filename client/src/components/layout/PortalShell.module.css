@@ -596,7 +596,7 @@
   /* ---------- Staff: a phone app, with no menu to open ---------- */
 
   /* The page scrolls under the clock and battery without showing through them. */
-  .staff .main::before {
+  .shell .main::before {
     content: '';
     position: fixed;
     inset: 0 0 auto;
@@ -605,16 +605,16 @@
     background: var(--ui-bg);
   }
 
-  .staff .main {
+  .shell .main {
     overflow-x: clip;
   }
 
-  .staff :is(.openMenu, .search, .clock, .theme) {
+  .shell :is(.openMenu, .search, .clock, .theme) {
     display: none;
   }
 
   /* On a tab, only the bell, level with the title. It scrolls away with the page. */
-  .staff .topbar {
+  .shell .topbar {
     position: absolute;
     right: 0;
     height: auto;
@@ -623,15 +623,15 @@
     background: none;
   }
 
-  .staff .page {
+  .shell .page {
     padding-top: calc(env(safe-area-inset-top) + var(--space-4));
   }
 
-  .staff .page :global(.page-title) {
+  .shell .page :global(.page-title) {
     min-height: 40px;
   }
 
-  .staff:not(.isInner) .page :global(.page-title) {
+  .shell:not(.isInner) .page :global(.page-title) {
     padding-right: 48px;
   }
 

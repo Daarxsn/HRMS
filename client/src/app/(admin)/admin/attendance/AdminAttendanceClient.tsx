@@ -14,10 +14,24 @@ import { LateDecisionModal } from '@/components/hr/LateDecisionModal';
 import { dayShare, isRemoteDay, lateDecisionLabels } from '@/lib/attendance-day';
 import { methodLabel } from '@/lib/words';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { DateBar } from '@/components/ui/DateBar';
+import { useIsPhone } from '@/lib/phone';
 import styles from './admin-attendance.module.css';
 
 // Job title for the line under the name; falls back to the account type when none is set.
 const designation = (r: any) => r.position || (r.user_type === 'INTERN' ? 'Intern' : 'Employee');
+
+/** The status filters, in words, and which days each one keeps. */
+const FILTERS: [string, string, (r: any) => boolean][] = [
+  ['ALL', 'Everyone', () => true],
+  ['PRESENT', 'Present', (r) => ['ON_TIME', 'LATE_ENTRY'].includes(r.status)],
+  ['LATE', 'Late', (r) => r.status === 'LATE_ENTRY'],
+  // Not here, whether or not it is late enough to call it absent.
+  ['NOT_IN', 'Not in', (r) => !r.check_in_at && r.status !== 'ON_LEAVE'],
+  ['ABSENT', 'Absent', (r) => r.status === 'ABSENT'],
+  ['WFH', 'Remote', isRemoteDay],
+  ['LEAVE', 'On leave', (r) => r.status === 'ON_LEAVE'],
+];
 
 export default function AdminAttendanceClient() {
   const searchParams = useSearchParams();
@@ -36,6 +50,7 @@ export default function AdminAttendanceClient() {
   const attendanceAdminRequest = useRef(0);
   const attendanceAdminLoaded = useRef(false);
   const recordParam = searchParams?.get('record');
+  const isPhone = useIsPhone();
 
   const updateSearchParams = (updater: (n: URLSearchParams) => void, replace = true) => {
     const n = new URLSearchParams(searchParams?.toString() || '');
@@ -58,6 +73,16 @@ export default function AdminAttendanceClient() {
     updateSearchParams((n) => {
       n.set('to', v);
     }, true);
+  };
+
+  const showDates = (first: string, last: string) => {
+    setFromState(first);
+    setToState(last);
+    updateSearchParams((n) => {
+      n.set('from', first);
+      n.set('to', last);
+    }, true);
+    void load(first, last);
   };
 
   const setSearch = (v: string) => {
@@ -134,18 +159,14 @@ export default function AdminAttendanceClient() {
     };
   }, []);
 
+  const keeps = FILTERS.find(([key]) => key === statusFilter)?.[2] ?? (() => false);
   const filteredRows = rows.filter(
     (r) =>
       ((r.full_name || '') + ' ' + (r.employee_code || ''))
         .toLowerCase()
-        .includes(search.toLowerCase()) &&
-      (statusFilter === 'ALL' ||
-        (statusFilter === 'PRESENT' && ['ON_TIME', 'LATE_ENTRY'].includes(r.status)) ||
-        (statusFilter === 'LATE' && r.status === 'LATE_ENTRY') ||
-        (statusFilter === 'ABSENT' && r.status === 'ABSENT') ||
-        (statusFilter === 'LEAVE' && r.status === 'ON_LEAVE') ||
-        (statusFilter === 'WFH' && isRemoteDay(r))),
+        .includes(search.toLowerCase()) && keeps(r),
   );
+  const oneDay = from === to;
   const present = rows.reduce((sum, r) => sum + dayShare(r).present, 0);
   const late = rows.filter((r) => r.status === 'LATE_ENTRY').length;
   const absent = rows.reduce((sum, r) => sum + dayShare(r).absent, 0);
@@ -154,13 +175,39 @@ export default function AdminAttendanceClient() {
   return (
     <div className={styles.attendancePage}>
       <PageTitle
-        title="Attendance"
+        title={isPhone ? 'Days' : 'Attendance'}
         action={
-          <Button variant="soft" icon={RefreshCw} onClick={() => void load()} disabled={loading}>
-            {loading ? 'Refreshing…' : 'Refresh'}
-          </Button>
+          !isPhone && (
+            <Button variant="soft" icon={RefreshCw} onClick={() => void load()} disabled={loading}>
+              {loading ? 'Refreshing…' : 'Refresh'}
+            </Button>
+          )
         }
       />
+      {isPhone && (
+        <>
+          <DateBar from={from} to={to} today={today} step="day" onShow={showDates} />
+          <div className="fx-chips" role="group" aria-label="Filter attendance by status">
+            {FILTERS.map(([key, label, keep]) => {
+              const count = rows.filter(keep).length;
+              // "Not in" and "Absent" are the same people once the cutoff has passed.
+              const repeats = key === 'NOT_IN' && count === rows.filter(FILTERS[4][2]).length;
+              return (
+                (key === 'ALL' || key === statusFilter || (count > 0 && !repeats)) && (
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={statusFilter === key}
+                    onClick={() => setStatusFilter(key)}
+                  >
+                    {label} {!loading && <small>{count}</small>}
+                  </button>
+                )
+              );
+            })}
+          </div>
+        </>
+      )}
       {error && (
         <div className="admin-page-error" role="alert">
           <CircleAlert size={16} />
@@ -175,7 +222,12 @@ export default function AdminAttendanceClient() {
           </button>
         </div>
       )}
-      <div className="fx-cluster" role="group" aria-label="Totals for these dates">
+      <div
+        className="fx-cluster"
+        role="group"
+        aria-label="Totals for these dates"
+        hidden={isPhone && oneDay}
+      >
         {(
           [
             ['Present', present, 'var(--status-green)'],
@@ -194,7 +246,10 @@ export default function AdminAttendanceClient() {
         ))}
       </div>
       <Card className={`${styles.card} admin-attendance-card`}>
-        <div className="fx-toolbar">
+        <div
+          className="fx-toolbar"
+          hidden={isPhone && !search && new Set(rows.map((r) => r.employee_id)).size <= 8}
+        >
           <div className="search-box">
             <Search size={16} />
             <input
@@ -204,22 +259,21 @@ export default function AdminAttendanceClient() {
               aria-label="Search people"
             />
           </div>
-          <div className="select-wrap">
+          <div className="select-wrap" hidden={isPhone}>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label="Filter attendance by status"
             >
-              <option value="ALL">Any status</option>
-              <option value="PRESENT">Present</option>
-              <option value="LATE">Late</option>
-              <option value="ABSENT">Absent</option>
-              <option value="WFH">Remote</option>
-              <option value="LEAVE">On leave</option>
+              {FILTERS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {key === 'ALL' ? 'Any status' : label}
+                </option>
+              ))}
             </select>
             <ChevronDown size={14} />
           </div>
-          <div className="fx-toolbar-end fx-dates">
+          <div className="fx-toolbar-end fx-dates" hidden={isPhone}>
             <label>
               From
               <input
@@ -238,7 +292,7 @@ export default function AdminAttendanceClient() {
                 onChange={(e) => setTo(e.target.value)}
               />
             </label>
-            <Button variant="soft" onClick={load}>
+            <Button variant="soft" onClick={() => void load()}>
               Show dates
             </Button>
           </div>
@@ -325,9 +379,13 @@ export default function AdminAttendanceClient() {
                 <b>{r.full_name}</b>
                 <StatusPill value={r.status} />
                 <p>
-                  {formatDate(r.attendance_date, { day: 'numeric', month: 'short' })}
-                  {r.check_in_at &&
-                    `, ${formatTime(r.check_in_at)} to ${r.check_out_at ? formatTime(r.check_out_at) : 'now'}`}
+                  {[
+                    !oneDay && formatDate(r.attendance_date, { day: 'numeric', month: 'short' }),
+                    r.check_in_at &&
+                      `${formatTime(r.check_in_at)} to ${r.check_out_at ? formatTime(r.check_out_at) : r.attendance_date === today ? 'now' : 'no check-out'}`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ') || designation(r)}
                   <DayNotes row={r} />
                 </p>
               </button>

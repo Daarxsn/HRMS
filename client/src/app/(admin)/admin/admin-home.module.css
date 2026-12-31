@@ -131,11 +131,6 @@
   color: var(--sem-success-fg);
 }
 
-/* Phones only. The sidebar lists these pages everywhere else. */
-.shortcuts {
-  display: none;
-}
-
 /* System health warning: only rendered when a check fails. */
 .healthWarning {
   display: flex;
@@ -718,13 +713,6 @@
 }
 
 @media (max-width: 720px) {
-  .shortcuts {
-    display: flex;
-    gap: var(--space-2);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
   .hero .titleActions {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -733,21 +721,6 @@
 
   .hero .titleActions a {
     padding: 0 var(--space-2);
-  }
-
-  .shortcuts a {
-    display: inline-flex;
-    flex: 1 0 auto;
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--ui-border);
-    border-radius: var(--radius-full);
-    background: var(--ui-surface);
-    color: var(--ui-text);
-    font-size: var(--text-compact);
-    font-weight: 500;
   }
 }
 
@@ -784,5 +757,45 @@
 
   .queueRow {
     grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
+/* On a phone your own attendance is a card of its own, with a button the width of a thumb. */
+@media (max-width: 760px) {
+  .adminOverviewPage {
+    gap: var(--space-4);
+    padding-bottom: 0;
+  }
+
+  .duty {
+    margin: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-feature);
+    background: var(--ui-surface);
+    box-shadow: var(--elev-1);
+  }
+
+  .selfText {
+    flex-direction: column;
+    gap: 0;
+    font-size: var(--text-compact);
+  }
+
+  .selfText > b {
+    font-size: var(--text-body);
+  }
+
+  .selfActions :global(.button) {
+    min-height: 44px;
+    padding-inline: var(--space-5);
+  }
+
+  .selfActions:has(:global(.text-link)) {
+    flex: 1 0 100%;
+  }
+
+  .panelHead {
+    align-items: center;
   }
 }

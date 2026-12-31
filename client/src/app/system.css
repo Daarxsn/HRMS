@@ -1323,6 +1323,51 @@ html[data-theme='dark']
   color: var(--ui-text-muted);
 }
 
+/* On a phone, pulling the page down does this. */
+@media (max-width: 760px) {
+  .refresh-button {
+    display: none !important;
+  }
+}
+
+/* These set their own display, which would undo the attribute. */
+:is(.fx-toolbar, .fx-toolbar-end, .fx-segments, .fx-chips, .fx-cluster, .select-wrap, .search-box)[hidden],
+.card[hidden] {
+  display: none;
+}
+
+/* Filters that wrap, so none of them hides past the edge of a phone. */
+.fx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.fx-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-full);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: var(--text-compact);
+  font-weight: 500;
+}
+
+.fx-chips button[aria-pressed='true'] {
+  border-color: var(--ui-text);
+  background: var(--ui-text);
+  color: var(--ui-surface);
+}
+
+.fx-chips small {
+  font-size: var(--text-caption);
+  opacity: 0.75;
+}
+
 /* Label on the left, value on the right. */
 .fx-facts {
   display: grid;

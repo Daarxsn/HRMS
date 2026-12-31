@@ -16,6 +16,7 @@ const CHOICES = [
 /** HR decides what a very late check-in counts as, or changes an earlier decision. */
 export function LateDecisionModal({
   day,
+  choice,
   close,
   onDone,
 }: {
@@ -28,11 +29,15 @@ export function LateDecisionModal({
     current: string;
     note?: string | null;
   };
+  /** What they pressed to open this, if the buttons already named a decision. */
+  choice?: string;
   close: () => void;
   onDone: (decision: string, note: string) => void;
 }) {
   // Nothing is preselected on a new one: the choice decides someone's pay.
-  const [decision, setDecision] = useState(day.current === 'PENDING' ? '' : day.current);
+  const [decision, setDecision] = useState(
+    choice || (day.current === 'PENDING' ? '' : day.current),
+  );
   const [note, setNote] = useState(day.note || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

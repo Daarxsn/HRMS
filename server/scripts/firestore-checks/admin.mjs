@@ -340,7 +340,51 @@ check(
 
 const l1 = await made(leave('2027-02-08', '2027-02-09'), 'leave', '2027-02-08', 'leave 1');
 check('leave carries its dates and days', l1.end_date === '2027-02-09' && l1.days === '2.00', l1);
+// Someone else is approved to be away on one of the two days.
+const other = await create('other');
+await must(
+  call(other.cookie, 'POST', '/leave', {
+    type: 'CASUAL',
+    startDate: '2027-02-09',
+    endDate: '2027-02-09',
+    reason: 'Family function out of town',
+  }),
+  'leave of someone else',
+);
+const othersLeave = (await queue()).find((q) => q.employee_id === other.id);
+await decide('leave', othersLeave.id, APPROVE);
+const detailed = (await call(root, 'GET', '/admin/approvals?details=1')).body.approvals.find(
+  (q) => q.id === l1.id,
+);
+check(
+  'on request the queue adds the leave left and who else is away',
+  typeof detailed.days_left === 'number' &&
+    detailed.also_away?.join() === 'Check Person other' &&
+    !('days_left' in l1),
+  detailed,
+);
 check('approving leave works', (await decide('leave', l1.id, APPROVE)).status === 200);
+const decided = (await call(root, 'GET', '/admin/approvals/decided')).body.decided;
+check(
+  'the last decisions are listed newest first, with who decided and the note',
+  // Two approvals can fall in the same second, and then either may come first.
+  decided
+    .slice(0, 2)
+    .some(
+      (d) =>
+        d.id === l1.id &&
+        d.type === 'leave' &&
+        d.decision === 'APPROVED' &&
+        d.decided_by === 'Om Shah',
+    ) &&
+    decided.some((d) => d.id === w1.id && d.decision === 'REJECTED' && d.note === 'On-site day') &&
+    decided.every((d, i) => !i || String(decided[i - 1].decided_at) >= String(d.decided_at)),
+  decided,
+);
+check(
+  'employees cannot see the decisions',
+  (await call(p.cookie, 'GET', '/admin/approvals/decided')).status === 403,
+);
 const half = await made(
   leave('2027-02-10', '2027-02-10', { halfDay: 'FIRST' }),
   'leave',

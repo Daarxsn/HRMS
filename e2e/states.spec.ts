@@ -52,10 +52,15 @@ test('losing the connection is announced, and so is its return', async ({ page, 
 
 test('the theme changes at once when less motion is asked for', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/admin/reports');
+  const phone = page.viewportSize()!.width <= 760;
+  await page.goto(phone ? '/admin/more' : '/admin/reports');
   const html = page.locator('html');
   const before = await html.getAttribute('data-theme');
-  await page.getByRole('button', { name: /^Switch to (dark|light) mode$/ }).click();
+  await (
+    phone
+      ? page.getByRole('switch', { name: 'Dark mode' })
+      : page.getByRole('button', { name: /^Switch to (dark|light) mode$/ })
+  ).click();
   await expect(html).toHaveAttribute('data-theme', before === 'dark' ? 'light' : 'dark');
   await expect(html).not.toHaveAttribute('data-motion', /.+/);
 });

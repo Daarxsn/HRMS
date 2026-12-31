@@ -66,7 +66,7 @@ export function AdminGrievancesTab({
           note="Confidential. Open a report only if you are handling it."
         >
           <button
-            className="button button-soft button-small"
+            className="refresh-button button button-soft button-small"
             type="button"
             onClick={() => void load()}
           >

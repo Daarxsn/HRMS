@@ -138,7 +138,11 @@ test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', (
 
   test('admin workplace pulse meets WCAG 2.1 AA standards', async ({ page }) => {
     await signInDev(page, 'superadmin');
-    await expect(page.getByText('Workplace pulse')).toBeVisible();
+    await expect(
+      page.getByRole('heading', {
+        name: page.viewportSize()!.width <= 760 ? 'Needs you' : 'Workplace pulse',
+      }),
+    ).toBeVisible();
 
     const scan = await createAxeScanner(page).analyze();
     expect(scan.violations).toEqual([]);

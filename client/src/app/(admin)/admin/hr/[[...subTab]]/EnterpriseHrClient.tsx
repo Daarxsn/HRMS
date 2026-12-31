@@ -1,6 +1,20 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  Banknote,
+  ChevronRight,
+  FileUser,
+  Gauge,
+  GraduationCap,
+  Laptop,
+  LockKeyhole,
+  ScrollText,
+  ShieldAlert,
+  UserMinus,
+  UserPlus,
+} from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { get, post } from '@/lib/api';
 import { ContactModal, DocumentModal, HistoryModal } from '@/components/hr/EnterpriseShared';
@@ -16,6 +30,7 @@ import { AdminGrievancesTab } from '@/components/hr/HrGrievancesTab';
 import { AdminLeaveEncashmentsTab } from '@/components/hr/HrEncashmentsTab';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { useApp } from '@/lib/app-context';
+import { useIsPhone } from '@/lib/phone';
 import styles from './enterprise-hr.module.css';
 
 const adminTabs = [
@@ -30,6 +45,20 @@ const adminTabs = [
   ['offboarding', 'Offboarding'],
   ['security', 'Security'],
 ];
+
+// On a phone the sections are a list, each with a line on what it holds.
+const SECTIONS: Record<string, [string, React.ElementType]> = {
+  overview: ['What needs attention', Gauge],
+  people: ['Job history, contacts and documents', FileUser],
+  onboarding: ['Tasks for new people', UserPlus],
+  assets: ['Laptops, phones and other equipment', Laptop],
+  policies: ['What staff have to read', ScrollText],
+  learning: ['Course costs to pay back', GraduationCap],
+  grievances: ['Concerns staff have raised', ShieldAlert],
+  encashments: ['Earned leave paid out', Banknote],
+  offboarding: ['People who are leaving', UserMinus],
+  security: ['Sign-ins and access', LockKeyhole],
+};
 
 const VALID_TABS = adminTabs.map(([key]) => key);
 
@@ -70,6 +99,8 @@ export default function EnterpriseHrClient() {
   };
 
   const [tab, setTabState] = useState(resolveTab);
+  const isPhone = useIsPhone();
+  const menu = isPhone && !subTab && !searchTab;
 
   // On narrower screens the tab bar scrolls sideways: keep the open tab in sight.
   useEffect(() => {
@@ -174,8 +205,8 @@ export default function EnterpriseHrClient() {
 
   useEffect(() => {
     openTab.current = tab;
-    void load();
-  }, [tab]);
+    if (!menu) void load();
+  }, [tab, menu]);
 
   useEffect(() => {
     if (tab === 'people' && selectedId && lifecycleFor.current !== selectedId)
@@ -226,31 +257,66 @@ export default function EnterpriseHrClient() {
     document.getElementById('hr-tab-' + adminTabs[next][0])?.focus();
   };
 
+  if (menu)
+    return (
+      <div className="fx-stack enterprise-page">
+        <PageTitle title="HR operations" />
+        <section className="card" aria-label="HR operations sections">
+          <ul className="fx-menu">
+            {adminTabs.map(([key, label]) => {
+              const [about, Icon] = SECTIONS[key];
+              return (
+                <li key={key}>
+                  <Link href={`/admin/hr?tab=${key}`}>
+                    <i aria-hidden="true">
+                      <Icon size={19} />
+                    </i>
+                    <span>
+                      <b>{label}</b>
+                      <small>{about}</small>
+                    </span>
+                    <ChevronRight size={17} aria-hidden="true" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </div>
+    );
+
   return (
     <div className="fx-stack enterprise-page">
-      <PageTitle title="HR operations" />
+      <PageTitle title={isPhone ? adminTabs.find(([key]) => key === tab)![1] : 'HR operations'} />
+      {!isPhone && (
+        <div
+          className={styles.tabs}
+          role="tablist"
+          aria-label="HR operations sections"
+          onKeyDown={onTabKey}
+        >
+          {adminTabs.map(([key, label]) => (
+            <button
+              key={key}
+              id={'hr-tab-' + key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              aria-controls="hr-tabpanel"
+              tabIndex={tab === key ? 0 : -1}
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div
-        className={styles.tabs}
-        role="tablist"
-        aria-label="HR operations sections"
-        onKeyDown={onTabKey}
+        role={isPhone ? undefined : 'tabpanel'}
+        id="hr-tabpanel"
+        aria-labelledby={isPhone ? undefined : 'hr-tab-' + tab}
+        className="fx-stack"
       >
-        {adminTabs.map(([key, label]) => (
-          <button
-            key={key}
-            id={'hr-tab-' + key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            aria-controls="hr-tabpanel"
-            tabIndex={tab === key ? 0 : -1}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id="hr-tabpanel" aria-labelledby={'hr-tab-' + tab} className="fx-stack">
         {!tabReady &&
           (error ? (
             <section className="card admin-empty-recovery" role="alert">

@@ -49,7 +49,7 @@ export function AdminLeaveEncashmentsTab({
           note="Requests to be paid for unused earned leave, from people with a year or more of service."
         >
           <button
-            className="button button-soft button-small"
+            className="refresh-button button button-soft button-small"
             type="button"
             onClick={() => void load()}
           >

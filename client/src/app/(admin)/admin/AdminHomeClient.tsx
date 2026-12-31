@@ -30,10 +30,12 @@ import ValidatedForm from '@/components/ui/ValidatedForm';
 import { dayBefore, openNightShift, spanLabel, useNow } from '@/lib/day-time';
 import { InlineError } from '@/components/ui/InlineError';
 import { withMotion } from '@/lib/motion';
+import { buzz, useIsPhone } from '@/lib/phone';
 import { DayLine } from '@/components/ui/DayLine';
 import { Rolling } from '@/components/ui/Rolling';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PresenceCurve } from './PresenceCurve';
+import { NeedsYou, WhoIsIn } from './PhoneToday';
 import { eventLabel } from '@/lib/words';
 import styles from './admin-home.module.css';
 
@@ -194,6 +196,7 @@ function AdminSelfAttendanceCard() {
           : {}),
         ...geo,
       });
+      buzz();
       await load(type);
       const message =
         method === 'WIFI'
@@ -342,6 +345,8 @@ export default function AdminHomeClient() {
   // Worked out from three months of attendance, so asked for once a visit, and again on a new day.
   const [warnings, setWarnings] = useState<any[]>([]);
   const warningsDay = useRef('');
+  const [monthToClose, setMonthToClose] = useState<string | null>(null);
+  const isPhone = useIsPhone();
   const [playEntrance] = useState(() => !overviewHasEntered);
   useEffect(() => {
     overviewHasEntered = true;
@@ -370,6 +375,7 @@ export default function AdminHomeClient() {
       setData(dashboard.value);
       if (dashboard.value.warnings) {
         setWarnings(dashboard.value.warnings);
+        setMonthToClose(dashboard.value.monthToClose ?? null);
         warningsDay.current = today;
       }
       adminDashboardLoaded.current = true;
@@ -465,25 +471,241 @@ export default function AdminHomeClient() {
       ].filter(Boolean);
   const canOpenSettings = isSuperAdminUser(user) || user?.capabilities?.includes('office_settings');
 
+  const errorBar = error && (
+    <div className="admin-page-error" role="alert">
+      <CircleAlert size={16} />
+      <span>{error}</span>
+      <button
+        type="button"
+        className="button button-soft button-small"
+        onClick={() => void load()}
+        disabled={loading}
+      >
+        <RefreshCw size={14} />
+        {loading ? 'Refreshing…' : 'Retry dashboard'}
+      </button>
+    </div>
+  );
+  const exitList = exits.length > 0 && (
+    <ul className={styles.exitList} aria-label="Currently out employees">
+      {exits.map((row: any) => (
+        <li key={row.id}>
+          <span className="avatar avatar-table">{initials(row.full_name)}</span>
+          <span>
+            <b>{row.full_name}</b>
+            <small>
+              Out since {formatTime(row.left_at)}
+              {row.reason ? `, ${row.reason}` : ''}
+            </small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+  const activityPanel = (
+    <section className={styles.panel} aria-labelledby="recent-activity-heading">
+      <header className={styles.panelHead}>
+        <div>
+          <h2 id="recent-activity-heading">Recent activity</h2>
+        </div>
+        <div className={styles.titleActions}>
+          <button
+            type="button"
+            className="button button-soft button-small"
+            onClick={() => setAnnouncementOpen(true)}
+          >
+            <Megaphone size={15} /> New announcement
+          </button>
+          {user?.capabilities?.includes('audit_trail') && (
+            <Link className={styles.headLink} href="/admin/audit" aria-label="Open audit trail">
+              Audit trail <ArrowUpRight size={15} />
+            </Link>
+          )}
+        </div>
+      </header>
+      {!adminSections.activity ? (
+        <div className="admin-data-unavailable">
+          <CircleAlert size={15} />
+          <span>Recent activity is unavailable.</span>
+          <button type="button" className="text-button" onClick={() => void load()}>
+            Retry
+          </button>
+        </div>
+      ) : activity.length ? (
+        <ol className={styles.log}>
+          {activity.slice(0, 5).map((item) => (
+            <li key={item.id}>
+              <time>{formatTime(item.created_at)}</time>
+              <span>
+                <b>{eventLabel(item.action)}</b>
+                <small>
+                  {item.actor_name || 'System'},{' '}
+                  {formatDate(item.created_at, {
+                    day: 'numeric',
+                    month: 'short',
+                  })}
+                </small>
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="queue-clear">
+          <span>
+            <Check size={17} />
+          </span>
+          <b>No recent activity</b>
+          <small>Workspace events will appear here.</small>
+        </div>
+      )}
+    </section>
+  );
+  const warningsPanel = warnings.length > 0 && (
+    <section className={styles.panel} aria-labelledby="warnings-heading">
+      <header className={styles.panelHead}>
+        <div>
+          <h2 id="warnings-heading">May need a rest</h2>
+          <p>From attendance and approved leave. Only administrators see this.</p>
+        </div>
+      </header>
+      <ul className={styles.queue}>
+        {warnings.map((w) => (
+          <li key={w.employeeId}>
+            <Link
+              className={`${styles.queueRow} ${styles.normal}`}
+              href={`/admin/team/${w.employeeId}`}
+            >
+              <span className="avatar" aria-hidden="true">
+                {initials(w.name)}
+              </span>
+              <span className={styles.queueText}>
+                <b>{w.name}</b>
+                <small>
+                  {[
+                    w.noDayOff && 'No day off in the last 90 days, apart from Sundays and holidays',
+                    w.longDays && `Over 10 hours on ${w.longDays} days in the last two weeks`,
+                  ]
+                    .filter(Boolean)
+                    .join('. ')}
+                </small>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+  const announcementDialog = announcementOpen && (
+    <Modal
+      title="Publish an announcement"
+      subtitle="It will appear in every active employee’s notifications."
+      close={() => setAnnouncementOpen(false)}
+    >
+      <ValidatedForm
+        className="form-stack"
+        onSubmit={async (e: React.FormEvent) => {
+          e.preventDefault();
+          setAnnouncementBusy(true);
+          setAnnouncementError('');
+          try {
+            const result = await post('/admin/announcements', {
+              title: announcementTitle,
+              body: announcementBody,
+            });
+            notify('Announcement sent to ' + result.recipientCount + ' active people.');
+            setAnnouncementTitle('');
+            setAnnouncementBody('');
+            setAnnouncementOpen(false);
+            await load();
+          } catch (err: any) {
+            setAnnouncementError(err.message);
+          } finally {
+            setAnnouncementBusy(false);
+          }
+        }}
+      >
+        {announcementError && <InlineError>{announcementError}</InlineError>}
+        <label className="form-field">
+          <span>Headline</span>
+          <input
+            aria-label="Headline"
+            value={announcementTitle}
+            onChange={(e) => setAnnouncementTitle(e.target.value)}
+            minLength={3}
+            maxLength={120}
+            required
+            placeholder="Example: Diwali office closure"
+          />
+        </label>
+        <label className="form-field">
+          <span>Message</span>
+          <textarea
+            aria-label="Message"
+            value={announcementBody}
+            onChange={(e) => setAnnouncementBody(e.target.value)}
+            minLength={8}
+            maxLength={1000}
+            required
+            placeholder="Share the important details…"
+          />
+        </label>
+        <div className="form-modal-actions">
+          <Button type="button" variant="soft" onClick={() => setAnnouncementOpen(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={announcementBusy} icon={Megaphone}>
+            Publish announcement
+          </Button>
+        </div>
+      </ValidatedForm>
+    </Modal>
+  );
+
+  if (isPhone)
+    return (
+      <div className={`${styles.adminOverviewPage} admin-overview-page`}>
+        <PageTitle
+          eyebrow={formatDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}
+          title="Today"
+        />
+        {errorBar}
+        {/* A shared administrator account has no attendance of its own. */}
+        {user?.worksAs && <AdminSelfAttendanceCard />}
+        <WhoIsIn
+          stats={stats}
+          ready={statsReady}
+          holiday={data?.officeHoliday ? data.holidayName || 'Office holiday' : null}
+        />
+        <NeedsYou
+          queue={queue}
+          loading={loading}
+          ready={adminSections.approvals}
+          retry={() => void load()}
+          monthToClose={monthToClose}
+          issues={healthIssues}
+          canOpenSettings={Boolean(canOpenSettings)}
+        />
+        {warningsPanel}
+        {statsReady && !data?.officeHoliday && (
+          <section className={styles.panel} aria-labelledby="day-so-far">
+            <header className={styles.panelHead}>
+              <h2 id="day-so-far">The day so far</h2>
+              <p>{atWork} at work now</p>
+            </header>
+            <PresenceCurve rows={data?.recent || []} headcount={headcount} now={now} />
+            {exitList}
+          </section>
+        )}
+        {activityPanel}
+        {announcementDialog}
+      </div>
+    );
+
   return (
     <div
       className={`${styles.adminOverviewPage} admin-overview-page${playEntrance ? ' ' + styles.enter : ''}`}
     >
-      {error && (
-        <div className="admin-page-error" role="alert">
-          <CircleAlert size={16} />
-          <span>{error}</span>
-          <button
-            type="button"
-            className="button button-soft button-small"
-            onClick={() => void load()}
-            disabled={loading}
-          >
-            <RefreshCw size={14} />
-            {loading ? 'Refreshing…' : 'Retry dashboard'}
-          </button>
-        </div>
-      )}
+      {errorBar}
       <section className={`${styles.hero} command-hero`}>
         <PageTitle
           eyebrow={formatDate(today, {
@@ -507,15 +729,6 @@ export default function AdminHomeClient() {
         {/* A shared administrator account has no attendance of its own. */}
         {user?.worksAs && <AdminSelfAttendanceCard />}
       </section>
-      {/* On phones: the pages the bottom bar has no room for. */}
-      <nav className={`${styles.shortcuts} admin-mobile-command-strip`} aria-label="More pages">
-        <Link href="/admin/reports">Reports</Link>
-        <Link href="/admin/hr" aria-label="HR operations">
-          HR
-        </Link>
-        <Link href="/admin/calendar">Holidays</Link>
-        {canOpenSettings && <Link href="/admin/settings">Settings</Link>}
-      </nav>
       {healthIssues.length > 0 && (
         <div className={styles.healthWarning} role="status">
           <CircleAlert size={16} />
@@ -667,22 +880,7 @@ export default function AdminHomeClient() {
               </dd>
             </div>
           </dl>
-          {exits.length > 0 && (
-            <ul className={styles.exitList} aria-label="Currently out employees">
-              {exits.map((row: any) => (
-                <li key={row.id}>
-                  <span className="avatar avatar-table">{initials(row.full_name)}</span>
-                  <span>
-                    <b>{row.full_name}</b>
-                    <small>
-                      Out since {formatTime(row.left_at)}
-                      {row.reason ? `, ${row.reason}` : ''}
-                    </small>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {exitList}
         </div>
       </section>
       <div className={styles.split}>
@@ -747,164 +945,10 @@ export default function AdminHomeClient() {
             </div>
           )}
         </section>
-        <section className={styles.panel} aria-labelledby="recent-activity-heading">
-          <header className={styles.panelHead}>
-            <div>
-              <h2 id="recent-activity-heading">Recent activity</h2>
-            </div>
-            <div className={styles.titleActions}>
-              <button
-                type="button"
-                className="button button-soft button-small"
-                onClick={() => setAnnouncementOpen(true)}
-              >
-                <Megaphone size={15} /> New announcement
-              </button>
-              {user?.capabilities?.includes('audit_trail') && (
-                <Link className={styles.headLink} href="/admin/audit" aria-label="Open audit trail">
-                  Audit trail <ArrowUpRight size={15} />
-                </Link>
-              )}
-            </div>
-          </header>
-          {!adminSections.activity ? (
-            <div className="admin-data-unavailable">
-              <CircleAlert size={15} />
-              <span>Recent activity is unavailable.</span>
-              <button type="button" className="text-button" onClick={() => void load()}>
-                Retry
-              </button>
-            </div>
-          ) : activity.length ? (
-            <ol className={styles.log}>
-              {activity.slice(0, 5).map((item) => (
-                <li key={item.id}>
-                  <time>{formatTime(item.created_at)}</time>
-                  <span>
-                    <b>{eventLabel(item.action)}</b>
-                    <small>
-                      {item.actor_name || 'System'},{' '}
-                      {formatDate(item.created_at, {
-                        day: 'numeric',
-                        month: 'short',
-                      })}
-                    </small>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <div className="queue-clear">
-              <span>
-                <Check size={17} />
-              </span>
-              <b>No recent activity</b>
-              <small>Workspace events will appear here.</small>
-            </div>
-          )}
-        </section>
+        {activityPanel}
       </div>
-      {warnings.length > 0 && (
-        <section className={styles.panel} aria-labelledby="warnings-heading">
-          <header className={styles.panelHead}>
-            <div>
-              <h2 id="warnings-heading">May need a rest</h2>
-              <p>From attendance and approved leave. Only administrators see this.</p>
-            </div>
-          </header>
-          <ul className={styles.queue}>
-            {warnings.map((w) => (
-              <li key={w.employeeId}>
-                <Link
-                  className={`${styles.queueRow} ${styles.normal}`}
-                  href={`/admin/team/${w.employeeId}`}
-                >
-                  <span className="avatar" aria-hidden="true">
-                    {initials(w.name)}
-                  </span>
-                  <span className={styles.queueText}>
-                    <b>{w.name}</b>
-                    <small>
-                      {[
-                        w.noDayOff &&
-                          'No day off in the last 90 days, apart from Sundays and holidays',
-                        w.longDays && `Over 10 hours on ${w.longDays} days in the last two weeks`,
-                      ]
-                        .filter(Boolean)
-                        .join('. ')}
-                    </small>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {announcementOpen && (
-        <Modal
-          title="Publish an announcement"
-          subtitle="It will appear in every active employee’s notifications."
-          close={() => setAnnouncementOpen(false)}
-        >
-          <ValidatedForm
-            className="form-stack"
-            onSubmit={async (e: React.FormEvent) => {
-              e.preventDefault();
-              setAnnouncementBusy(true);
-              setAnnouncementError('');
-              try {
-                const result = await post('/admin/announcements', {
-                  title: announcementTitle,
-                  body: announcementBody,
-                });
-                notify('Announcement sent to ' + result.recipientCount + ' active people.');
-                setAnnouncementTitle('');
-                setAnnouncementBody('');
-                setAnnouncementOpen(false);
-                await load();
-              } catch (err: any) {
-                setAnnouncementError(err.message);
-              } finally {
-                setAnnouncementBusy(false);
-              }
-            }}
-          >
-            {announcementError && <InlineError>{announcementError}</InlineError>}
-            <label className="form-field">
-              <span>Headline</span>
-              <input
-                aria-label="Headline"
-                value={announcementTitle}
-                onChange={(e) => setAnnouncementTitle(e.target.value)}
-                minLength={3}
-                maxLength={120}
-                required
-                placeholder="Example: Diwali office closure"
-              />
-            </label>
-            <label className="form-field">
-              <span>Message</span>
-              <textarea
-                aria-label="Message"
-                value={announcementBody}
-                onChange={(e) => setAnnouncementBody(e.target.value)}
-                minLength={8}
-                maxLength={1000}
-                required
-                placeholder="Share the important details…"
-              />
-            </label>
-            <div className="form-modal-actions">
-              <Button type="button" variant="soft" onClick={() => setAnnouncementOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={announcementBusy} icon={Megaphone}>
-                Publish announcement
-              </Button>
-            </div>
-          </ValidatedForm>
-        </Modal>
-      )}
+      {warningsPanel}
+      {announcementDialog}
     </div>
   );
 }

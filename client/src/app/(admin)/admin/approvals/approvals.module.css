@@ -75,6 +75,10 @@
   flex: 0 0 auto;
 }
 
+.main .left {
+  margin-top: var(--space-2);
+}
+
 .main .meta {
   display: flex;
   flex-wrap: wrap;
@@ -108,19 +112,87 @@
   }
 }
 
+/* What was decided: who, the outcome, then the details. */
+.decided {
+  margin: 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+}
+
+.decided li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.decided li + li {
+  border-top: 1px solid var(--ui-border);
+}
+
+.decided h2 {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--text-body-lh);
+  font-weight: 700;
+}
+
+.decided p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+  overflow-wrap: anywhere;
+}
+
+/* On a phone every request is a card of its own. */
 @media (max-width: 760px) {
-  .request {
+  .approvalsPage {
+    gap: var(--space-4);
+  }
+
+  .workspace {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .workspace > :global(.fx-toolbar) {
+    padding: 0 0 var(--space-4);
+    border: 0;
+  }
+
+  .list {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .request,
+  .request + .request,
+  .request:hover {
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--space-3);
     padding: var(--space-4);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-feature);
+    background: var(--ui-surface);
+    box-shadow: var(--elev-1);
+  }
+
+  .what {
+    flex-direction: column;
   }
 
   .actions {
     grid-column: 1 / -1;
+    flex-wrap: wrap;
   }
 
   .actions button {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: 44px;
+    padding-inline: var(--space-2);
   }
 }

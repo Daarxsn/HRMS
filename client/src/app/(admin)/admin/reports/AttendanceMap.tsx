@@ -2,7 +2,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDate, formatTime } from '@/lib/api';
+import { ChevronDown } from 'lucide-react';
 import { dayShare, isRemoteDay } from '@/lib/attendance-day';
+import { useIsPhone } from '@/lib/phone';
 import styles from './attendance-map.module.css';
 
 const DAYS_SHOWN = 31;
@@ -32,13 +34,14 @@ const kindOf = (r: any): Kind | null => {
 
 const times = (r: any) =>
   r.check_in_at
-    ? `, ${formatTime(r.check_in_at)} to ${r.check_out_at ? formatTime(r.check_out_at) : 'not checked out'}`
+    ? `, ${formatTime(r.check_in_at)}${r.check_out_at ? ` to ${formatTime(r.check_out_at)}` : ', not checked out'}`
     : '';
 const percent = (rows: any[]) =>
   Math.round((rows.reduce((sum, r) => sum + dayShare(r).present, 0) / rows.length) * 100);
 
 /** Who was in on which day: people down the side, days across, each day's rate as a bar above it. */
 export function AttendanceMap({ rows }: { rows: any[] }) {
+  const isPhone = useIsPhone();
   const [everyone, setEveryone] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -78,6 +81,89 @@ export function AttendanceMap({ rows }: { rows: any[] }) {
   const used = new Set(rows.map(kindOf));
   const show = (event: React.PointerEvent | React.MouseEvent) =>
     setPicked((event.target as Element).closest('[data-note]')?.getAttribute('data-note') ?? null);
+
+  const key = (
+    <ul className={styles.key} aria-label="What the marks mean">
+      {(Object.keys(KINDS) as Kind[])
+        .filter((kind) => used.has(kind))
+        .map((kind) => (
+          <li key={kind}>
+            {isPhone ? (
+              <i className={styles.day} data-kind={kind} aria-hidden="true" />
+            ) : (
+              <span className={styles.mark} data-kind={kind} aria-hidden="true">
+                {KINDS[kind][0]}
+              </span>
+            )}
+            {KINDS[kind][1]}
+          </li>
+        ))}
+    </ul>
+  );
+  const more = (people.length > PEOPLE_SHOWN || allDays > DAYS_SHOWN) && (
+    <p>
+      {allDays > DAYS_SHOWN && `Showing the last ${DAYS_SHOWN} of ${allDays} working days. `}
+      {people.length > PEOPLE_SHOWN && (
+        <button type="button" className="text-button" onClick={() => setEveryone(!everyone)}>
+          {everyone ? `Show the first ${PEOPLE_SHOWN}` : `Show all ${people.length} people`}
+        </button>
+      )}
+    </p>
+  );
+
+  // The table would run off the side of a phone, so each person is a line there, with the days on tap.
+  if (isPhone)
+    return (
+      <>
+        <ul className={styles.people}>
+          {visible.map((person) => (
+            <li key={person.key}>
+              <details>
+                <summary>
+                  <b>{person.name}</b>
+                  <span>
+                    {person.rate === null ? '—' : `${person.rate}%`}
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </span>
+                  <span className={styles.strip} aria-hidden="true">
+                    {days.map(({ date }) => (
+                      <i
+                        key={date}
+                        className={styles.day}
+                        data-kind={kindOf(person.days.get(date) || {}) ?? 'none'}
+                      />
+                    ))}
+                  </span>
+                </summary>
+                <ol>
+                  {days
+                    .filter(({ date }) => kindOf(person.days.get(date) || {}))
+                    .reverse()
+                    .map(({ date }) => {
+                      const record = person.days.get(date);
+                      return (
+                        <li key={date}>
+                          <span>
+                            {formatDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}
+                          </span>
+                          <span>
+                            {KINDS[kindOf(record)!][1]}
+                            <small>{times(record).slice(2)}</small>
+                          </span>
+                        </li>
+                      );
+                    })}
+                </ol>
+              </details>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.foot}>
+          {key}
+          {more}
+        </div>
+      </>
+    );
 
   return (
     <>
@@ -177,28 +263,8 @@ export function AttendanceMap({ rows }: { rows: any[] }) {
       </div>
       <div className={styles.foot}>
         <p className={styles.note}>{picked || 'Point at a day, or tap it, to see the times.'}</p>
-        <ul className={styles.key} aria-label="What the marks mean">
-          {(Object.keys(KINDS) as Kind[])
-            .filter((kind) => used.has(kind))
-            .map((kind) => (
-              <li key={kind}>
-                <span className={styles.mark} data-kind={kind} aria-hidden="true">
-                  {KINDS[kind][0]}
-                </span>
-                {KINDS[kind][1]}
-              </li>
-            ))}
-        </ul>
-        {(people.length > PEOPLE_SHOWN || allDays > DAYS_SHOWN) && (
-          <p>
-            {allDays > DAYS_SHOWN && `Showing the last ${DAYS_SHOWN} of ${allDays} working days. `}
-            {people.length > PEOPLE_SHOWN && (
-              <button type="button" className="text-button" onClick={() => setEveryone(!everyone)}>
-                {everyone ? `Show the first ${PEOPLE_SHOWN}` : `Show all ${people.length} people`}
-              </button>
-            )}
-          </p>
-        )}
+        {key}
+        {more}
       </div>
     </>
   );

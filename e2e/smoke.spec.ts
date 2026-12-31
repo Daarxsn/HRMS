@@ -245,21 +245,52 @@ test('administrator overview is readable on mobile', async ({ page }, testInfo) 
   await page.setViewportSize({ width: 390, height: 844 });
   await signInDev(page, 'admin');
   await expect(page.locator('.admin-overview-page')).toBeVisible();
-  await expect(page.getByText('Workplace pulse')).toBeVisible();
-  await expect(page.locator('.admin-overview-page .pulse-cell')).toHaveCount(4);
-  await expect(page.locator('.admin-overview-page .admin-mobile-command-strip')).toBeVisible();
-  const layout = await page.evaluate(() => ({
-    viewportWidth: window.innerWidth,
-    documentWidth: document.documentElement.scrollWidth,
-    statColumns: getComputedStyle(document.querySelector('.admin-overview-page .pulse-grid')!)
-      .gridTemplateColumns,
-  }));
-  expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
-  expect(layout.statColumns.split(' ').length).toBe(2);
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+  await expect(page.getByText(/^\d+ of \d+ in$/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Needs you' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   await testInfo.attach('admin-overview-mobile.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
     contentType: 'image/png',
   });
+});
+
+test('an administrator reaches every page on a phone from the tabs and More', async ({
+  page,
+}, testInfo) => {
+  testInfo.skip(
+    testInfo.project.name !== 'mobile-chromium',
+    'Mobile navigation is only rendered at mobile viewport widths.',
+  );
+  await signInDev(page, 'superadmin');
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeHidden();
+  const tabs = page.getByRole('navigation', { name: 'Mobile navigation' });
+
+  // Yesterday is one tap away, and today is the last day there is.
+  await tabs.getByRole('link', { name: 'Days' }).click();
+  await expect(page.getByRole('button', { name: 'Next day' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(page).toHaveURL(/from=(\d{4}-\d\d-\d\d)&to=\1/);
+  await expect(page.getByRole('button', { name: 'Next day' })).toBeEnabled();
+
+  await tabs.getByRole('link', { name: 'Requests' }).click();
+  await page.getByRole('button', { name: 'Decided' }).click();
+  await expect(
+    page.locator('#main-content li h2').or(page.getByText('No decisions yet')).first(),
+  ).toBeVisible();
+
+  // HR operations opens as a list of its sections, and Back walks up it.
+  await tabs.getByRole('link', { name: 'More' }).click();
+  await page.getByRole('link', { name: 'HR operations' }).click();
+  await page.getByRole('link', { name: /^Assets/ }).click();
+  await expect(page.getByRole('heading', { name: 'Assets', exact: true, level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('link', { name: /^Assets/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'More', exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Reports' }).click();
+  await expect(page.getByRole('button', { name: 'Next month' })).toBeDisabled();
 });
 
 test('the phone has tabs, a request sheet and a Me page instead of a menu', async ({
@@ -297,6 +328,13 @@ test('the phone has tabs, a request sheet and a Me page instead of a menu', asyn
   await sheet.getByRole('button', { name: 'Next' }).click();
   await expect(sheet.getByRole('alert')).toContainText('Choose both the first and last day');
   await expect(sheet).toContainText('Step 1 of 2');
+
+  // The Android app asks this first when its Back button is pressed. Then it goes back a page.
+  const closeTop = () => page.evaluate(() => (window as any).closeTop());
+  expect(await closeTop()).toBe(true);
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/leave$/);
+  expect(await closeTop()).toBe(false);
 });
 
 /** On a phone the leave form is a sheet behind this button. */
@@ -966,14 +1004,14 @@ test('administrator operational pages load and keep the main actions accessible'
   page,
 }) => {
   await signInDev(page, 'admin');
-  await expect(page.getByText('Workplace pulse')).toBeVisible();
+  await expect(page.locator('.admin-overview-page')).toBeVisible();
 
   await openSidebarLink(page, 'People');
   await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
   await expect(page.locator('.people-table-card')).toBeVisible();
 
   await openSidebarLink(page, 'Attendance');
-  await expect(page.getByRole('heading', { name: 'Attendance', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Attendance|Days)$/, level: 1 })).toBeVisible();
   await expect(page.locator('.admin-attendance-card')).toBeVisible();
 
   await openSidebarLink(page, 'Requests');
@@ -1086,18 +1124,18 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
 }) => {
   // 1. Super Admin access verification
   await signInDev(page, 'superadmin');
-  await expect(page.getByText('Workplace pulse')).toBeVisible();
-  await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText(
-    'Super Admin',
-  );
+  await expect(page.locator('.admin-overview-page')).toBeVisible();
+  const onPhone = page.viewportSize()!.width <= 760;
+  if (!onPhone)
+    await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText(
+      'Super Admin',
+    );
 
-  // Privileged settings and audit trail accessible for Super Admin
-  const openNavSuper = page.getByRole('button', { name: 'Open navigation' });
-  if (await openNavSuper.isVisible()) await openNavSuper.click();
-  await expect(
-    page.locator('.sidebar').getByRole('link', { name: 'Office settings' }),
-  ).toBeVisible();
-  await expect(page.locator('.sidebar').getByRole('link', { name: 'Audit trail' })).toBeVisible();
+  // Privileged settings and audit trail accessible for Super Admin. On a phone they are under More.
+  const menu = page.locator(onPhone ? '#main-content' : '.sidebar');
+  if (onPhone) await page.goto('/admin/more');
+  await expect(menu.getByRole('link', { name: 'Office settings' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Audit trail' })).toBeVisible();
 
   // Navigating to office settings succeeds
   await page.goto('/admin/settings');
@@ -1105,18 +1143,17 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
 
   // 2. Standard Admin access verification
   await signInDev(page, 'standard_admin');
-  await expect(page.getByText('Workplace pulse')).toBeVisible();
-  await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText(
-    'Administrator',
-  );
+  await expect(page.locator('.admin-overview-page')).toBeVisible();
+  if (!onPhone)
+    await expect(page.locator('.top-hub-wordmark, .workspace-chip').first()).toContainText(
+      'Administrator',
+    );
 
   // Privileged administrative links hidden for Standard Admin
-  const openNavStd = page.getByRole('button', { name: 'Open navigation' });
-  if (await openNavStd.isVisible()) await openNavStd.click();
-  await expect(page.locator('.sidebar').getByRole('link', { name: 'Office settings' })).toHaveCount(
-    0,
-  );
-  await expect(page.locator('.sidebar').getByRole('link', { name: 'Audit trail' })).toHaveCount(0);
+  if (onPhone) await page.goto('/admin/more');
+  await expect(menu.getByRole('link', { name: 'Reports' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Office settings' })).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: 'Audit trail' })).toHaveCount(0);
 
   // Direct URL navigation to office settings is blocked
   await page.goto('/admin/settings');
@@ -1125,6 +1162,7 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
   // Standard Admin in People view sees locked badge for Super Admin account
   await page.goto('/admin/team');
   await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
+  if (onPhone) return;
   await page.getByRole('button', { name: 'Table view' }).click();
   const superAdminRow = page.locator('tr').filter({ hasText: 'Om Shah' });
   await expect(superAdminRow.locator('.role-locked-badge').first()).toBeVisible();

@@ -59,12 +59,19 @@ test('HR decides what a very late arrival counts as', async ({ page }) => {
   await signIn(page, 'om.admin@example.test');
   await page.goto(`/admin/approvals?filter=LATE&search=${encodeURIComponent(fullName)}`);
   await expect(page.getByText('Client visit in Baner')).toBeVisible();
-  await page.getByRole('button', { name: 'Decide' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByText(/checked in at 11:15/)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Save decision' }).click();
-  await expect(dialog.getByText('Choose what this day counts as.')).toBeVisible();
-  await dialog.getByRole('radio', { name: /Half day off/ }).check();
+  if (page.viewportSize()!.width <= 760) {
+    // On a phone the answers are on the card, and the one pressed is filled in.
+    await page.getByRole('button', { name: 'Half day off' }).click();
+    await expect(dialog.getByText(/checked in at 11:15/)).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: /Half day off/ })).toBeChecked();
+  } else {
+    await page.getByRole('button', { name: 'Decide' }).click();
+    await expect(dialog.getByText(/checked in at 11:15/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Save decision' }).click();
+    await expect(dialog.getByText('Choose what this day counts as.')).toBeVisible();
+    await dialog.getByRole('radio', { name: /Half day off/ }).check();
+  }
   await dialog.getByLabel(/Note for the employee/).fill('Please call ahead');
   await dialog.getByRole('button', { name: 'Save decision' }).click();
   await expect(dialog).toHaveCount(0);

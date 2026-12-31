@@ -174,6 +174,142 @@ export async function listPendingRequests(): Promise<any[]> {
   return [...leave, ...wfh, ...correction, ...flex, ...late];
 }
 
+/** The latest decisions of every kind, newest first: what was asked, what was decided and by whom. */
+export async function listDecidedRequests(limit = 10): Promise<any[]> {
+  let rows: any[];
+  if (fs()) {
+    const db = firestore();
+    // Ordered on one field, so no composite index is needed. Undecided rows have no date and come last.
+    const latest = async (table: string, column: string) =>
+      docs(await db.collection(table).orderBy(column, 'desc').limit(limit).get());
+    const [leave, wfh, correction, flex, late] = await Promise.all([
+      latest(TABLES.leave, 'reviewed_at'),
+      latest(TABLES.wfh, 'reviewed_at'),
+      latest(TABLES.correction, 'reviewed_at'),
+      latest(TABLES.flex, 'reviewed_at'),
+      latest('attendance_records', 'late_reviewed_at'),
+    ]);
+    const base = (r: any, type: RequestKind | 'late') => ({
+      id: r.id,
+      type,
+      employee_id: r.employee_id,
+      end_date: null,
+      days: null,
+      decision: r.status,
+      decided_at: r.reviewed_at,
+      decided_by_id: r.reviewed_by,
+      note: r.reviewer_note ?? null,
+    });
+    rows = [
+      ...leave.map((r) => ({
+        ...base(r, 'leave'),
+        category: r.leave_type,
+        date: r.start_date,
+        end_date: r.end_date,
+        days: r.days,
+      })),
+      ...wfh.map((r) => ({ ...base(r, 'wfh'), category: r.request_kind, date: r.request_date })),
+      ...correction.map((r) => ({
+        ...base(r, 'correction'),
+        category: 'Attendance correction',
+        date: r.attendance_date,
+      })),
+      ...flex.map((r) => ({
+        ...base(r, 'flex'),
+        category: `Flex start · ${clock12(r.requested_start_time)}`,
+        date: r.request_date,
+      })),
+      ...late.map((r) => ({
+        ...base(r, 'late'),
+        category: 'Late arrival',
+        date: r.attendance_date,
+        decision: r.late_review,
+        decided_at: r.late_reviewed_at,
+        decided_by_id: r.late_reviewed_by,
+        note: r.late_review_note ?? null,
+      })),
+    ].filter(
+      (r) =>
+        r.decided_at &&
+        (r.type === 'late'
+          ? r.decision && r.decision !== 'PENDING'
+          : ['APPROVED', 'REJECTED'].includes(r.decision)),
+    );
+    const people = await byId(
+      'employees',
+      rows.flatMap((r) => [r.employee_id, r.decided_by_id]),
+    );
+    rows = rows
+      .filter((r) => people.has(r.employee_id))
+      .map(({ decided_by_id, ...r }) => ({
+        ...r,
+        full_name: people.get(r.employee_id).full_name,
+        decided_by: people.get(decided_by_id)?.full_name ?? null,
+      }));
+  } else {
+    const select = (type: RequestKind, category: string, date: string, extra: string) =>
+      query(
+        `SELECT r.id,'${type}' AS type,r.employee_id,e.full_name,${category} AS category,r.${date} AS date,${extra},r.status AS decision,r.reviewed_at AS decided_at,r.reviewer_note AS note,b.full_name AS decided_by
+        FROM ${TABLES[type]} r JOIN employees e ON e.id=r.employee_id LEFT JOIN employees b ON b.id=r.reviewed_by
+        WHERE r.status IN ('APPROVED','REJECTED') AND r.reviewed_at IS NOT NULL ORDER BY r.reviewed_at DESC LIMIT ${Math.trunc(limit)}`,
+      );
+    const none = 'NULL AS end_date,NULL AS days';
+    rows = (
+      await Promise.all([
+        select('leave', 'r.leave_type', 'start_date', 'r.end_date,r.days'),
+        select('wfh', 'r.request_kind', 'request_date', none),
+        select('correction', "'Attendance correction'", 'attendance_date', none),
+        select(
+          'flex',
+          "CONCAT('Flex start · ',TIME_FORMAT(r.requested_start_time,'%h:%i %p'))",
+          'request_date',
+          none,
+        ),
+        query(`SELECT r.id,'late' AS type,r.employee_id,e.full_name,'Late arrival' AS category,r.attendance_date AS date,${none},r.late_review AS decision,r.late_reviewed_at AS decided_at,r.late_review_note AS note,b.full_name AS decided_by
+          FROM attendance_records r JOIN employees e ON e.id=r.employee_id LEFT JOIN employees b ON b.id=r.late_reviewed_by
+          WHERE r.late_review IN ('HALF_DAY','FULL_DAY','LATE_ONLY') AND r.late_reviewed_at IS NOT NULL ORDER BY r.late_reviewed_at DESC LIMIT ${Math.trunc(limit)}`),
+      ])
+    ).flat();
+  }
+  return rows
+    .sort(
+      (a, b) =>
+        String(b.decided_at).localeCompare(String(a.decided_at)) ||
+        String(b.id).localeCompare(String(a.id)),
+    )
+    .slice(0, limit * 2);
+}
+
+/** Approved leave that ends on or after `from`, with who takes it. */
+export async function listApprovedLeaveFrom(from: string): Promise<any[]> {
+  if (!fs())
+    return query(
+      `SELECT r.employee_id,e.full_name,r.start_date,r.end_date FROM leave_requests r JOIN employees e ON e.id=r.employee_id
+      WHERE r.status='APPROVED' AND r.end_date>=:from ORDER BY r.start_date,e.full_name`,
+      { from },
+    );
+  const rows = docs(
+    await firestore().collection('leave_requests').where('end_date', '>=', from).get(),
+  ).filter((r) => r.status === 'APPROVED');
+  const people = await byId(
+    'employees',
+    rows.map((r) => r.employee_id),
+  );
+  return rows
+    .filter((r) => people.has(r.employee_id))
+    .map((r) => ({
+      employee_id: r.employee_id,
+      full_name: people.get(r.employee_id).full_name,
+      start_date: r.start_date,
+      end_date: r.end_date,
+    }))
+    .sort(
+      (a, b) =>
+        String(a.start_date).localeCompare(String(b.start_date)) ||
+        a.full_name.localeCompare(b.full_name),
+    );
+}
+
 // ---------------------------------------------------------------- deciding a late arrival
 
 /**

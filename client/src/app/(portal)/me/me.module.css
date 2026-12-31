@@ -41,6 +41,14 @@
   font-size: 22px;
 }
 
+.group {
+  margin: 0;
+  padding: var(--space-4) var(--space-4) var(--space-1);
+  font-size: var(--text-compact);
+  font-weight: 600;
+  color: var(--ui-text-muted);
+}
+
 .switch {
   position: relative;
   flex: 0 0 auto;

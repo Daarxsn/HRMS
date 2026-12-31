@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronDown, CircleAlert, Plus, RefreshCw, Search, Lock, X } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
-import { get, post, patch, put, formatDate, initials, assetUrl } from '@/lib/api';
+import { get, post, patch, put, formatDate, formatTime, initials, assetUrl } from '@/lib/api';
 import { useApp, getToday } from '@/lib/app-context';
 import { isSuperAdminUser } from '@/lib/auth-utils';
 import { roleInfo } from '@/lib/role-info';
 import { withMotion } from '@/lib/motion';
+import { PHONE, useIsPhone } from '@/lib/phone';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +25,26 @@ const jobLine = (p: any) =>
   [p.position || p.title, p.department]
     .filter((part) => part && !['Employee', 'General'].includes(part))
     .join(', ') || p.employee_code;
+
+/** Where someone is today: a few words and a mark. Nothing for a day nobody is expected. */
+function whereabouts(row: any): { line: string; mark: string; tone: string } | null {
+  if (!row) return null;
+  const away = row.check_in_method === 'WFH' ? ', remote' : '';
+  if (row.check_out_at)
+    return { line: `Left at ${formatTime(row.check_out_at)}`, mark: 'Left', tone: '' };
+  if (row.check_in_at) {
+    const late = row.status === 'LATE_ENTRY';
+    return {
+      line: `In since ${formatTime(row.check_in_at)}${away}`,
+      mark: late ? 'Late' : 'In',
+      tone: late ? 'status-warning' : 'status-success',
+    };
+  }
+  if (row.status === 'ON_LEAVE') return { line: 'Away today', mark: 'On leave', tone: '' };
+  if (row.status === 'ABSENT')
+    return { line: 'No check-in today', mark: 'Absent', tone: 'status-danger' };
+  return { line: `Not in yet${away}`, mark: 'Not in', tone: '' };
+}
 
 const listAvatar = (id: string) =>
   document.querySelector<HTMLElement>(`[data-person="${CSS.escape(String(id))}"] .avatar`);
@@ -47,6 +68,9 @@ export default function TeamClient() {
   const [view, setView] = useState('cards');
   const [selected, setSelected] = useState<any>(null);
   const [photoVersion, setPhotoVersion] = useState(() => Date.now());
+  const isPhone = useIsPhone();
+  // Today's attendance by person, only on a phone, where the list says who is in.
+  const [days, setDays] = useState<Map<string, any>>(new Map());
   const peopleRequest = useRef(0);
   const peopleLoaded = useRef(false);
 
@@ -77,6 +101,12 @@ export default function TeamClient() {
 
   useEffect(() => {
     void load();
+    if (window.matchMedia(PHONE).matches)
+      get('/admin/attendance').then(
+        (r) => setDays(new Map((r.records || []).map((row: any) => [row.employee_id, row]))),
+        // Without it the list shows what people do instead.
+        () => {},
+      );
     return () => {
       peopleRequest.current += 1;
     };
@@ -230,6 +260,8 @@ export default function TeamClient() {
       (filter === 'ALL' || (filter === 'ACTIVE' ? p.status === 'ACTIVE' : p.status === 'INACTIVE')),
   );
 
+  const left = people.filter((p) => p.status === 'INACTIVE').length;
+
   const setViewMode = (mode: string) => {
     setView(mode);
     try {
@@ -267,8 +299,8 @@ export default function TeamClient() {
       <PageTitle
         title="People"
         action={
-          <Button icon={Plus} onClick={() => setAddOpen(true)}>
-            Add a person
+          <Button icon={Plus} onClick={() => setAddOpen(true)} aria-label="Add a person">
+            {isPhone ? 'Add' : 'Add a person'}
           </Button>
         }
       />
@@ -298,7 +330,26 @@ export default function TeamClient() {
               aria-label="Search people"
             />
           </div>
-          <div className="select-wrap">
+          {isPhone && left > 0 && (
+            <div className="fx-chips" role="group" aria-label="Filter people by status">
+              {(
+                [
+                  ['ACTIVE', 'Working here', people.length - left],
+                  ['INACTIVE', 'Left', left],
+                ] as const
+              ).map(([key, label, count]) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {label} <small>{count}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="select-wrap" hidden={isPhone}>
             <select
               aria-label="Filter people by status"
               value={filter}
@@ -310,7 +361,7 @@ export default function TeamClient() {
             </select>
             <ChevronDown size={14} />
           </div>
-          <div className="fx-toolbar-end">
+          <div className="fx-toolbar-end" hidden={isPhone}>
             <span className={styles.count}>
               {filtered.length} of {people.length}
             </span>
@@ -334,7 +385,7 @@ export default function TeamClient() {
             </div>
           </div>
         </div>
-        {view === 'cards' ? (
+        {isPhone || view === 'cards' ? (
           loading ? (
             <div className="loading-panel">
               <Spinner />
@@ -346,6 +397,7 @@ export default function TeamClient() {
                   ? assetUrl('/admin/users/' + p.id + '/photo') + '?v=' + photoVersion
                   : null;
                 const info = roleInfo(p);
+                const now = isPhone && p.status === 'ACTIVE' ? whereabouts(days.get(p.id)) : null;
                 return (
                   <button
                     type="button"
@@ -359,9 +411,14 @@ export default function TeamClient() {
                     </span>
                     <span className={styles.personText}>
                       <b>{p.full_name}</b>
-                      <small>{jobLine(p)}</small>
+                      <small>{now ? now.line : jobLine(p)}</small>
                     </span>
-                    {p.status !== 'ACTIVE' ? (
+                    {now ? (
+                      <span className={`status ${now.tone}`}>
+                        <i className="status-dot" aria-hidden="true" />
+                        {now.mark}
+                      </span>
+                    ) : p.status !== 'ACTIVE' ? (
                       <StatusPill value={p.status} />
                     ) : (
                       info.role !== 'EMPLOYEE' && (

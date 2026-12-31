@@ -10,6 +10,7 @@ import {
   CircleUserRound,
   ClipboardCheck,
   Clock3,
+  Ellipsis,
   Fingerprint,
   Gauge,
   House,
@@ -59,8 +60,15 @@ const ADMIN_RECORD_PAGES = ['/admin/settings', '/admin/audit', '/admin/calendar'
 let markerSeen: { top: number; height: number } | null = null;
 let sectionSeen = '';
 
-// The staff tabs on a phone in order, and which tab each other page is opened from.
+// The tabs on a phone in order, and which tab each other page is opened from.
 const PHONE_TABS = ['/', '/attendance', '/leave', '/me'];
+const ADMIN_TABS = [
+  '/admin',
+  '/admin/approvals',
+  '/admin/team',
+  '/admin/attendance',
+  '/admin/more',
+];
 const PHONE_PARENT: Record<string, string> = {
   '/wfh': '/',
   '/out': '/',
@@ -72,10 +80,27 @@ const PHONE_PARENT: Record<string, string> = {
   '/ask': '/me',
   '/grievance': '/me',
 };
+/** The page that Back leads to on a phone. Nothing for a tab. An administrator's other pages sit under More. */
+function phoneParent(pathname: string, isAdmin: boolean): string | undefined {
+  if (!isAdmin) return PHONE_PARENT[pathname];
+  if (pathname === '/notifications') return '/admin';
+  if (pathname.startsWith('/admin/hr/')) return '/admin/hr';
+  if (ADMIN_TABS.includes(pathname) || pathname.startsWith('/admin/team/')) return undefined;
+  return '/admin/more';
+}
 /** How far along a page is, from left to right, so the next one slides in from the correct side. */
-const phonePlace = (pathname: string) =>
-  PHONE_TABS.indexOf(PHONE_PARENT[pathname] || pathname) + (PHONE_PARENT[pathname] ? 0.5 : 0);
+function phonePlace(pathname: string, isAdmin: boolean): number {
+  const parent = phoneParent(pathname, isAdmin);
+  if (parent) return phonePlace(parent, isAdmin) + 0.5;
+  return (isAdmin ? ADMIN_TABS : PHONE_TABS).findIndex((tab) =>
+    isNavItemActive(pathname, tab, tab === '/' || tab === '/admin'),
+  );
+}
 let phonePageSeen = '';
+// Whether another page was open before this one. Kept here because the staff and administrator pages
+// each draw their own frame.
+let openedOn = '';
+let cameFromApp = false;
 
 const indiaTime = () =>
   new Date().toLocaleTimeString('en-IN', {
@@ -242,8 +267,8 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
       const step = markerSeen && before !== undefined ? Math.sign(markerSeen.top - before) * 14 : 0;
       // On a phone the tabs sit side by side, so their pages do too.
       const side =
-        !isAdmin && window.matchMedia(PHONE).matches
-          ? Math.sign(phonePlace(pathname) - phonePlace(phonePageSeen)) * 40
+        phonePageSeen && window.matchMedia(PHONE).matches
+          ? Math.sign(phonePlace(pathname, isAdmin) - phonePlace(phonePageSeen, isAdmin)) * 40
           : 0;
       page.animate(
         [
@@ -294,11 +319,11 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     ['My work', workNav],
   ];
   const adminTabs: [string, string, React.ElementType][] = [
-    ['/admin', 'Overview', Gauge],
-    ['/admin/attendance', 'Attendance', Clock3],
+    ['/admin', 'Today', Gauge],
     ['/admin/approvals', 'Requests', ClipboardCheck],
     ['/admin/team', 'People', Users],
-    ['/profile', 'Profile', CircleUserRound],
+    ['/admin/attendance', 'Days', Clock3],
+    ['/admin/more', 'More', Ellipsis],
   ];
   const staffTabs: [string, string, React.ElementType][] = [
     ['/', 'Home', House],
@@ -306,10 +331,11 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     ['/leave', 'Leave', CalendarDays],
     ['/me', 'Me', CircleUserRound],
   ];
-  const parent = isAdmin ? undefined : PHONE_PARENT[pathname];
+  const parent = phoneParent(pathname, isAdmin);
+  const parentTab = parent && (phoneParent(parent, isAdmin) || parent);
   const tab = ([to, label, Icon]: [string, string, React.ElementType]) => {
     const here = isNavItemActive(pathname, to, to === '/' || to === '/admin');
-    const active = here || parent === to;
+    const active = here || parentTab === to;
     return (
       <Link
         key={to}
@@ -323,17 +349,16 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     );
   };
   // Back to where they came from; opened straight from a link or an alert, back to its tab.
-  const cameFromApp = useRef(false);
-  const openedOn = useRef(pathname);
   useEffect(() => {
-    if (pathname !== openedOn.current) cameFromApp.current = true;
+    openedOn ||= pathname;
+    if (pathname !== openedOn) cameFromApp = true;
   }, [pathname]);
   const role = roleInfo(user);
   const collapseLabel = sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
 
   return (
     <div
-      className={`${styles.shell}${sidebarCollapsed ? ` ${styles.isCollapsed}` : ''}${isAdmin ? '' : ` ${styles.staff}`}${parent ? ` ${styles.isInner}` : ''} app-shell`}
+      className={`${styles.shell}${sidebarCollapsed ? ` ${styles.isCollapsed}` : ''}${parent ? ` ${styles.isInner}` : ''} app-shell`}
     >
       <a className={`${styles.skip} skip-link`} href="#main-content">
         Skip to main content
@@ -421,7 +446,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
               href={parent}
               className={styles.back}
               onClick={(event) => {
-                if (!cameFromApp.current) return;
+                if (!cameFromApp) return;
                 event.preventDefault();
                 router.back();
               }}
@@ -468,7 +493,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
             <button
               className={`icon-button notification-button${bellOpen ? ' active' : ''}`}
               onClick={() => {
-                if (!isAdmin && window.matchMedia(PHONE).matches) router.push('/notifications');
+                if (window.matchMedia(PHONE).matches) router.push('/notifications');
                 else setBellOpen((v) => !v);
               }}
               aria-label={
@@ -491,13 +516,9 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
         </header>
         <ConnectionNotice />
         <div ref={pageRef} className={`${styles.page} page-wrap`}>
-          {isAdmin ? (
+          <PullToRefresh onRefresh={() => void refreshNotifications()}>
             <Suspense fallback={<PageSkeletonLoader />}>{children}</Suspense>
-          ) : (
-            <PullToRefresh onRefresh={() => void refreshNotifications()}>
-              <Suspense fallback={<PageSkeletonLoader />}>{children}</Suspense>
-            </PullToRefresh>
-          )}
+          </PullToRefresh>
         </div>
         <nav className={`${styles.bottomNav} mobile-bottom-nav`} aria-label="Mobile navigation">
           {isAdmin ? (

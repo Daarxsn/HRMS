@@ -65,6 +65,8 @@ import {
 } from '../store/admin-store.mts';
 import {
   decideLateArrival,
+  listApprovedLeaveFrom,
+  listDecidedRequests,
   listPendingRequests,
   withPendingRequest,
   type RequestKind,
@@ -79,7 +81,10 @@ import {
 import { getEmployeeById } from '../store/auth-store.mts';
 import { getProfilePhoto, swapProfilePhoto } from '../store/account-store.mts';
 import { countPendingOutbox, listFailedOutbox } from '../store/email-store.mts';
+import { getClosing } from '../store/month-store.mts';
 import { getSetting } from '../store/workplace-store.mts';
+import { monthBefore } from '../months.mts';
+import { getLeaveBalances } from './leave.mts';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -268,7 +273,8 @@ router.get(
     // The warnings read three months of attendance, so the screen asks for them once per visit and
     // not on every refresh. If they fail, the overview still loads.
     const wantsWarnings = req.query.warnings === '1';
-    const [data, configuredLunch, warningData, startsOn] = await Promise.all([
+    const lastMonth = monthBefore(today.slice(0, 7));
+    const [data, configuredLunch, warningData, startsOn, closing] = await Promise.all([
       getDashboardData(today),
       getSetting('fixed_lunch_minutes'),
       wantsWarnings
@@ -283,6 +289,7 @@ router.get(
           })
         : null,
       wantsWarnings ? getSetting('attendance_starts_on') : null,
+      wantsWarnings ? getClosing(lastMonth) : null,
     ]);
     const lunch = Number(configuredLunch || POLICY.fixedLunchMinutes);
     const effectiveToday = await effectiveAttendance(today, today, data.attendance);
@@ -345,6 +352,15 @@ router.get(
       },
       temporaryExits: data.out,
       recent,
+      // Last month, while it still has to be closed.
+      ...(wantsWarnings
+        ? {
+            monthToClose:
+              startsOn && lastMonth >= startsOn.slice(0, 7) && closing?.status !== 'CLOSED'
+                ? lastMonth
+                : null,
+          }
+        : {}),
       ...(warningData
         ? {
             warnings: earlyWarnings({
@@ -915,12 +931,45 @@ router.get(
   '/approvals',
   asyncRoute(async (req, res) => {
     const pending = await listPendingRequests();
+    // The Requests screen on a phone also shows what each leave request leaves over and who else is
+    // away. Worked out only when asked, because it reads more.
+    const leave = req.query.details === '1' ? pending.filter((r) => r.type === 'leave') : [];
+    if (leave.length) {
+      const day = (value: unknown) => String(value).slice(0, 10);
+      const [balances, approved] = await Promise.all([
+        Promise.all(
+          leave.map((r) => getLeaveBalances(r.employee_id, null, day(r.date).slice(0, 4))),
+        ),
+        listApprovedLeaveFrom(leave.map((r) => day(r.date)).sort()[0]),
+      ]);
+      leave.forEach((r, i) => {
+        // A waiting request is already taken off what is left.
+        r.days_left = balances[i].find((b) => b.type === r.category)?.remaining ?? null;
+        r.also_away = [
+          ...new Set(
+            approved
+              .filter(
+                (other) =>
+                  other.employee_id !== r.employee_id &&
+                  day(other.start_date) <= day(r.end_date) &&
+                  day(other.end_date) >= day(r.date),
+              )
+              .map((other) => other.full_name),
+          ),
+        ];
+      });
+    }
     res.json({
       approvals: pending.sort(
         (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
       ),
     });
   }),
+);
+
+router.get(
+  '/approvals/decided',
+  asyncRoute(async (req, res) => res.json({ decided: await listDecidedRequests() })),
 );
 
 router.post(

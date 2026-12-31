@@ -204,6 +204,10 @@ button.row[aria-current='true'] {
   border-bottom: 1px solid var(--ui-border);
 }
 
+.search:last-child {
+  border-bottom: 0;
+}
+
 .people {
   max-height: 620px;
   overflow-y: auto;

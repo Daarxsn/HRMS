@@ -131,7 +131,7 @@ export default function SettingsClient() {
         action={
           <button
             type="button"
-            className="button button-soft"
+            className="refresh-button button button-soft"
             onClick={() => void load()}
             disabled={loading}
           >
