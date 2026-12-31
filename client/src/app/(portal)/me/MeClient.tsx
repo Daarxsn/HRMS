@@ -21,6 +21,7 @@ import {
   Moon,
   ReceiptText,
   ScrollText,
+  Scale,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -65,6 +66,7 @@ function adminGroups(user: any): Group[] {
     ['/admin/calendar', 'Holidays', CalendarDays],
   ];
   if (may('office_settings')) office.push(['/admin/settings', 'Office settings', Settings]);
+  if (isSuperAdminUser(user)) office.push(['/admin/rules', 'Company rules', Scale]);
   if (may('audit_trail')) office.push(['/admin/audit', 'Audit trail', ShieldCheck]);
   if (!user.worksAs) return [['Office', office]];
   const mine: Row[] = [

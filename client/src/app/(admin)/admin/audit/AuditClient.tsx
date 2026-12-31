@@ -3,6 +3,7 @@
 import React, { Fragment, useState, useEffect, useRef } from 'react';
 import { RefreshCw, CircleAlert, Search, ChevronDown } from 'lucide-react';
 import { get, formatDate, formatTime, indiaDay } from '@/lib/api';
+import { recordedChanges } from '@/lib/rule-changes';
 import { eventLabel, readableIp, sentence } from '@/lib/words';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
@@ -272,12 +273,16 @@ function Details({ row }: { row: any }) {
   const recorded = Object.entries(row.details || {}).sort(([a], [b]) => factRank(a) - factRank(b));
   const name = (key: string) =>
     FACT_NAMES[key] || sentence(key.replace(/([a-z])([A-Z])/g, '$1_$2'));
-  const facts = recorded.map(([key, value]): [string, string] => [name(key), factValue(value)]);
+  const said = (key: string, value: unknown) =>
+    key === 'changes' && row.entity_type === 'company_rules'
+      ? recordedChanges(value as any).join('. ')
+      : factValue(value);
+  const facts = recorded.map(([key, value]): [string, string] => [name(key), said(key, value)]);
   if (row.entity_id) facts.push([`${sentence(row.entity_type || 'record')} id`, row.entity_id]);
   if (!facts.length) return null;
   const readable = recorded
     .filter(([key, value]) => !isBlank(value) && !/id$/i.test(key))
-    .map(([key, value]): [string, string] => [name(key), factValue(value)])
+    .map(([key, value]): [string, string] => [name(key), said(key, value)])
     .filter(([, value]) => value.length <= 60);
   return (
     <details className={styles.details}>

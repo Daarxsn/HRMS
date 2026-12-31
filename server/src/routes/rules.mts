@@ -24,7 +24,7 @@ router.get(
     const today = indiaDate();
     const book = await ruleBook();
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ today: rulesOn(book, today), next: book.filter(({ from }) => from > today) });
+    res.json({ book, today: rulesOn(book, today), next: book.filter(({ from }) => from > today) });
   }),
 );
 

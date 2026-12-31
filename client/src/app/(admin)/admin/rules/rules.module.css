@@ -1,0 +1,135 @@
+.page h2 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-subhead);
+  line-height: var(--text-subhead-lh);
+  font-weight: 700;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-5) var(--space-4);
+}
+
+.wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wide + .wide {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--ui-border);
+}
+
+.wide legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-3);
+  padding: 0;
+  font-weight: 700;
+}
+
+.wide legend + * {
+  clear: both;
+}
+
+.quiet {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-compact);
+  line-height: var(--text-compact-lh);
+  color: var(--ui-text-muted);
+}
+
+.week,
+.holidays,
+.waiting,
+.changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-4);
+}
+
+.week :global(.fx-chips) {
+  margin-top: var(--space-2);
+}
+
+.holidays {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.holidays li {
+  display: grid;
+  grid-template-columns: 84px 160px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+/* Level with the fields, below their labels, also when a field shows an error. */
+.holidays li > button {
+  margin-top: 26px;
+}
+
+.changes {
+  display: grid;
+  gap: var(--space-2);
+  line-height: var(--text-compact-lh);
+}
+
+.changes li {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--ui-border);
+}
+
+.waiting {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.waiting h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.waiting button {
+  margin-top: var(--space-3);
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: end;
+  margin-top: var(--space-5);
+}
+
+@media (max-width: 760px) {
+  .holidays li {
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+  }
+
+  .holidays li > label:nth-child(3) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .holidays li + li {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--ui-border);
+  }
+
+  .start > * {
+    width: 100%;
+  }
+}

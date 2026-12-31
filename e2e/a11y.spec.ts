@@ -179,6 +179,16 @@ test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', (
     expect(scan.violations).toEqual([]);
   });
 
+  test('company rules page meets WCAG 2.1 AA standards', async ({ page }) => {
+    await signInDev(page, 'superadmin');
+    await page.goto('/admin/rules');
+    await expect(page.getByRole('group', { name: 'Weekly days off' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Saturday' }).selectOption('some');
+
+    const scan = await createAxeScanner(page).analyze();
+    expect(scan.violations).toEqual([]);
+  });
+
   test('admin audit trail and filter controls meet WCAG 2.1 AA standards', async ({ page }) => {
     await signInDev(page, 'superadmin');
     await page.goto('/admin/audit');

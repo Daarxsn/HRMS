@@ -39,6 +39,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     setBook(start.rules);
     setUser(start.user);
   };
+  const reloadRules = async () => setBook((await get('/rules')).book);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [bootError, setBootError] = useState('');
@@ -219,6 +220,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       user,
       setUser,
       begin,
+      reloadRules,
       rules: book && { today: rulesOn(book, currentDate), book },
       notify,
       refresh: () => setRefresh((v) => v + 1),

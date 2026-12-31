@@ -1136,6 +1136,7 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
   if (onPhone) await page.goto('/admin/more');
   await expect(menu.getByRole('link', { name: 'Office settings' })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Audit trail' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Company rules' })).toBeVisible();
 
   // Navigating to office settings succeeds
   await page.goto('/admin/settings');
@@ -1154,9 +1155,13 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
   await expect(menu.getByRole('link', { name: 'Reports' })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Office settings' })).toHaveCount(0);
   await expect(menu.getByRole('link', { name: 'Audit trail' })).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: 'Company rules' })).toHaveCount(0);
 
   // Direct URL navigation to office settings is blocked
   await page.goto('/admin/settings');
+  await expect(page.getByText('You don’t have access to this view.')).toBeVisible();
+
+  await page.goto('/admin/rules');
   await expect(page.getByText('You don’t have access to this view.')).toBeVisible();
 
   // Standard Admin in People view sees locked badge for Super Admin account
@@ -1166,4 +1171,55 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
   await page.getByRole('button', { name: 'Table view' }).click();
   const superAdminRow = page.locator('tr').filter({ hasText: 'Om Shah' });
   await expect(superAdminRow.locator('.role-locked-badge').first()).toBeVisible();
+});
+
+test('a Super Admin changes a company rule from a later day and takes it back', async ({
+  page,
+}) => {
+  await signInDev(page, 'superadmin');
+  await page.goto('/admin/rules');
+  await expect(page.getByRole('heading', { name: 'Company rules', exact: true })).toBeVisible();
+  const save = page.getByRole('button', { name: 'Check and save' });
+  await expect(save).toBeDisabled();
+  await expect(page.getByLabel('Start date')).toHaveValue(/-01$/);
+
+  await page.getByLabel(/^Late from/).fill('09:45');
+  await page.getByRole('combobox', { name: 'Saturday' }).selectOption('some');
+  const start = await page.getByLabel('Start date').inputValue();
+  const day = new Date(`${start}T12:00:00Z`).toLocaleDateString('en-GB', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  await save.click();
+  const dialog = page.getByRole('dialog', { name: `Change the rules from ${day}?` });
+  const late = 'Late from 9:30 am becomes 9:45 am';
+  await expect(dialog.getByText(late)).toBeVisible();
+  await expect(
+    dialog.getByText('Weekly days off Sundays becomes Sundays and the 2nd and 4th Saturday'),
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save the change' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Starting later' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: day })).toBeVisible();
+  await expect(page.getByText(late)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(page.getByLabel(/^Late from/)).toHaveValue('09:45');
+
+  // It is still there after a reload, in the audit trail in words, and today’s rules are the old ones.
+  await page.goto('/admin/settings');
+  await expect(page.getByText(/A check-in after 9:30 am is late/)).toBeVisible();
+  await page.goto('/admin/audit');
+  const entry = page.locator('details:visible').filter({ hasText: late }).first();
+  await entry.locator('summary').click();
+  await expect(entry.getByText(new RegExp(late))).toBeVisible();
+  await page.goto('/admin/rules');
+  await page.getByRole('button', { name: `Remove the change on ${day}` }).click();
+  await page
+    .getByRole('dialog', { name: `Remove the change on ${day}?` })
+    .getByRole('button', { name: 'Remove the change' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Starting later' })).toHaveCount(0);
+  await expect(page.getByLabel(/^Late from/)).toHaveValue('09:30');
 });

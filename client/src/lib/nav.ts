@@ -11,6 +11,7 @@ import {
   FileText,
   Gauge,
   House,
+  Scale,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -48,6 +49,7 @@ export const adminNav: NavItem[] = [
   { to: '/admin/reports', label: 'Reports', icon: Activity },
   { to: '/admin/month-end', label: 'Month-end', icon: CalendarCheck },
   { to: '/admin/settings', label: 'Office settings', icon: Settings },
+  { to: '/admin/rules', label: 'Company rules', icon: Scale },
   { to: '/admin/audit', label: 'Audit trail', icon: ShieldCheck },
   { to: '/admin/calendar', label: 'Holiday calendar', icon: Calendar },
 ];

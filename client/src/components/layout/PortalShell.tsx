@@ -143,6 +143,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     ? adminNav.filter((item) => {
         if (item.to === '/admin/settings')
           return isSuperAdmin || user.capabilities?.includes('office_settings');
+        if (item.to === '/admin/rules') return isSuperAdmin;
         if (item.to === '/admin/audit')
           return isSuperAdmin || user.capabilities?.includes('audit_trail');
         return true;

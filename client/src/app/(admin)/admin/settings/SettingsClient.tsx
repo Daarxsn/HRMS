@@ -1,9 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useState, useEffect, useRef } from 'react';
 import { RefreshCw, CircleAlert } from 'lucide-react';
 import { get, put, post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
+import { isSuperAdminUser } from '@/lib/auth-utils';
 import { readableIp } from '@/lib/words';
 import { clock, daysWords, hoursWords } from '@/lib/rule-words';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -15,7 +17,7 @@ import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './settings.module.css';
 
 export default function SettingsClient() {
-  const { notify, rules } = useApp();
+  const { user, notify, rules } = useApp();
   const office = rules.today;
   const [form, setForm] = useState<any>({});
   const [loading, setLoading] = useState(true);
@@ -179,6 +181,14 @@ export default function SettingsClient() {
                 check-in after {clock(office.lateFrom)} is late. A check-in after{' '}
                 {clock(office.workStart, office.reviewAfterMinutes)} waits for HR to decide what the
                 day counts as.
+                {isSuperAdminUser(user) && (
+                  <>
+                    {' '}
+                    <Link href="/admin/rules" className="text-link">
+                      Change the company rules
+                    </Link>
+                  </>
+                )}
               </p>
               <ValidatedForm className="form-stack" onSubmit={save}>
                 <label className="form-field">
