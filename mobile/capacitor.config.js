@@ -8,4 +8,5 @@ module.exports = {
   webDir: 'www',
   server: { url, cleartext: url.startsWith('http://'), errorPath: 'offline.html' },
   android: { backgroundColor: '#070909' },
+  ios: { backgroundColor: '#070909' },
 };

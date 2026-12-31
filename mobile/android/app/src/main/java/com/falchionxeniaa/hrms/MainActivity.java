@@ -28,8 +28,12 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void handleOnBackPressed() {
                     WebView page = bridge.getWebView();
-                    if (page.canGoBack()) page.goBack();
-                    else moveTaskToBack(true);
+                    // A sheet or dialog closes first (closeTop in client/src/lib/phone.ts); then pages go back.
+                    page.evaluateJavascript("!!(window.closeTop && window.closeTop())", closed -> {
+                        if ("true".equals(closed)) return;
+                        if (page.canGoBack()) page.goBack();
+                        else moveTaskToBack(true);
+                    });
                 }
             }
         );

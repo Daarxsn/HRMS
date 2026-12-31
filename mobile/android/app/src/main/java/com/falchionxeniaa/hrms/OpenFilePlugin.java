@@ -37,13 +37,18 @@ public class OpenFilePlugin extends Plugin {
         }
         Uri site = Uri.parse(getBridge().getAppUrl());
         String origin = site.getScheme() + "://" + site.getEncodedAuthority();
+        addScript("open-files.js", origin);
+        addScript("phone-feel.js", origin);
+    }
+
+    private void addScript(String name, String origin) {
         try (
-            InputStream script = getContext().getAssets().open("public/open-files.js");
+            InputStream script = getContext().getAssets().open("public/" + name);
             Scanner text = new Scanner(script, StandardCharsets.UTF_8.name()).useDelimiter("\\A")
         ) {
             WebViewCompat.addDocumentStartJavaScript(getBridge().getWebView(), text.next(), Collections.singleton(origin));
         } catch (IOException missing) {
-            throw new IllegalStateException("The file script is not in the app.", missing);
+            throw new IllegalStateException(name + " is not in the app.", missing);
         }
     }
 

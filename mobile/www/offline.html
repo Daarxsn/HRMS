@@ -42,6 +42,11 @@
   <body>
     <h1>HRMS could not be opened</h1>
     <p>Check your internet connection, then try again.</p>
-    <button type="button" onclick="history.back()">Try again</button>
+    <button type="button" id="again">Try again</button>
+    <script>
+      // The iPhone app gives the address (HrmsViewController.swift); on Android the page is one step back.
+      document.getElementById('again').onclick = () =>
+        window.hrmsAddress ? location.replace(window.hrmsAddress) : history.back();
+    </script>
   </body>
 </html>
