@@ -20,7 +20,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: 2px;
-  background: linear-gradient(90deg, var(--fx-gold), rgba(218, 175, 81, 0) 65%);
+  background: linear-gradient(90deg, var(--fx-gold), rgba(var(--fx-gold-rgb), 0) 65%);
 }
 
 .panel h1 {

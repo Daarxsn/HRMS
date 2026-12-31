@@ -6,9 +6,11 @@
    FX Brand Guidelines: "Only the colours listed may be used." The eight below are the list. Every other
    value in this block is one of them mixed with white (a tint) or with Charcoal (a shade), and the mix is
    noted. Light mode sits on Platinum and dark mode on Charcoal, as the guide asks.
-   Text on its own background is at least 4.5:1 in both. Do not add a colour that is not mixed from these. */
+   Text on its own background is at least 4.5:1 in both. Do not add a colour that is not mixed from these.
+   For another company lib/brand-colours.ts works out the accent and gold values: change a mix in both. */
 :root {
   --fx-gold: #daaf51;
+  --fx-gold-rgb: 218, 175, 81; /* the same gold, for see-through washes */
   --fx-saffron: #931314;
   --fx-charcoal: #111111;
   --fx-platinum: #f4f4f5;
@@ -42,6 +44,7 @@ html[data-theme='light'] {
   --fx-gold-text: #766031; /* gold 50% in charcoal */
   --avatar-bg: #f6ebd4; /* gold 25% */
   --avatar-fg: #61502b; /* gold 40% in charcoal */
+  --date-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23931314' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
 
   --sem-success-bg: #e1efe4; /* green 20% */
   --sem-success-fg: #40684b; /* green 55% in charcoal */
@@ -81,6 +84,7 @@ html[data-theme='dark'] {
   --fx-gold-text: #e1bf74; /* gold 80% */
   --avatar-bg: #3b3425; /* gold 16% on the surface */
   --avatar-fg: #e1bf74;
+  --date-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23daaf51' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
 
   --sem-success-bg: rgba(103, 175, 122, 0.18);
   --sem-success-fg: #85bf95; /* green 80% */
@@ -154,7 +158,7 @@ button {
 }
 
 ::selection {
-  background: rgba(218, 175, 81, 0.35);
+  background: rgba(var(--fx-gold-rgb), 0.35);
 }
 
 :disabled {
@@ -468,7 +472,7 @@ td,
 .search-box:focus-within {
   border-color: var(--fx-gold);
   outline: none;
-  box-shadow: 0 0 0 3px rgba(218, 175, 81, 0.28);
+  box-shadow: 0 0 0 3px rgba(var(--fx-gold-rgb), 0.28);
 }
 
 .input:focus-visible,
@@ -1144,7 +1148,7 @@ html[data-theme='dark'] .toast {
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-hero);
   background:
-    radial-gradient(90% 130% at 100% 0%, rgba(218, 175, 81, 0.14), transparent 60%),
+    radial-gradient(90% 130% at 100% 0%, rgba(var(--fx-gold-rgb), 0.14), transparent 60%),
     var(--ui-surface);
   box-shadow: var(--elev-2);
 }
@@ -1154,7 +1158,7 @@ html[data-theme='dark'] .toast {
   position: absolute;
   inset: 0 0 auto;
   height: 2px;
-  background: linear-gradient(90deg, var(--fx-gold), rgba(218, 175, 81, 0) 65%);
+  background: linear-gradient(90deg, var(--fx-gold), rgba(var(--fx-gold-rgb), 0) 65%);
 }
 
 .fx-panel {

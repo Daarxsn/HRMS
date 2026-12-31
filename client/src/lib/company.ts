@@ -30,6 +30,9 @@ const FALCHION: Company = {
   timeZone: 'Asia/Kolkata',
 };
 
+/** Whether a key is Falchion Xeniaa's, whose look is in the style sheets. */
+export const isFalchionKey = (key: string) => key === FALCHION.key;
+
 /** The company these settings describe. A gap stops the copy from starting: it never shows Falchion. */
 export function companyFrom(env: Record<string, string | undefined>): Company {
   const read = (name: string) => String(env[name] ?? '').trim();
@@ -85,6 +88,6 @@ export const company = companyFrom({
   COMPANY_HIGHLIGHT: process.env.COMPANY_HIGHLIGHT,
   COMPANY_TIME_ZONE: process.env.COMPANY_TIME_ZONE,
 });
-export const isFalchion = company.key === FALCHION.key;
+export const isFalchion = isFalchionKey(company.key);
 /** The example shown where a work email is asked for. */
 export const exampleEmail = isFalchion ? 'name@falchionxeniaa.com' : 'name@company.com';

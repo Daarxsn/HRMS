@@ -46,7 +46,7 @@
 
 .floating {
   --tone: var(--fx-gold);
-  --wash: rgba(218, 175, 81, 0.13);
+  --wash: rgba(var(--fx-gold-rgb), 0.13);
 }
 
 .weekdays,

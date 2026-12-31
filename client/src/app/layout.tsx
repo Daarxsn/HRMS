@@ -4,6 +4,7 @@ import React from 'react';
 import './globals.css';
 import './system.css';
 import { company } from '@/lib/company';
+import { brandStyle } from '@/lib/brand-colours';
 import { apiBase } from '@/lib/api';
 import { AppProviders } from './providers';
 
@@ -21,6 +22,8 @@ export const metadata: Metadata = {
   description: `${company.name} employee attendance, leave and workplace portal.`,
 };
 
+const brandColours = brandStyle(company);
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
@@ -30,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        {brandColours && <style dangerouslySetInnerHTML={{ __html: brandColours }} />}
         <link rel="icon" href="/brand/mark.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
         {/* The theme before the first paint, and the session check started while the scripts are still
