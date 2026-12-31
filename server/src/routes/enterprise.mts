@@ -68,6 +68,7 @@ import {
   trackGrievance,
   updateGrievance,
 } from '../store/benefits-store.mts';
+import { company } from '../company.mts';
 
 const router = Router();
 router.use(requireAuth);
@@ -1260,10 +1261,10 @@ router.post(
       await enqueueHrNotificationEmail(
         {
           subject: notifySubject,
-          text: `Falchion Xeniaa HRMS · Confidential Grievance & Speak-Up Channel\n\nA confidential report has been submitted.\nReference code: ${reference_code}\nCategory: ${input.category}\nReporter: ${reportIdentity}\nSubject: ${input.subject}\nAssigned to ICC: ${assigned_to_icc ? 'YES' : 'NO'}\n\nPlease inspect securely in the HRMS Admin Grievance Portal.`,
+          text: `${company.name} HRMS · Confidential Grievance & Speak-Up Channel\n\nA confidential report has been submitted.\nReference code: ${reference_code}\nCategory: ${input.category}\nReporter: ${reportIdentity}\nSubject: ${input.subject}\nAssigned to ICC: ${assigned_to_icc ? 'YES' : 'NO'}\n\nPlease inspect securely in the HRMS Admin Grievance Portal.`,
           html: `<p>A new confidential grievance has been submitted under category <strong>${input.category}</strong>. Reference code: <code>${reference_code}</code>.</p>`,
           replyTo: input.is_anonymous ? undefined : req.user.email,
-          fromName: 'Falchion Xeniaa Speak-Up Channel',
+          fromName: `${company.name} Speak-Up Channel`,
         },
         `grievance:${id}`,
       );

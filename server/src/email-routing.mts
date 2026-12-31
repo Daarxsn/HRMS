@@ -4,12 +4,12 @@ import {
   renderBrandedEmailText,
   escapeHtml,
 } from './mailer.mts';
+import { company, portalOrigin } from './company.mts';
 import { enqueueEmail } from './email-outbox.mts';
 import { getEmailContact } from './store/email-store.mts';
 
 export function getPortalOrigin(): string {
-  const origin = String(process.env.APP_ORIGIN || '').replace(/\/$/, '');
-  return origin || 'https://hrms.fxcoworks.com';
+  return portalOrigin();
 }
 
 export function rfcFromHeader(name: string): string {
@@ -19,8 +19,8 @@ export function rfcFromHeader(name: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 100);
-  if (!safeName) return 'Falchion Xeniaa HRMS';
-  return `${safeName} (via Falchion HRMS)`;
+  if (!safeName) return `${company.name} HRMS`;
+  return `${safeName} (via ${company.shortName} HRMS)`;
 }
 
 export type RecipientRoutingResult = {
@@ -176,7 +176,7 @@ export async function dispatchWorkflowRequestEmails(options: WorkflowSubmissionE
     const receiptSubject = `Confirmation: Your ${options.title.toLowerCase()} has been received`;
     const managerNote = routing.managerName
       ? `Your request has been forwarded to ${routing.managerName} and HR Operations.`
-      : `Your request has been forwarded to Falchion Xeniaa HR Operations.`;
+      : `Your request has been forwarded to ${company.name} HR Operations.`;
 
     const receiptHtml = renderBrandedEmailHtml({
       kicker: 'CONFIRMATION RECEIPT',
@@ -218,7 +218,7 @@ export async function dispatchWorkflowRequestEmails(options: WorkflowSubmissionE
           text: receiptText,
           html: receiptHtml,
           replyTo: hrEmail,
-          fromName: 'Falchion Xeniaa HRMS',
+          fromName: `${company.name} HRMS`,
         },
         `${options.requestType}-receipt:${options.requestId}`,
       );
@@ -317,7 +317,7 @@ export async function dispatchWorkflowStatusEmail(options: WorkflowStatusEmailOp
         text,
         html,
         replyTo: hrEmail,
-        fromName: 'Falchion Xeniaa HRMS',
+        fromName: `${company.name} HRMS`,
       },
       `${options.requestType}-status:${options.requestId}:${options.decision}`,
     );

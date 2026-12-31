@@ -29,7 +29,7 @@ const css =
 const api = fs.readFileSync(path.join(root, 'src/lib/api.ts'), 'utf8');
 const layout = fs.readFileSync(path.join(root, 'src/app/layout.tsx'), 'utf8');
 const vercel = fs.readFileSync(path.join(root, '../vercel.json'), 'utf8');
-const manifest = fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8');
+const manifest = fs.readFileSync(path.join(root, 'src/app/manifest.ts'), 'utf8');
 const sw = fs.readFileSync(path.join(root, 'src/sw.ts'), 'utf8');
 
 const requiredRoutes = [
@@ -140,11 +140,11 @@ assert.ok(
   contains(sw, "addEventListener('push'") && contains(sw, "addEventListener('notificationclick'"),
   'Phone alerts need a push and a click handler in the service worker',
 );
-assert.ok(contains(manifest, '"display": "standalone"'), 'PWA standalone display contract missing');
-for (const [, icon] of manifest.matchAll(/"src": "([^"]+)"/g))
-  assert.ok(fs.existsSync(path.join(root, 'public', icon)), `App icon ${icon} is missing`);
+assert.ok(contains(manifest, "display: 'standalone'"), 'PWA standalone display contract missing');
+for (const icon of ['icon-192.png', 'icon-512.png'])
+  assert.ok(contains(manifest, `src: '/brand/${icon}'`), `App icon ${icon} is missing`);
 assert.ok(
-  contains(layout, 'rel="apple-touch-icon" href="/apple-touch-icon.png"'),
+  contains(layout, 'rel="apple-touch-icon" href="/brand/apple-touch-icon.png"'),
   'iPhones need a PNG icon for the Home Screen',
 );
 assert.ok(
@@ -381,3 +381,24 @@ assert.ok(
   contains(css, '.admin-empty-recovery'),
   'Failed admin data panels must remain distinct from empty results',
 );
+
+// The logos and icons of whichever company a copy belongs to are served from /brand/.
+const brandFiles = [
+  'mark.svg',
+  'horizontal.svg',
+  'icon-192.png',
+  'icon-512.png',
+  'apple-touch-icon.png',
+  'report.jpg',
+];
+for (const company of fs.readdirSync(path.join(root, 'public/brands')))
+  for (const file of brandFiles)
+    assert.ok(
+      fs.existsSync(path.join(root, 'public/brands', company, file)),
+      `Add client/public/brands/${company}/${file}`,
+    );
+const swPublic = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
+for (const worker of [sw, swPublic]) {
+  assert.ok(contains(worker, "const CACHE='hrms-shell-v5'"), 'The app shell cache needs its name');
+  assert.ok(contains(worker, "'/brand/mark.svg'"), 'The app shell must keep the company mark');
+}

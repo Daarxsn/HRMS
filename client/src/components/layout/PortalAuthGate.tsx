@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { company } from '@/lib/company';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser } from '@/lib/auth-utils';
 import { useBootState } from '@/app/providers';
@@ -28,8 +29,8 @@ export function PortalAuthGate({ children }: { children: React.ReactNode }) {
   if (loading || redirectAdminHome) {
     return (
       <div className={`${styles.loadingScreen} loading-screen`}>
-        <img src="/falchion-xeniaa-mark.svg" alt="" width={72} height={72} />
-        <b>Falchion Xeniaa</b>
+        <img src="/brand/mark.svg" alt="" width={72} height={72} />
+        <b>{company.name}</b>
         <span className={styles.line} aria-hidden="true">
           <i />
         </span>
@@ -41,7 +42,7 @@ export function PortalAuthGate({ children }: { children: React.ReactNode }) {
   if (bootError) {
     return (
       <div className={`${styles.loadingScreen} loading-screen`} role="alert">
-        <img src="/falchion-xeniaa-mark.svg" alt="" width={72} height={72} />
+        <img src="/brand/mark.svg" alt="" width={72} height={72} />
         <h1>We could not reach the portal</h1>
         <p>{bootError}</p>
         <button className="button button-primary" onClick={retryBoot}>

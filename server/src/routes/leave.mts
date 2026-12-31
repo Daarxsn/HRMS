@@ -38,6 +38,7 @@ import { assertNotOwnRequest, worksAsIntern } from '../people.mts';
 import { htmlEscape } from '../mailer.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails, dispatchWorkflowStatusEmail } from '../email-routing.mts';
+import { company } from '../company.mts';
 
 const router = Router();
 router.use(requireAuth, (req, res, next) => {
@@ -544,7 +545,7 @@ router.post(
     if (tenureMonths < 12) {
       throw Object.assign(
         new Error(
-          'Leave encashment requires a minimum of 12 months continuous service at Falchion Xeniaa.',
+          `Leave encashment requires a minimum of 12 months continuous service at ${company.name}.`,
         ),
         { status: 400 },
       );

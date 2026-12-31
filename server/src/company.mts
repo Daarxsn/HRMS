@@ -76,3 +76,42 @@ export function companyFrom(env: Record<string, string | undefined>): Company {
 
 export const company = companyFrom(process.env);
 export const isFalchion = company.key === FALCHION.key;
+
+// What Falchion Xeniaa's own copy uses when a setting is missing. Another company's copy gets nothing.
+const fallback = isFalchion
+  ? {
+      origin: 'https://hrms.fxcoworks.com',
+      messageHost: 'hrms.fxcoworks.com',
+      hrEmail: 'falchionxeniaa@gmail.com',
+      smtpName: 'falchionxeniaa-hrms',
+      office: { latitude: 18.506633, longitude: 73.857692 },
+    }
+  : null;
+
+/** The website address used in emails: the first one, when APP_ORIGIN lists several. */
+export function portalOrigin(env: Record<string, string | undefined> = process.env): string {
+  const first = String(env.APP_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/$/, ''))
+    .find(Boolean);
+  return first || fallback?.origin || 'http://localhost:3000';
+}
+
+/** The host after the @ in the id of every email. */
+export const messageHost = () => fallback?.messageHost ?? new URL(portalOrigin()).host;
+export const hrEmailFallback = fallback?.hrEmail ?? '';
+/** What this server calls itself when it hands over an email. */
+export const smtpName = fallback?.smtpName ?? `${company.key}-hrms`;
+
+/** Where the office is, or null when nobody has set it. */
+export function officeLocation(
+  settings: Record<string, unknown>,
+): { latitude: number; longitude: number } | null {
+  const read = (value: unknown) => {
+    const text = String(value ?? '').trim();
+    return text && Number.isFinite(Number(text)) ? Number(text) : null;
+  };
+  const latitude = read(settings.office_latitude) ?? fallback?.office.latitude ?? null;
+  const longitude = read(settings.office_longitude) ?? fallback?.office.longitude ?? null;
+  return latitude === null || longitude === null ? null : { latitude, longitude };
+}

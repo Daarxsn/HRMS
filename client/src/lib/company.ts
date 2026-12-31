@@ -86,3 +86,5 @@ export const company = companyFrom({
   COMPANY_TIME_ZONE: process.env.COMPANY_TIME_ZONE,
 });
 export const isFalchion = company.key === FALCHION.key;
+/** The example shown where a work email is asked for. */
+export const exampleEmail = isFalchion ? 'name@falchionxeniaa.com' : 'name@company.com';

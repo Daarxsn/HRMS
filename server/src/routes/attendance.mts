@@ -40,6 +40,7 @@ import {
   POLICY,
   statusWithoutCheckIn,
 } from '../policy.mts';
+import { company, officeLocation } from '../company.mts';
 
 const router = Router();
 router.use(requireAuth, (req, res, next) => {
@@ -129,7 +130,7 @@ function verifyOfficeNetwork(req) {
   if (!isOfficeNetworkIpAllowed(clientIp, configured))
     throw Object.assign(
       new Error(
-        'This connection’s public IP is not on the approved office-network list. If you are already on Falchion Xeniaa office Wi-Fi, ask an administrator to verify the production OFFICE_NETWORK_IPS allow-list.',
+        `This connection’s public IP is not on the approved office-network list. If you are already on ${company.name} office Wi-Fi, ask an administrator to verify the production OFFICE_NETWORK_IPS allow-list.`,
       ),
       { status: 403 },
     );
@@ -268,15 +269,17 @@ router.post(
         input.latitude !== undefined &&
         input.longitude !== undefined &&
         input.accuracy !== undefined;
+      const office = officeLocation(settings);
       if (
+        office &&
         gpsProvided &&
         input.accuracy <= Number(settings.gps_max_accuracy_meters || POLICY.gpsMaxAccuracyMeters)
       ) {
         distance = distanceMeters(
           input.latitude,
           input.longitude,
-          Number(settings.office_latitude || POLICY.latitude),
-          Number(settings.office_longitude || POLICY.longitude),
+          office.latitude,
+          office.longitude,
         );
         if (distance <= Number(settings.geofence_meters || POLICY.geofenceMeters)) {
           // Browser coordinates are client-controlled. Corroborate the geofence
@@ -306,6 +309,11 @@ router.post(
           method = 'WIFI';
           distance = null;
         } catch {
+          if (!office)
+            throw Object.assign(
+              new Error('The office location is not set up yet. Ask an administrator.'),
+              { status: 503 },
+            );
           if (!gpsProvided)
             throw Object.assign(
               new Error(
@@ -490,15 +498,17 @@ router.post(
         input.longitude !== undefined &&
         input.accuracy !== undefined;
       let gpsVerified = false;
+      const office = officeLocation(settings);
       if (
+        office &&
         gpsProvided &&
         input.accuracy <= Number(settings.gps_max_accuracy_meters || POLICY.gpsMaxAccuracyMeters)
       ) {
         distance = distanceMeters(
           input.latitude,
           input.longitude,
-          Number(settings.office_latitude || POLICY.latitude),
-          Number(settings.office_longitude || POLICY.longitude),
+          office.latitude,
+          office.longitude,
         );
         gpsVerified = distance <= Number(settings.geofence_meters || POLICY.geofenceMeters);
       }

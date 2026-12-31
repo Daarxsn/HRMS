@@ -85,6 +85,7 @@ import { getClosing } from '../store/month-store.mts';
 import { getSetting } from '../store/workplace-store.mts';
 import { monthBefore } from '../months.mts';
 import { getLeaveBalances } from './leave.mts';
+import { company } from '../company.mts';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -435,9 +436,9 @@ router.post(
       throw Object.assign(new Error('HR notification mailbox is not configured.'), { status: 503 });
     try {
       const result = await sendHrNotificationEmail({
-        subject: 'Falchion Xeniaa HRMS · SMTP test',
-        text: 'SMTP is configured correctly for Falchion Xeniaa HRMS administrator notifications.',
-        html: '<p style="font-family:Arial,sans-serif"><strong>Falchion Xeniaa HRMS</strong><br>SMTP is configured correctly for the configured HR notification mailbox.</p>',
+        subject: `${company.name} HRMS · SMTP test`,
+        text: `SMTP is configured correctly for ${company.name} HRMS administrator notifications.`,
+        html: `<p style="font-family:Arial,sans-serif"><strong>${htmlEscape(company.name)} HRMS</strong><br>SMTP is configured correctly for the configured HR notification mailbox.</p>`,
       });
       if (result.skipped)
         throw Object.assign(new Error('SMTP email is not configured.'), { status: 503 });
@@ -532,7 +533,7 @@ router.post(
         userType: z.enum(['SUPER_ADMIN', 'ADMIN', 'EMPLOYEE', 'INTERN']).default('EMPLOYEE'),
         title: z.string().trim().max(120).default('Employee'),
         position: z.string().trim().min(2).max(120).default('Employee'),
-        branch: z.string().trim().min(2).max(100).default('Pune'),
+        branch: z.string().trim().min(2).max(100).default(company.city),
         department: z.string().trim().min(2).max(120).default('General'),
         phone: z.string().trim().max(32).optional(),
         wfhEnabled: z.boolean().default(false),
@@ -1649,7 +1650,7 @@ router.get(
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="falchion-attendance-${from}-${to}.csv"`,
+      `attachment; filename="${company.key}-attendance-${from}-${to}.csv"`,
     );
     res.setHeader('Cache-Control', 'private, no-store');
     res.send(`\uFEFF${lines.join('\r\n')}`);

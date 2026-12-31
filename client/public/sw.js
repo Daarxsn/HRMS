@@ -1,6 +1,6 @@
 const worker = self;
-const CACHE = 'falchion-shell-v4';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/falchion-xeniaa-mark.svg'];
+const CACHE = 'hrms-shell-v5';
+const APP_SHELL = ['/', '/manifest.webmanifest', '/brand/mark.svg'];
 
 worker.addEventListener('install', (event) => {
   event.waitUntil(
@@ -66,7 +66,7 @@ worker.addEventListener('push', (event) => {
   event.waitUntil(
     worker.registration.showNotification(alert.title || 'You have a new notification', {
       body: alert.body || 'Open HRMS to see it.',
-      icon: '/app-icon-192.png',
+      icon: '/brand/icon-192.png',
       data: { url: alert.url || '/notifications' },
     })
   );

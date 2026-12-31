@@ -3,6 +3,7 @@ import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import React from 'react';
 import './globals.css';
 import './system.css';
+import { company } from '@/lib/company';
 import { apiBase } from '@/lib/api';
 import { AppProviders } from './providers';
 
@@ -16,8 +17,8 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Falchion Xeniaa · People Portal',
-  description: 'Falchion Xeniaa employee attendance, leave and workplace portal.',
+  title: `${company.name} · People Portal`,
+  description: `${company.name} employee attendance, leave and workplace portal.`,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -25,13 +26,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-        <meta name="theme-color" content="#931314" />
+        <meta name="theme-color" content={company.colour} />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <link rel="icon" href="/falchion-xeniaa-mark.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="icon" href="/brand/mark.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
         {/* The theme before the first paint, and the session check started while the scripts are still
             arriving. lib/api.ts picks up the answer, so it is one request, only earlier. */}
         <script

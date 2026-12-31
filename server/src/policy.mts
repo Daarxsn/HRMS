@@ -2,9 +2,6 @@ import net from 'node:net';
 
 export const TIME_ZONE = 'Asia/Kolkata';
 export const POLICY = Object.freeze({
-  officeName: 'Falchion Xeniaa Pune HQ',
-  latitude: 18.506633,
-  longitude: 73.857692,
   geofenceMeters: 80,
   standardStart: '09:00',
   standardEnd: '18:00',

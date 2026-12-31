@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronDown, CircleAlert, Plus, RefreshCw, Search, Lock, X } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
+import { company, exampleEmail } from '@/lib/company';
 import { get, post, patch, put, formatDate, formatTime, initials, assetUrl } from '@/lib/api';
 import { useApp, getToday } from '@/lib/app-context';
 import { isSuperAdminUser } from '@/lib/auth-utils';
@@ -934,7 +935,7 @@ function PersonDrawer({
             </div>
             <div>
               <dt>Branch</dt>
-              <dd>{person.branch || 'Pune'}</dd>
+              <dd>{person.branch || company.city}</dd>
             </div>
             <div>
               <dt>Access</dt>
@@ -1420,7 +1421,7 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
     userType: 'EMPLOYEE',
     title: 'Employee',
     position: 'Employee',
-    branch: 'Pune',
+    branch: company.city,
     department: 'General',
     phone: '',
     joinedOn: defaultJoined,
@@ -1500,7 +1501,7 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
             value={values.email}
             maxLength={254}
             onChange={(e) => set('email', e.target.value)}
-            placeholder="name@falchionxeniaa.com"
+            placeholder={exampleEmail}
             required
           />
         </label>
@@ -1513,7 +1514,7 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
               autoComplete="off"
               value={values.branch}
               onChange={(e) => set('branch', e.target.value)}
-              placeholder="Pune"
+              placeholder={company.city}
               required
             />
           </label>

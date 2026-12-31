@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import Link from 'next/link';
+import { company } from '@/lib/company';
 import { get, post, formatDate, formatTime, initials } from '@/lib/api';
 import { lateArrivalNotice } from '@/lib/attendance-day';
 import { useApp, getToday } from '@/lib/app-context';
@@ -822,7 +823,7 @@ export default function AdminHomeClient() {
         </div>
         <div className={styles.presence}>
           <div className={styles.presenceHead}>
-            <h3>Today at Pune HQ</h3>
+            <h3>Today at {company.city} HQ</h3>
             <p>
               {data?.officeHoliday
                 ? `${data.holidayName || 'Office closed'}, attendance not expected.`

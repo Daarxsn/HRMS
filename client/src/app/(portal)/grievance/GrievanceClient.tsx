@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { company } from '@/lib/company';
 import { formatDate, get, post } from '@/lib/api';
 import { InlineError } from '@/components/ui/InlineError';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -106,8 +107,8 @@ export function GrievancePage() {
                 <div>
                   <h2>Submit a confidential report</h2>
                   <p>
-                    Protected by the POSH Act 2013 and Falchion Xeniaa’s Good Samaritan
-                    whistleblower safeguards.
+                    Protected by the POSH Act 2013 and {company.name}’s Good Samaritan whistleblower
+                    safeguards.
                   </p>
                 </div>
               </div>

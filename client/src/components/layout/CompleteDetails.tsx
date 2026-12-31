@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { company } from '@/lib/company';
 import { patch } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { Button } from '@/components/ui/Button';
@@ -40,7 +41,7 @@ export function CompleteDetails({ onSkip }: { onSkip?: () => void }) {
   return (
     <main className={styles.page}>
       <section className={`card ${styles.panel}`} aria-labelledby="complete-details-title">
-        <img className={styles.logo} src="/falchion-xeniaa-horizontal.svg" alt="Falchion Xeniaa" />
+        <img className={styles.logo} src="/brand/horizontal.svg" alt={company.name} />
         <h1 id="complete-details-title">
           Welcome, {String(user.full_name || '').split(' ')[0] || 'there'}
         </h1>

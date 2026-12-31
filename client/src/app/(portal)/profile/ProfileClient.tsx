@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Send, CircleAlert, RefreshCw } from 'lucide-react';
+import { company } from '@/lib/company';
 import { get, post, patch, del, formatDate, initials, assetUrl } from '@/lib/api';
 import { readableIp } from '@/lib/words';
 import { useApp } from '@/lib/app-context';
@@ -208,7 +209,7 @@ export default function ProfileClient() {
               </div>
               <div>
                 <span>Branch</span>
-                <b>{profile.branch || 'Pune'}</b>
+                <b>{profile.branch || company.city}</b>
               </div>
               <div>
                 <span>Employment type</span>
@@ -232,7 +233,7 @@ export default function ProfileClient() {
               </div>
               <div>
                 <span>Reports to</span>
-                <b>{profile.manager || 'Falchion Xeniaa administrator'}</b>
+                <b>{profile.manager || `${company.name} administrator`}</b>
               </div>
               <div>
                 <span>WFH access</span>
@@ -294,7 +295,7 @@ export default function ProfileClient() {
           </Card>
 
           <p className={styles.footnote}>
-            Falchion Xeniaa does not use spyware, screen recording, webcam watching or keyboard
+            {company.name} does not use spyware, screen recording, webcam watching or keyboard
             tracking. Location is requested only when you choose an attendance action.
           </p>
         </div>

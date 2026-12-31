@@ -66,7 +66,7 @@ export async function turnOnAlerts(publicKey: string, userId: string): Promise<A
   await registration
     .showNotification('Phone alerts are on', {
       body: 'This is what an alert from HRMS looks like.',
-      icon: '/app-icon-192.png',
+      icon: '/brand/icon-192.png',
       tag: 'hrms-on',
       data: { url: '/notifications' },
     })

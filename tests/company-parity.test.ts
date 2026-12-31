@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { generatePdfBlob } from '../client/src/lib/pdf-report';
+import fs from 'node:fs';
+import { generatePdfBlob, readLogo } from '../client/src/lib/pdf-report';
+import manifest from '../client/src/app/manifest';
 import { renderBrandedEmailHtml, renderBrandedEmailText } from '../server/src/mailer.mts';
 import { rfcFromHeader } from '../server/src/email-routing.mts';
 
@@ -26,6 +28,14 @@ const people = Array.from({ length: 30 }, (_, i) => ({
   attendanceRate: 90,
 }));
 
+const report = {
+  from: '2026-12-01',
+  to: '2026-12-31',
+  generatedAt: '31 Dec 2026, 10:00 am',
+  summary: { attended: 1, onTime: 1, late: 0, open: 0, awaitingHr: 2, total: 1 },
+  employeeSummaries: people,
+};
+
 describe('Falchion Xeniaa stays as it was', () => {
   it('sends the same emails', () => {
     expect(renderBrandedEmailHtml(email)).toMatchSnapshot();
@@ -34,14 +44,36 @@ describe('Falchion Xeniaa stays as it was', () => {
   });
 
   it('makes the same PDF report, byte for byte', async () => {
-    const pdf = await generatePdfBlob({
-      from: '2026-12-01',
-      to: '2026-12-31',
-      generatedAt: '31 Dec 2026, 10:00 am',
-      summary: { attended: 1, onTime: 1, late: 0, open: 0, awaitingHr: 2, total: 1 },
-      employeeSummaries: people,
-    });
+    const logo = fs.readFileSync(
+      `${import.meta.dirname}/../client/public/brands/falchion/report.jpg`,
+    );
+    const pdf = generatePdfBlob(report, readLogo(new Uint8Array(logo)));
     const bytes = Buffer.from(await pdf.arrayBuffer());
     expect([bytes.length, createHash('sha256').update(bytes).digest('hex')]).toMatchSnapshot();
+  });
+
+  it('still makes a report when the logo cannot be read', async () => {
+    expect(readLogo(new Uint8Array([1, 2, 3]))).toBeNull();
+    const text = await generatePdfBlob(report, null).text();
+    expect(text).toContain('(Falchion Xeniaa) Tj');
+    expect(text).not.toContain('/Logo');
+  });
+
+  it('installs under the same name and colours', () => {
+    expect(manifest()).toEqual({
+      name: 'Falchion Xeniaa People',
+      short_name: 'Falchion People',
+      description: 'Attendance, leave and workplace portal',
+      start_url: '/',
+      display: 'standalone',
+      display_override: ['window-controls-overlay', 'standalone'],
+      background_color: '#F4F4F5',
+      theme_color: '#931314',
+      icons: [
+        { src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    });
   });
 });

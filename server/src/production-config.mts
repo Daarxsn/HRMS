@@ -1,4 +1,4 @@
-import { companyFrom } from './company.mts';
+import { companyFrom, isFalchion } from './company.mts';
 
 export function assertProductionConfiguration(env: NodeJS.ProcessEnv): void {
   if (env.NODE_ENV !== 'production') return;
@@ -12,6 +12,12 @@ export function assertProductionConfiguration(env: NodeJS.ProcessEnv): void {
   if (!env.GOOGLE_CLIENT_ID) {
     throw new Error('Set GOOGLE_CLIENT_ID in production.');
   }
+  // Without it, HR would get no emails and nobody would notice.
+  if (
+    !isFalchion &&
+    !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(env.HR_NOTIFICATION_EMAIL || '').trim())
+  )
+    throw new Error('Set HR_NOTIFICATION_EMAIL to the address that gets HR emails.');
   // On MySQL, db.mts checks the DB_* settings.
   if (env.DATA_BACKEND === 'firestore') assertFirebaseConfiguration(env);
 }

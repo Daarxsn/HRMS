@@ -23,6 +23,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
+import { company } from '@/lib/company';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser, isSuperAdminUser } from '@/lib/auth-utils';
 import { adminNav, employeeNav, type NavItem } from '@/lib/nav';
@@ -379,13 +380,13 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
           <Link
             href={isAdmin ? '/admin' : '/'}
             className={`${styles.brandLink} workspace-chip`}
-            aria-label={`Falchion Xeniaa ${isAdmin ? role.label : 'People portal'}`}
+            aria-label={`${company.name} ${isAdmin ? role.label : 'People portal'}`}
           >
             <span className={styles.mark} data-brand-mark>
-              <img src="/falchion-xeniaa-mark.svg" alt="" />
+              <img src="/brand/mark.svg" alt="" />
             </span>
             <span className={styles.wordmark}>
-              <b>Falchion Xeniaa</b> <small>{isAdmin ? role.label : 'People portal'}</small>
+              <b>{company.name}</b> <small>{isAdmin ? role.label : 'People portal'}</small>
             </span>
           </Link>
           <button

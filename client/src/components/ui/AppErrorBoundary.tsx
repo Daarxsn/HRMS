@@ -23,7 +23,7 @@ export class AppErrorBoundary extends React.Component<
     if (!this.state.hasError) return this.props.children;
     return (
       <div className="loading-screen" role="alert">
-        <img src="/falchion-xeniaa-mark.svg" alt="" width={72} height={72} />
+        <img src="/brand/mark.svg" alt="" width={72} height={72} />
         <h1>Something went wrong</h1>
         <p>We could not load this page safely. Refresh the page and try again.</p>
         <button className="button button-primary" onClick={() => window.location.reload()}>

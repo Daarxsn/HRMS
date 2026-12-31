@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Download, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { company } from '@/lib/company';
 import { formatDate, formatMinutes, formatTime, get } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { downloadPdfReport } from '@/lib/pdf-report';
@@ -247,9 +248,9 @@ export default function ReportsClient() {
         status: r.status || '—',
         late_review: r.late_review,
       }));
-      downloadPdfReport(
+      await downloadPdfReport(
         {
-          title: 'Falchion HRMS · Attendance & Compliance Report',
+          title: `${company.shortName} HRMS · Attendance & Compliance Report`,
           from: shown.from,
           to: shown.to,
           generatedAt: new Date().toLocaleString('en-IN', {
@@ -273,7 +274,7 @@ export default function ReportsClient() {
           employeeSummaries,
           rows: formattedRows,
         },
-        `falchion-attendance-summary-${shown.from}-${shown.to}.pdf`,
+        `${company.key}-attendance-summary-${shown.from}-${shown.to}.pdf`,
       );
       return true;
     } catch (e: any) {

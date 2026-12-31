@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { query, transaction } from '../db.mts';
 import { dataBackend, firestore, utcNow, parseUtc, stamped, uniqueGuard } from './firestore.mts';
+import { company } from '../company.mts';
 
 const EMPLOYEE_FIELDS = [
   'id',
@@ -128,7 +129,7 @@ export async function claimGoogleSignIn(email: string, subject: string) {
   const notAuthorized = () =>
     Object.assign(
       new Error(
-        'This Google account has not been authorized by Falchion Xeniaa. Ask an administrator to add it.',
+        `This Google account has not been authorized by ${company.name}. Ask an administrator to add it.`,
       ),
       { status: 403 },
     );

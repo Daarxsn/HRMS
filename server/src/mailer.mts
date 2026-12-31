@@ -1,5 +1,6 @@
 import net from 'node:net';
 import tls from 'node:tls';
+import { company, hrEmailFallback, smtpName } from './company.mts';
 
 type SmtpResponse = { code: number; lines: string[] };
 
@@ -227,7 +228,7 @@ const startTls = async (client: SmtpClient, config): Promise<SmtpClient> => {
   });
   client.closed = true;
   client = new SmtpClient(upgraded, config.timeoutMs);
-  await client.command('EHLO falchionxeniaa-hrms', [250]);
+  await client.command(`EHLO ${smtpName}`, [250]);
   return client;
 };
 
@@ -301,7 +302,7 @@ export async function sendEmail(
 
   let client = await openSocket(config);
   try {
-    const ehlo = await client.command('EHLO falchionxeniaa-hrms', [250]);
+    const ehlo = await client.command(`EHLO ${smtpName}`, [250]);
     if (!config.secure) {
       if (!ehlo.lines.some((line) => /^STARTTLS(?: |$)/i.test(line.trim())))
         throw new Error('SMTP server does not advertise STARTTLS.');
@@ -332,7 +333,7 @@ export async function sendEmail(
 export { escapeHtml, escapeHtml as htmlEscape };
 
 export const getHrNotificationEmail = () => {
-  const value = String(process.env.HR_NOTIFICATION_EMAIL || 'falchionxeniaa@gmail.com')
+  const value = String(process.env.HR_NOTIFICATION_EMAIL || hrEmailFallback)
     .trim()
     .toLowerCase();
   if (!value) return null;
@@ -387,7 +388,7 @@ export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
   const actionBlock = options.action
     ? `
     <div style="margin:24px 0 12px;text-align:left">
-      <a href="${escapeHtml(options.action.url)}" style="display:inline-block;background:#DAAF51;color:#111111;text-decoration:none;font-weight:800;font-size:13px;letter-spacing:0.04em;padding:12px 24px;border-radius:6px;box-shadow:0 2px 4px rgba(0,0,0,0.1)">
+      <a href="${escapeHtml(options.action.url)}" style="display:inline-block;background:${company.highlight.toUpperCase()};color:#111111;text-decoration:none;font-weight:800;font-size:13px;letter-spacing:0.04em;padding:12px 24px;border-radius:6px;box-shadow:0 2px 4px rgba(0,0,0,0.1)">
         ${escapeHtml(options.action.label)} &rarr;
       </a>
     </div>`
@@ -416,9 +417,9 @@ export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#FFFFFF;border-radius:10px;overflow:hidden;border:1px solid #E2E2E2;box-shadow:0 4px 12px rgba(0,0,0,0.05)">
           <!-- Brand Header -->
           <tr>
-            <td style="background-color:#111111;padding:22px 28px;border-bottom:3px solid #DAAF51">
-              <span style="font-size:11px;font-weight:800;letter-spacing:0.16em;color:#DAAF51;text-transform:uppercase;display:block">
-                ${escapeHtml(options.kicker || 'FALCHION XENIAA · HRMS')}
+            <td style="background-color:#111111;padding:22px 28px;border-bottom:3px solid ${company.highlight.toUpperCase()}">
+              <span style="font-size:11px;font-weight:800;letter-spacing:0.16em;color:${company.highlight.toUpperCase()};text-transform:uppercase;display:block">
+                ${escapeHtml(options.kicker || `${company.name.toUpperCase()} · HRMS`)}
               </span>
               <h1 style="margin:6px 0 0;font-size:20px;font-weight:700;color:#FFFFFF;letter-spacing:-0.01em">
                 ${escapeHtml(options.heading)}
@@ -447,7 +448,7 @@ export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
           <tr>
             <td style="background-color:#FAFAFA;padding:18px 28px;border-top:1px solid #E2E2E2;text-align:left">
               <p style="margin:0;font-size:11px;color:#585858;line-height:1.5">
-                Falchion Xeniaa HRMS &middot; People Operations<br>
+                ${escapeHtml(company.name)} HRMS &middot; People Operations<br>
                 This is an automated operational notification. You can reply directly to this email to contact the sender.
               </p>
             </td>
@@ -462,7 +463,7 @@ export function renderBrandedEmailHtml(options: BrandedEmailOptions): string {
 
 export function renderBrandedEmailText(options: BrandedEmailOptions): string {
   const lines: string[] = [
-    'FALCHION XENIAA · HRMS',
+    `${company.name.toUpperCase()} · HRMS`,
     options.kicker ? `[${options.kicker}]` : '',
     '',
     options.heading.toUpperCase(),
@@ -480,7 +481,7 @@ export function renderBrandedEmailText(options: BrandedEmailOptions): string {
   }
   lines.push(
     '',
-    'Falchion Xeniaa HRMS · People Operations',
+    `${company.name} HRMS · People Operations`,
     'Replies to this email route directly to the designated contact via Reply-To.',
   );
   return lines.filter(Boolean).join('\n');

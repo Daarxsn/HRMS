@@ -1,3 +1,4 @@
+import { officeLocation } from '../server/src/company.mts';
 import { describe, it, expect } from 'vitest';
 import {
   POLICY,
@@ -58,16 +59,17 @@ describe('Policy Math & Attendance Status', () => {
 describe('Geofence & Office Network Verification', () => {
   it('calculates geographic distance in meters accurately via Haversine formula', () => {
     // Distance from Pune HQ to Pune HQ is 0
-    const d0 = distanceMeters(POLICY.latitude, POLICY.longitude, POLICY.latitude, POLICY.longitude);
+    const office = officeLocation({})!;
+    const d0 = distanceMeters(office.latitude, office.longitude, office.latitude, office.longitude);
     expect(Math.round(d0)).toBe(0);
 
     // Point roughly 50m north: 18.507083, 73.857692
-    const d50 = distanceMeters(POLICY.latitude, POLICY.longitude, 18.507083, 73.857692);
+    const d50 = distanceMeters(office.latitude, office.longitude, 18.507083, 73.857692);
     expect(d50).toBeGreaterThan(45);
     expect(d50).toBeLessThan(55);
 
     // Point outside geofence (200m away)
-    const d200 = distanceMeters(POLICY.latitude, POLICY.longitude, 18.508433, 73.857692);
+    const d200 = distanceMeters(office.latitude, office.longitude, 18.508433, 73.857692);
     expect(d200).toBeGreaterThan(POLICY.geofenceMeters);
   });
 

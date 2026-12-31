@@ -25,6 +25,7 @@ import { getObjectStorageReadiness } from './object-storage.mts';
 import { assertProductionConfiguration } from './production-config.mts';
 import emailOutboxRoutes from './email-outbox-routes.mts';
 import timerRoutes from './timer-routes.mts';
+import { company } from './company.mts';
 
 const app = express();
 const APP_VERSION = process.env.APP_VERSION || '1.0.0';
@@ -157,7 +158,7 @@ app.use('/api', (req, res, next) => {
   if (origin && !allowedOrigins.has(normalizeOrigin(origin)))
     return res
       .status(403)
-      .json({ error: 'This request did not come from the Falchion Xeniaa portal.' });
+      .json({ error: `This request did not come from the ${company.name} portal.` });
   next();
 });
 app.use(express.json({ limit: '100kb', strict: true }));

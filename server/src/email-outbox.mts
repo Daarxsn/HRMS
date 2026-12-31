@@ -9,6 +9,7 @@ import {
   recoverStaleOutboxEntries,
   resetFailedOutboxEntry,
 } from './store/email-store.mts';
+import { messageHost } from './company.mts';
 
 export const EMAIL_OUTBOX_MAX_ATTEMPTS = 8;
 export const EMAIL_OUTBOX_BATCH_SIZE = 10;
@@ -30,8 +31,8 @@ function safeError(error: unknown): string {
     .slice(0, 1000);
 }
 
-function messageIdFor(id: string): string {
-  return '<' + id + '@hrms.fxcoworks.com>';
+export function messageIdFor(id: string): string {
+  return '<' + id + '@' + messageHost() + '>';
 }
 
 export async function enqueueEmail(message: EmailMessage, dedupeKey: string) {
