@@ -8,7 +8,7 @@ import { isAdminUser } from '@/lib/auth-utils';
 import { useBootState } from '@/app/providers';
 import { PortalShell } from './PortalShell';
 import { CompleteDetails, detailsMissing } from './CompleteDetails';
-import LoginClient from '@/app/(auth)/login/LoginClient';
+import SignIn from '@/app/(auth)/login/SignIn';
 import styles from './PortalAuthGate.module.css';
 
 export function PortalAuthGate({ children }: { children: React.ReactNode }) {
@@ -53,7 +53,7 @@ export function PortalAuthGate({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) {
-    return <LoginClient />;
+    return <SignIn />;
   }
 
   if (detailsMissing(user) && !skippedDetails)

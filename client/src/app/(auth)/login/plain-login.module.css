@@ -1,0 +1,93 @@
+.page {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: var(--space-6) var(--space-4);
+  background: var(--ui-bg);
+}
+
+.panel {
+  width: 100%;
+  max-width: 420px;
+  padding: var(--space-8);
+  border-radius: var(--radius-hero);
+  box-shadow: var(--elev-2);
+}
+
+.logo {
+  display: inline-flex;
+  padding: var(--space-3) var(--space-4);
+  margin: 0 0 var(--space-6) calc(var(--space-4) * -1);
+  border-radius: var(--radius-compact);
+  background: var(--fx-white);
+}
+
+.logo img {
+  display: block;
+  width: auto;
+  max-width: 220px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.panel h1 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.panel h1 + p {
+  margin: 0 0 var(--space-6);
+  color: var(--ui-text-muted);
+}
+
+/* The white plate shows in dark mode, so there it lines up with the words. */
+:global(html[data-theme='dark']) .logo {
+  margin-left: 0;
+}
+
+/* Google draws its button on white; without this, dark mode shows a white box around it. */
+.google {
+  min-height: 44px;
+  color-scheme: light;
+}
+
+.checking {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
+.note {
+  padding: var(--space-3) var(--space-4);
+  margin: 0;
+  border-radius: var(--radius-compact);
+  background: var(--ui-surface-muted);
+}
+
+.remember {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  margin-top: var(--space-4);
+}
+
+.remember input {
+  accent-color: var(--accent);
+}
+
+.help {
+  margin: var(--space-2) 0 0;
+  color: var(--ui-text-muted);
+  font-size: var(--text-caption);
+}
+
+@media (max-width: 760px) {
+  .panel {
+    padding: var(--space-6);
+  }
+}
