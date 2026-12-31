@@ -1,5 +1,16 @@
 import { test, expect } from '@playwright/test';
 
+// The development badge sits on top of the phone's top corner; the real site has none.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() =>
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = 'nextjs-portal { display: none }';
+      document.head.append(style);
+    }),
+  );
+});
+
 async function signInDev(
   page: any,
   account: 'employee' | 'admin' | 'superadmin' | 'standard_admin' | 'intern',
@@ -187,7 +198,11 @@ async function stubNoHolidayCalendar(page: any) {
 test('employee can sign in and reach the action center', async ({ page }) => {
   await signInDev(page, 'employee');
   await expect(page.getByText('What needs your attention')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Attendance/i }).first()).toBeVisible();
+  await expect(
+    page
+      .getByRole('link', { name: page.viewportSize()!.width <= 760 ? 'Days' : /Attendance/i })
+      .first(),
+  ).toBeVisible();
 });
 
 test('administrator overview is readable and captured on desktop', async ({ page }, testInfo) => {
@@ -247,18 +262,50 @@ test('administrator overview is readable on mobile', async ({ page }, testInfo) 
   });
 });
 
-test('mobile navigation opens and remains usable', async ({ page }, testInfo) => {
+test('the phone has tabs, a request sheet and a Me page instead of a menu', async ({
+  page,
+}, testInfo) => {
   testInfo.skip(
     testInfo.project.name !== 'mobile-chromium',
     'Mobile navigation is only rendered at mobile viewport widths.',
   );
   await signInDev(page, 'employee');
-  await page.getByRole('button', { name: 'Open navigation' }).click();
-  await expect(page.getByRole('button', { name: 'Close menu' })).toBeVisible();
-  await expect(
-    page.locator('nav.main-nav').getByRole('link', { name: 'Attendance', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeHidden();
+  const tabs = page.getByRole('navigation', { name: 'Mobile navigation' });
+
+  await tabs.getByRole('link', { name: 'Days' }).click();
+  await expect(page.getByRole('heading', { name: 'Attendance', exact: true })).toBeVisible();
+  await expect(tabs.getByRole('link', { name: 'Days' })).toHaveAttribute('aria-current', 'page');
+
+  await tabs.getByRole('link', { name: 'Me', exact: true }).click();
+  await page.getByRole('link', { name: 'Policies' }).click();
+  await expect(page.getByRole('heading', { name: 'Policy center' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'Me', exact: true })).toBeVisible();
+
+  const sheet = page.getByRole('dialog');
+  await tabs.getByRole('button', { name: 'Request' }).click();
+  await sheet.getByRole('link', { name: /^Correction/ }).click();
+  await expect(sheet).toContainText('Request an attendance correction');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/attendance$/);
+
+  await tabs.getByRole('button', { name: 'Request' }).click();
+  await sheet.getByRole('link', { name: /^Leave/ }).click();
+  await expect(sheet).toContainText('Step 1 of 2');
+  await sheet.getByRole('button', { name: 'Next' }).click();
+  await expect(sheet.getByRole('alert')).toContainText('Choose both the first and last day');
+  await expect(sheet).toContainText('Step 1 of 2');
 });
+
+/** On a phone the leave form is a sheet behind this button. */
+async function openLeaveForm(page: any) {
+  const ask = page.getByRole('button', { name: 'Request leave', exact: true });
+  await expect(page.getByRole('heading', { name: 'Leave & time off', exact: true })).toBeVisible();
+  if (page.viewportSize().width <= 760) await ask.click();
+  await expect(page.getByRole('heading', { name: 'Request time off', exact: true })).toBeVisible();
+}
 
 async function openSidebarLink(page: any, name: string | RegExp) {
   const openNav = page.getByRole('button', { name: 'Open navigation' });
@@ -296,9 +343,10 @@ async function openSidebarLink(page: any, name: string | RegExp) {
     'Office settings': '/admin/settings',
     'Audit trail': '/admin/audit',
   };
-  if (routeMap[name]) {
-    await page.goto(routeMap[name]);
-  }
+  const known = Object.keys(routeMap).find((label) =>
+    typeof name === 'string' ? label === name : name.test(label),
+  );
+  if (known) await page.goto(routeMap[known]);
 }
 
 // What the eye sees: the text colour over whatever is painted behind it, and their contrast.
@@ -341,6 +389,14 @@ async function expectReadable(locator: any, theme: 'light' | 'dark') {
     .toBe(true);
 }
 
+/** The button in the top bar, or the Dark mode switch on the Me page of a phone. */
+async function switchTheme(page: any) {
+  if (page.viewportSize().width <= 760) {
+    await page.goto('/me');
+    await page.getByRole('switch', { name: 'Dark mode' }).click();
+  } else await page.getByRole('button', { name: /^Switch to (dark|light) mode$/ }).click();
+}
+
 test('profile and calendar surfaces remain readable when switching themes', async ({ page }) => {
   await signInDev(page, 'employee');
   const profileValue = page.locator('.profile-info-grid > div').first().locator('dd, b').first();
@@ -348,15 +404,16 @@ test('profile and calendar surfaces remain readable when switching themes', asyn
     .locator('.calendar-day:not(.calendar-day-empty):not(.calendar-today) b')
     .first();
 
-  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await switchTheme(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await openSidebarLink(page, 'My profile');
   await expectReadable(profileValue, 'dark');
   await openSidebarLink(page, 'Holiday calendar');
   await expectReadable(calendarDate, 'dark');
 
-  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await switchTheme(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await openSidebarLink(page, 'Holiday calendar');
   await expectReadable(calendarDate, 'light');
   await openSidebarLink(page, 'My profile');
   await expectReadable(profileValue, 'light');
@@ -386,8 +443,7 @@ test('employee portal pages remain navigable and display useful states', async (
   await expect(page.locator('.attendance-overview-card')).toBeVisible();
 
   await openSidebarLink(page, 'Leave & time off');
-  await expect(page.getByRole('heading', { name: 'Leave & time off', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Request time off', exact: true })).toBeVisible();
+  await openLeaveForm(page);
 
   // WFH navigation is intentionally hidden for users whose administrator has not enabled it.
   // Direct navigation lets this test verify the disabled state without assuming eligibility.
@@ -942,13 +998,13 @@ test('employee can submit leave application and administrator can review and app
 }, testInfo) => {
   // 1. Employee signs in and submits leave application
   await signInDev(page, 'employee');
+  const onPhone = testInfo.project.name === 'mobile-chromium';
   await openSidebarLink(page, 'Leave & time off');
-  await expect(page.getByRole('heading', { name: 'Leave & time off', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Request time off', exact: true })).toBeVisible();
+  await openLeaveForm(page);
 
   // Construct deterministic future working dates (Monday - Tuesday), separated by project to avoid overlap conflicts
   const targetDate = new Date();
-  const offsetWeeks = testInfo.project.name === 'mobile-chromium' ? 35 : 14;
+  const offsetWeeks = onPhone ? 35 : 14;
   targetDate.setDate(targetDate.getDate() + offsetWeeks);
   const day = targetDate.getDay();
   const diffToMonday = day === 0 ? 1 : (8 - day) % 7;
@@ -960,8 +1016,19 @@ test('employee can submit leave application and administrator can review and app
   const endStr = endDate.toISOString().slice(0, 10);
 
   // Fill and submit leave request
-  await page.locator('input[aria-label="First day"]').fill(startStr);
-  await page.locator('input[aria-label="Last day"]').fill(endStr);
+  if (onPhone) {
+    const picker = page.getByRole('group', { name: 'Choose your days' });
+    for (const date of [startStr, endStr]) {
+      const day = picker.locator(`[data-date="${date}"]`);
+      while (!(await day.count()))
+        await picker.getByRole('button', { name: 'Later month' }).click();
+      await day.click();
+    }
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+  } else {
+    await page.locator('input[aria-label="First day"]').fill(startStr);
+    await page.locator('input[aria-label="Last day"]').fill(endStr);
+  }
   await page
     .locator('textarea[aria-label="A short note"]')
     .fill('Automated E2E leave workflow verification note');
@@ -973,7 +1040,6 @@ test('employee can submit leave application and administrator can review and app
   // The history shows the request: a table on desktop, cards on phones, never both.
   const table = page.locator('table[aria-label="Your leave request history"]');
   const cards = page.locator('.mobile-request-list');
-  const onPhone = testInfo.project.name === 'mobile-chromium';
   await expect(
     (onPhone ? cards : table).getByText(/Casual leave|Sick leave|Earned leave/).first(),
   ).toBeVisible();

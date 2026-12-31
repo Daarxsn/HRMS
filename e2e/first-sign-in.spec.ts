@@ -70,6 +70,9 @@ test('a super admin who works as an intern has both sets of pages', async ({ pag
   for (const href of ['/admin/settings', '/admin/audit', '/', '/attendance', '/leave'])
     await expect(nav.locator(`a.nav-link[href="${href}"]`)).toHaveCount(1);
   await page.goto('/leave');
+  // On a phone the rules are folded away until someone wants them.
+  if (page.viewportSize()!.width <= 760)
+    await page.locator('summary', { hasText: 'Leave rules' }).click();
   await expect(page.getByText(/1 day for each month worked/).first()).toBeVisible();
   await page.goto('/');
   await expect(page).toHaveURL(/\/$/);

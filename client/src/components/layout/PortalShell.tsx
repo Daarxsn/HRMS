@@ -2,10 +2,11 @@
 
 import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   CalendarDays,
+  ChevronLeft,
   CircleUserRound,
   ClipboardCheck,
   Clock3,
@@ -16,19 +17,23 @@ import {
   Menu,
   Moon,
   PanelLeftClose,
+  Plus,
   Search,
   Sun,
   Users,
 } from 'lucide-react';
-import { assetUrl, initials } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser, isSuperAdminUser } from '@/lib/auth-utils';
 import { adminNav, employeeNav, type NavItem } from '@/lib/nav';
+import { PHONE } from '@/lib/phone';
 import { roleInfo } from '@/lib/role-info';
+import { Avatar } from '@/components/ui/Avatar';
 import { PageSkeletonLoader } from '@/components/ui/PageSkeletonLoader';
 import { ConnectionNotice } from './ConnectionNotice';
 import { CommandPalette } from './CommandPalette';
 import { NotificationPopover } from './NotificationPopover';
+import { PullToRefresh } from './PullToRefresh';
+import { RequestSheet } from './RequestSheet';
 import styles from './PortalShell.module.css';
 
 function isNavItemActive(pathname: string, target: string, end = false) {
@@ -53,6 +58,24 @@ const ADMIN_RECORD_PAGES = ['/admin/settings', '/admin/audit', '/admin/calendar'
 // lets the marker carry on from there.
 let markerSeen: { top: number; height: number } | null = null;
 let sectionSeen = '';
+
+// The staff tabs on a phone in order, and which tab each other page is opened from.
+const PHONE_TABS = ['/', '/attendance', '/leave', '/me'];
+const PHONE_PARENT: Record<string, string> = {
+  '/wfh': '/',
+  '/out': '/',
+  '/notifications': '/',
+  '/profile': '/me',
+  '/documents': '/me',
+  '/calendar': '/me',
+  '/policies': '/me',
+  '/ask': '/me',
+  '/grievance': '/me',
+};
+/** How far along a page is, from left to right, so the next one slides in from the correct side. */
+const phonePlace = (pathname: string) =>
+  PHONE_TABS.indexOf(PHONE_PARENT[pathname] || pathname) + (PHONE_PARENT[pathname] ? 0.5 : 0);
+let phonePageSeen = '';
 
 const indiaTime = () =>
   new Date().toLocaleTimeString('en-IN', {
@@ -82,6 +105,8 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const router = useRouter();
 
   const isSuperAdmin = isSuperAdminUser(user);
   const isAdmin = isAdminUser(user);
@@ -105,7 +130,6 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
       : [];
   const punches = !isAdmin || Boolean(user.worksAs);
 
-  const [photoError, setPhotoError] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('fx_sidebar_collapsed') === 'true';
@@ -124,18 +148,11 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     });
   };
 
-  const userPhotoSrc = user?.profile_photo_available
-    ? `${assetUrl('/account/profile/photo')}?v=${user.photo_version || '1'}`
-    : user?.avatar_url || null;
-
-  useEffect(() => {
-    setPhotoError(false);
-  }, [user?.photo_version, user?.avatar_url, user?.profile_photo_available]);
-
   useEffect(() => {
     setMobileOpen(false);
     setBellOpen(false);
     setCommandOpen(false);
+    setRequestOpen(false);
   }, [pathname]);
 
   // Stacked tables on phones (audit F-10): copy each column header onto its cells as data-label so CSS can show "label: value" rows,
@@ -223,20 +240,26 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
       !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       const step = markerSeen && before !== undefined ? Math.sign(markerSeen.top - before) * 14 : 0;
+      // On a phone the tabs sit side by side, so their pages do too.
+      const side =
+        !isAdmin && window.matchMedia(PHONE).matches
+          ? Math.sign(phonePlace(pathname) - phonePlace(phonePageSeen)) * 40
+          : 0;
       page.animate(
         [
-          { opacity: 0, transform: `translateY(${step}px)` },
+          { opacity: 0, transform: side ? `translateX(${side}px)` : `translateY(${step}px)` },
           { opacity: 1, transform: 'none' },
         ],
         { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
       );
     }
     sectionSeen = section;
+    phonePageSeen = pathname;
     // The links change height with the width of the window.
     const watch = new ResizeObserver(place);
     watch.observe(menu);
     return () => watch.disconnect();
-  }, [pathname, sidebarCollapsed, links]);
+  }, [pathname, sidebarCollapsed, links, isAdmin]);
 
   const [searchKeys, setSearchKeys] = useState('Ctrl K');
   useEffect(() => {
@@ -270,26 +293,48 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
     [isAdmin ? 'Workspace' : 'Company', nav.filter((item) => records.includes(item.to))],
     ['My work', workNav],
   ];
-  const mobileItems: [string, string, React.ElementType][] = isAdmin
-    ? [
-        ['/admin', 'Overview', Gauge],
-        ['/admin/attendance', 'Attendance', Clock3],
-        ['/admin/approvals', 'Requests', ClipboardCheck],
-        ['/admin/team', 'People', Users],
-        ['/profile', 'Profile', CircleUserRound],
-      ]
-    : [
-        ['/', 'Home', House],
-        ['/attendance', 'Attendance', Fingerprint],
-        ['/leave', 'Leave', CalendarDays],
-        ['/notifications', 'Alerts', Bell],
-        ['/profile', 'Profile', CircleUserRound],
-      ];
+  const adminTabs: [string, string, React.ElementType][] = [
+    ['/admin', 'Overview', Gauge],
+    ['/admin/attendance', 'Attendance', Clock3],
+    ['/admin/approvals', 'Requests', ClipboardCheck],
+    ['/admin/team', 'People', Users],
+    ['/profile', 'Profile', CircleUserRound],
+  ];
+  const staffTabs: [string, string, React.ElementType][] = [
+    ['/', 'Home', House],
+    ['/attendance', 'Days', Fingerprint],
+    ['/leave', 'Leave', CalendarDays],
+    ['/me', 'Me', CircleUserRound],
+  ];
+  const parent = isAdmin ? undefined : PHONE_PARENT[pathname];
+  const tab = ([to, label, Icon]: [string, string, React.ElementType]) => {
+    const here = isNavItemActive(pathname, to, to === '/' || to === '/admin');
+    const active = here || parent === to;
+    return (
+      <Link
+        key={to}
+        href={to}
+        className={`${styles.bottomItem}${active ? ` ${styles.isActive}` : ''}`}
+        aria-current={here ? 'page' : active ? 'true' : undefined}
+      >
+        <Icon size={20} strokeWidth={active ? 2.1 : 1.8} />
+        <span>{label}</span>
+      </Link>
+    );
+  };
+  // Back to where they came from; opened straight from a link or an alert, back to its tab.
+  const cameFromApp = useRef(false);
+  const openedOn = useRef(pathname);
+  useEffect(() => {
+    if (pathname !== openedOn.current) cameFromApp.current = true;
+  }, [pathname]);
   const role = roleInfo(user);
   const collapseLabel = sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
 
   return (
-    <div className={`${styles.shell}${sidebarCollapsed ? ` ${styles.isCollapsed}` : ''} app-shell`}>
+    <div
+      className={`${styles.shell}${sidebarCollapsed ? ` ${styles.isCollapsed}` : ''}${isAdmin ? '' : ` ${styles.staff}`}${parent ? ` ${styles.isInner}` : ''} app-shell`}
+    >
       <a className={`${styles.skip} skip-link`} href="#main-content">
         Skip to main content
       </a>
@@ -353,13 +398,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
             aria-current={isNavItemActive(pathname, '/profile') ? 'page' : undefined}
             title={sidebarCollapsed ? 'My profile' : undefined}
           >
-            <span className="avatar">
-              {userPhotoSrc && !photoError ? (
-                <img src={userPhotoSrc} alt="" onError={() => setPhotoError(true)} />
-              ) : (
-                <span aria-hidden="true">{initials(user.full_name)}</span>
-              )}
-            </span>
+            <Avatar user={user} />
             <span className={styles.personText}>
               <b aria-hidden="true">{user.full_name}</b>
               <small>My profile</small>
@@ -377,6 +416,19 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
       </aside>
       <main id="main-content" className={styles.main}>
         <header className={`${styles.topbar} topbar top-hub`}>
+          {parent && (
+            <Link
+              href={parent}
+              className={styles.back}
+              onClick={(event) => {
+                if (!cameFromApp.current) return;
+                event.preventDefault();
+                router.back();
+              }}
+            >
+              <ChevronLeft size={22} aria-hidden="true" /> Back
+            </Link>
+          )}
           <button
             className={`${styles.openMenu} icon-button`}
             onClick={() => setMobileOpen(true)}
@@ -406,7 +458,7 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
           <span className={styles.spacer} />
           <OfficeClock href={punches ? '/attendance' : '/admin/attendance'} />
           <button
-            className="icon-button"
+            className={`${styles.theme} icon-button`}
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
@@ -415,7 +467,10 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
           <div className={styles.bell}>
             <button
               className={`icon-button notification-button${bellOpen ? ' active' : ''}`}
-              onClick={() => setBellOpen((v) => !v)}
+              onClick={() => {
+                if (!isAdmin && window.matchMedia(PHONE).matches) router.push('/notifications');
+                else setBellOpen((v) => !v);
+              }}
               aria-label={
                 notifications.unread > 0
                   ? `Notifications, ${notifications.unread} unread`
@@ -436,31 +491,39 @@ export function PortalShell({ children }: { children?: React.ReactNode }) {
         </header>
         <ConnectionNotice />
         <div ref={pageRef} className={`${styles.page} page-wrap`}>
-          <Suspense fallback={<PageSkeletonLoader />}>{children}</Suspense>
+          {isAdmin ? (
+            <Suspense fallback={<PageSkeletonLoader />}>{children}</Suspense>
+          ) : (
+            <PullToRefresh onRefresh={() => void refreshNotifications()}>
+              <Suspense fallback={<PageSkeletonLoader />}>{children}</Suspense>
+            </PullToRefresh>
+          )}
         </div>
         <nav className={`${styles.bottomNav} mobile-bottom-nav`} aria-label="Mobile navigation">
-          {mobileItems.map(([to, label, Icon]) => {
-            const active = isNavItemActive(pathname, to, to === '/' || to === '/admin');
-            return (
-              <Link
-                key={to}
-                href={to}
-                className={`${styles.bottomItem}${active ? ` ${styles.isActive}` : ''}`}
-                aria-current={active ? 'page' : undefined}
+          {isAdmin ? (
+            adminTabs.map(tab)
+          ) : (
+            <>
+              {staffTabs.slice(0, 2).map(tab)}
+              <button
+                type="button"
+                className={`${styles.bottomItem} ${styles.ask}`}
+                onClick={() => setRequestOpen(true)}
+                aria-haspopup="dialog"
+                aria-expanded={requestOpen}
               >
-                <Icon size={20} strokeWidth={active ? 2.1 : 1.8} />
-                <span>{label}</span>
-                {/* Unread notifications only. Requests has no number: this is not how many wait. */}
-                {to === '/notifications' && notifications.unread > 0 && (
-                  <i>
-                    {unreadBadge}
-                    <span className="sr-only"> unread</span>
-                  </i>
-                )}
-              </Link>
-            );
-          })}
+                <i aria-hidden="true">
+                  <Plus size={22} strokeWidth={2.2} />
+                </i>
+                <span>Request</span>
+              </button>
+              {staffTabs.slice(2).map(tab)}
+            </>
+          )}
         </nav>
+        {requestOpen && (
+          <RequestSheet canWfh={Boolean(user.wfh_enabled)} close={() => setRequestOpen(false)} />
+        )}
         {commandOpen && (
           <CommandPalette
             close={() => setCommandOpen(false)}

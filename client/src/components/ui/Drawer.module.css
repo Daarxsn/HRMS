@@ -6,3 +6,10 @@
 .panel {
   height: 100%;
 }
+
+/* On a phone a sheet is only as tall as what is in it. */
+@media (max-width: 760px) {
+  .panel {
+    height: auto;
+  }
+}

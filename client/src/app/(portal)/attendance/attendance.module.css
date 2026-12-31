@@ -270,19 +270,47 @@
   }
 }
 
+.correct {
+  width: 100%;
+  margin-top: var(--space-5);
+}
+
 @media (max-width: 760px) {
-  .titleActions {
-    width: 100%;
+  /* Home has the full day. Here it is one line and the button, so the month is in view. */
+  .today {
+    gap: var(--space-3) var(--space-4);
   }
 
-  .titleActions > button {
-    flex: 1 1 0;
-    padding: 0 var(--space-2);
+  .todayCopy {
+    flex: 1 1 150px;
+  }
+
+  .todayCopy h2 {
+    margin-bottom: 0;
+    font-size: 17px;
+  }
+
+  .todayCopy > p,
+  .today > .dayLine {
+    display: none;
   }
 
   .todayActions {
+    flex: 0 1 auto;
+  }
+
+  .todayActions > :global(.button) {
+    min-width: 0;
+  }
+
+  .todayActions:has(:global(.text-link)) {
     flex: 1 1 100%;
     align-items: stretch;
+    min-width: 0;
+  }
+
+  .todayActions > :global(.text-link) {
+    white-space: normal;
   }
 
   .historyHead {

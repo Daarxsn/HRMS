@@ -5,10 +5,10 @@ import { CircleAlert, RefreshCw, Check, ArrowUpRight } from 'lucide-react';
 import { get, post, patch, formatTime } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { PageTitle } from '@/components/ui/PageTitle';
-import { Card, CardHeading } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { InlineError } from '@/components/ui/InlineError';
+import { RulesCard } from '@/components/ui/RulesCard';
 import styles from './out.module.css';
 
 export default function OutClient() {
@@ -175,8 +175,7 @@ export default function OutClient() {
             </>
           )}
         </section>
-        <Card className="fx-panel">
-          <CardHeading title="What is recorded" />
+        <RulesCard title="What is recorded">
           <dl className="fx-rules">
             <div>
               <dt>Two times</dt>
@@ -191,7 +190,7 @@ export default function OutClient() {
               <dd>An exit does not change your attendance totals.</dd>
             </div>
           </dl>
-        </Card>
+        </RulesCard>
       </div>
     </div>
   );

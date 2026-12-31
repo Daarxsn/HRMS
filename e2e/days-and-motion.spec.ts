@@ -33,7 +33,10 @@ async function saturdayNextMonth(page: Page) {
   return date;
 }
 
-test('leave is chosen by dragging, by choosing two days, and by keyboard', async ({ page }) => {
+test('leave is chosen by dragging, by choosing two days, and by keyboard', async ({
+  page,
+  isMobile,
+}) => {
   await signIn(page, 'aarav.mehta@example.test');
   await page.goto('/leave');
   const picker = page.getByRole('group', { name: 'Choose your days' });
@@ -42,6 +45,24 @@ test('leave is chosen by dragging, by choosing two days, and by keyboard', async
   const day = (date: string) => picker.locator(`[data-date="${date}"]`);
   const first = page.locator('input[aria-label="First day"]');
   const last = page.locator('input[aria-label="Last day"]');
+  // The calendar shows the choice everywhere; the date fields are only on wider screens.
+  const chosen = async (from: string, to: string) => {
+    const pressed = picker.locator('[data-date][aria-pressed="true"]');
+    await expect(pressed.first()).toHaveAttribute('data-date', from);
+    await expect(pressed.last()).toHaveAttribute('data-date', to);
+    if (isMobile) return;
+    await expect(first).toHaveValue(from);
+    await expect(last).toHaveValue(to);
+  };
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Request leave', exact: true }).click();
+    // The sheet has to be still before anything on it is dragged.
+    await page
+      .locator('.drawer-panel')
+      .evaluate((sheet) =>
+        Promise.all(sheet.getAnimations().map((animation) => animation.finished)),
+      );
+  }
 
   await picker.getByRole('button', { name: 'Later month' }).click();
   await day(monday).scrollIntoViewIfNeeded();
@@ -51,28 +72,25 @@ test('leave is chosen by dragging, by choosing two days, and by keyboard', async
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
   await page.mouse.up();
-  await expect(first).toHaveValue(saturday);
-  await expect(last).toHaveValue(monday);
+  await chosen(saturday, monday);
   await expect(picker.getByRole('status')).toContainText('2 days of leave');
   await expect(picker.getByRole('status')).toContainText('1 Sunday is already off');
 
   await day(monday).click();
-  await expect(first).toHaveValue(monday);
-  await expect(last).toHaveValue(monday);
+  await chosen(monday, monday);
   await day(addDays(monday, 1)).click();
-  await expect(first).toHaveValue(monday);
-  await expect(last).toHaveValue(addDays(monday, 1));
+  await chosen(monday, addDays(monday, 1));
 
   await day(saturday).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.press('Shift+ArrowRight');
-  await expect(first).toHaveValue(saturday);
-  await expect(last).toHaveValue(monday);
+  await chosen(saturday, monday);
   await expect(day(monday)).toBeFocused();
 
   // The fields still lead: a date typed there is what the calendar shows.
-  await last.fill(saturday);
+  if (isMobile) await day(saturday).click();
+  else await last.fill(saturday);
   await expect(picker.getByRole('status')).toContainText('1 day of leave');
   await page.getByRole('button', { name: 'First half' }).click();
   await expect(picker.getByRole('status')).toContainText('0.5 days of leave');

@@ -56,6 +56,7 @@ export function LeaveCalendar({
   requests,
   version,
   onChange,
+  onCount,
 }: {
   today: string;
   start: string;
@@ -66,6 +67,8 @@ export function LeaveCalendar({
   requests: any[];
   version: number;
   onChange: (start: string, end: string) => void;
+  /** What the chosen days cost, in words, for the next step of the form on a phone. */
+  onCount?: (words: string) => void;
 }) {
   const thisYear = Number(today.slice(0, 4));
   const last = `${thisYear + 1}-12-31`;
@@ -318,6 +321,11 @@ export function LeaveCalendar({
     chosen && holidaysReady
       ? `${dayRange(chosen.start, chosen.end)}. ${dayCount(cost)} of leave. ${skipped} ${problem}`
       : '';
+  const count =
+    valid && holidaysReady
+      ? `${dayCount(cost)}${pool ? `, ${dayCount(Math.max(0, after))} left afterwards` : ''}`
+      : '';
+  useEffect(() => onCount?.(count), [count, onCount]);
 
   return (
     <div className={styles.picker} role="group" aria-label="Choose your days">

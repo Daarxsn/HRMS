@@ -15,13 +15,15 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { get, post, formatDate, formatTime } from '@/lib/api';
+import { get, post, formatDate, formatTime, toInstant } from '@/lib/api';
+import { addDays } from '@/lib/leave-days';
 import { useApp } from '@/lib/app-context';
 import { dayShare, isRemoteDay, lateArrivalNotice, lateDecisionLabels } from '@/lib/attendance-day';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { locationFailureMessage } from '@/lib/location';
 import { dayBefore, openNightShift, spanLabel, useNow } from '@/lib/day-time';
 import { withMotion } from '@/lib/motion';
+import { buzz, useAsk, useIsPhone } from '@/lib/phone';
 import { DayLine } from '@/components/ui/DayLine';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -37,6 +39,7 @@ import styles from './attendance.module.css';
 
 export default function AttendanceClient() {
   const { user, notify, refresh, today } = useApp();
+  const phone = useIsPhone();
   // The first year loaded; going back past it in the calendar loads more.
   const [fromYear, setFromYear] = useState(() => dayBefore(today).slice(0, 4));
   const [rows, setRows] = useState<any[]>([]);
@@ -67,6 +70,15 @@ export default function AttendanceClient() {
     approvedToday: false,
     today: '',
     requests: [],
+  });
+
+  const correct = (date: string) => {
+    setCorrectionDate(date);
+    setCorrectionOpen(true);
+  };
+  useAsk((what) => {
+    if (what === 'correction') correct(today);
+    if (what === 'flex') setFlexOpen(true);
   });
 
   const load = async (saved?: 'check-in' | 'check-out') => {
@@ -263,6 +275,7 @@ export default function AttendanceClient() {
         ...(type === 'check-in' && workLocation === 'OFFICE' ? { workLocation: 'OFFICE' } : {}),
         ...geo,
       });
+      buzz();
       await load(type);
       const successMessage =
         method === 'WIFI'
@@ -310,6 +323,8 @@ export default function AttendanceClient() {
         ? 'status-warning'
         : '';
 
+  const monthCheck = user?.worksAs && <MonthCheck key={corrections} onCorrect={correct} />;
+
   return (
     <div className="fx-stack">
       <PageTitle
@@ -320,21 +335,21 @@ export default function AttendanceClient() {
         }).format(new Date(today + 'T12:00:00'))}
         title="Attendance"
         action={
-          <div className={styles.titleActions}>
-            <button
-              className="button button-soft"
-              type="button"
-              onClick={() => {
-                setCorrectionDate(today);
-                setCorrectionOpen(true);
-              }}
-            >
-              Request correction
-            </button>
-            <button className="button button-soft" type="button" onClick={() => setFlexOpen(true)}>
-              <Timer size={16} /> Flex start
-            </button>
-          </div>
+          // On a phone staff have both behind the Request tab, and a correction is also on each day below.
+          phone && user?.role !== 'ADMIN' && user?.role !== 'SUPER_ADMIN' ? undefined : (
+            <div className={styles.titleActions}>
+              <button className="button button-soft" type="button" onClick={() => correct(today)}>
+                Request correction
+              </button>
+              <button
+                className="button button-soft"
+                type="button"
+                onClick={() => setFlexOpen(true)}
+              >
+                <Timer size={16} /> Flex start
+              </button>
+            </div>
+          )
         }
       />
       {error && <InlineError>{error}</InlineError>}
@@ -454,24 +469,19 @@ export default function AttendanceClient() {
           </div>
         )}
       </section>
-      {user?.worksAs && (
-        <MonthCheck
-          key={corrections}
-          onCorrect={(date) => {
-            setCorrectionDate(date);
-            setCorrectionOpen(true);
-          }}
-        />
-      )}
+      {!phone && monthCheck}
       <AttendanceHistoryExplorer
         rows={rows}
         loading={loading}
         onExplain={setExplaining}
+        onCorrect={phone ? correct : undefined}
         onYear={(year) => setFromYear((first) => (year < first ? year : first))}
       />
+      {phone && monthCheck}
       {correctionOpen && (
         <CorrectionModal
           initialDate={correctionDate}
+          rows={rows}
           close={() => setCorrectionOpen(false)}
           onDone={() => {
             setCorrectionOpen(false);
@@ -602,11 +612,13 @@ function AttendanceHistoryExplorer({
   rows,
   loading,
   onExplain,
+  onCorrect,
   onYear,
 }: {
   rows: any[];
   loading: boolean;
   onExplain: (row: any) => void;
+  onCorrect?: (date: string) => void;
   onYear: (year: string) => void;
 }) {
   const { today } = useApp();
@@ -799,6 +811,15 @@ function AttendanceHistoryExplorer({
           ) : (
             <p className={styles.none}>Nothing was recorded on this day.</p>
           )}
+          {onCorrect && selected <= today && (
+            <button
+              type="button"
+              className={`${styles.correct} button button-soft`}
+              onClick={() => onCorrect(selected)}
+            >
+              Request correction
+            </button>
+          )}
         </div>
       </div>
     </Card>
@@ -818,29 +839,50 @@ function StatusPillLabel(value: string) {
 
 function CorrectionModal({
   initialDate,
+  rows,
   close,
   onDone,
 }: {
   initialDate: string;
+  rows: any[];
   close: () => void;
   onDone: () => void;
 }) {
   const { today } = useApp();
+  const phone = useIsPhone();
   const [date, setDate] = useState(initialDate);
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A phone asks only for the time. An end earlier than the start is on the next morning.
+  const recordedIn = rows.find((r) => r.attendance_date === date)?.check_in_at;
+  const began =
+    checkIn ||
+    (recordedIn
+      ? toInstant(recordedIn)!.toLocaleTimeString('en-GB', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '');
+  const nextDay = Boolean(phone && checkOut && began && checkOut < began);
+  const at = (value: string, day: string) =>
+    value ? new Date(`${phone ? `${day}T` : ''}${value}:00+05:30`).toISOString() : undefined;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (phone && !checkIn && !checkOut) {
+      setError('Enter the correct check-in, the correct check-out, or both.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       await post('/attendance/corrections', {
         date,
-        requestedCheckIn: checkIn ? new Date(`${checkIn}:00+05:30`).toISOString() : undefined,
-        requestedCheckOut: checkOut ? new Date(`${checkOut}:00+05:30`).toISOString() : undefined,
+        requestedCheckIn: at(checkIn, date),
+        requestedCheckOut: at(checkOut, nextDay ? addDays(date, 1) : date),
         reason,
       });
       onDone();
@@ -871,27 +913,24 @@ function CorrectionModal({
         </label>
         <div className="form-two">
           <label className="form-field">
-            <span>
-              Correct check-in <small>(optional)</small>
-            </span>
+            <span>Correct check-in {!phone && <small>(optional)</small>}</span>
             <input
-              type="datetime-local"
+              type={phone ? 'time' : 'datetime-local'}
               value={checkIn}
-              min={`${date}T00:00`}
-              max={`${date}T23:59`}
+              min={phone ? undefined : `${date}T00:00`}
+              max={phone ? undefined : `${date}T23:59`}
               onChange={(e) => setCheckIn(e.target.value)}
             />
           </label>
           <label className="form-field">
-            <span>
-              Correct check-out <small>(optional)</small>
-            </span>
+            <span>Correct check-out {!phone && <small>(optional)</small>}</span>
             <input
-              type="datetime-local"
+              type={phone ? 'time' : 'datetime-local'}
               value={checkOut}
-              min={checkIn || `${date}T00:00`}
+              min={phone ? undefined : checkIn || `${date}T00:00`}
               onChange={(e) => setCheckOut(e.target.value)}
             />
+            {nextDay && <small>The next morning</small>}
           </label>
         </div>
         <label className="form-field">

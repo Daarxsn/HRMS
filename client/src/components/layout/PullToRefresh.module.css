@@ -1,0 +1,62 @@
+.mark {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .mark {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) - 44px);
+    left: calc(50% - 20px);
+    z-index: 48;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--ui-border);
+    border-radius: 50%;
+    background: var(--ui-surface);
+    color: var(--ui-text-muted);
+    box-shadow: var(--elev-2);
+    opacity: 0;
+    transform: translateY(var(--pull, 0));
+    transition:
+      transform var(--dur-base) var(--ease-standard),
+      opacity var(--dur-micro) linear;
+    pointer-events: none;
+  }
+
+  .mark svg {
+    transform: rotate(calc(var(--pull, 0px) / 1px * 3deg));
+  }
+
+  .mark[data-shown='true'] {
+    opacity: 1;
+    transition: none;
+  }
+
+  .mark[data-ready='true'] {
+    color: var(--accent-text);
+  }
+
+  .mark[data-busy='true'] {
+    color: var(--accent-text);
+    opacity: 1;
+    transform: translateY(72px);
+  }
+
+  .mark[data-busy='true'] svg {
+    animation: turn 700ms linear infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark[data-busy='true'] svg {
+    animation: none;
+  }
+}

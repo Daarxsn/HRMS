@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarDays,
+  CalendarPlus,
   CircleAlert,
   CircleHelp,
   FileText,
@@ -14,8 +15,11 @@ import {
 } from 'lucide-react';
 import { dayRange, del, formatDate, get, post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
+import { useAsk, useIsPhone } from '@/lib/phone';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeading } from '@/components/ui/Card';
+import { Drawer } from '@/components/ui/Drawer';
+import { RulesCard } from '@/components/ui/RulesCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InlineError } from '@/components/ui/InlineError';
 import { leaveLabel } from '@/lib/words';
@@ -237,6 +241,20 @@ export default function LeaveClient() {
   const [handoverNote, setHandoverNote] = useState('');
   const [planVersion, setPlanVersion] = useState(0);
   const formCard = useRef<HTMLDivElement>(null);
+  // On a phone the form is a sheet with two short steps: the days, then the note.
+  const phone = useIsPhone();
+  const [asking, setAsking] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [counted, setCounted] = useState('');
+  const ask = () => {
+    setStep(1);
+    setAsking(true);
+  };
+  useAsk(ask);
+  const sheetForm = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    sheetForm.current?.parentElement?.scrollTo(0, 0);
+  }, [step]);
 
   const load = async () => {
     const requestId = ++leaveRequest.current;
@@ -322,6 +340,10 @@ export default function LeaveClient() {
     setHalf('');
     setStart(part.startDate);
     setEnd(part.endDate);
+    if (phone) {
+      ask();
+      return;
+    }
     formCard.current?.scrollIntoView({ block: 'start' });
     formCard.current?.querySelector('textarea')?.focus({ preventScroll: true });
   };
@@ -335,6 +357,10 @@ export default function LeaveClient() {
     }
     if (lastDay < startDate) {
       setError('The last day cannot be before the first day.');
+      return;
+    }
+    if (phone && step === 1) {
+      setStep(2);
       return;
     }
     if (requiresDoctorNote && !file) {
@@ -370,6 +396,7 @@ export default function LeaveClient() {
       setReason('');
       setFile(null);
       closeCover();
+      setAsking(false);
       setPlanVersion((v) => v + 1);
       await load();
       refresh();
@@ -407,10 +434,400 @@ export default function LeaveClient() {
     .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)))
     .slice(0, 3);
 
+  const daysFields = (
+    <>
+      <div className="form-field">
+        <span>Type of leave</span>
+        <div className="fx-segments" role="group" aria-label="Type of leave">
+          {(
+            [
+              ['CASUAL', 'Casual'],
+              ['SICK', 'Sick'],
+              ...(isIntern ? [] : [['EARNED', 'Earned']]),
+              ['FLOATING', 'Floating'],
+              ['LEARNING', 'Learning'],
+            ] as [string, string][]
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={type === value}
+              onClick={() => pickType(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <small>{typeHelp}</small>
+      </div>
+      {HALF_DAY_TYPES.includes(type) && (
+        <div className="form-field">
+          <span>Length</span>
+          <div className="fx-segments" role="group" aria-label="Full day or half day">
+            {(
+              [
+                ['', 'Full day'],
+                ['FIRST', 'First half'],
+                ['SECOND', 'Second half'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={half === value}
+                onClick={() => setHalf(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {halfDay && (
+            <small>
+              0.5 day, {halfDay === 'FIRST' ? 'first' : 'second'} half. A half day is a single date.
+            </small>
+          )}
+        </div>
+      )}
+      <LeaveCalendar
+        today={today}
+        start={startDate}
+        end={lastDay}
+        half={Boolean(halfDay)}
+        type={type}
+        balances={balances}
+        requests={requests}
+        version={planVersion}
+        onChange={(first, last) => {
+          setStart(first);
+          setEnd(last);
+          if (first && last) setError('');
+        }}
+        onCount={setCounted}
+      />
+    </>
+  );
+  const noteFields = (
+    <>
+      <label className="form-field">
+        <span>A short note</span>
+        <textarea
+          aria-label="A short note"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder={
+            type === 'LEARNING'
+              ? 'Course title, provider, and learning summary…'
+              : 'What would you like your approver to know?'
+          }
+          minLength={8}
+          maxLength={1000}
+          required
+        />
+      </label>
+      {coverOpen ? (
+        <div className={styles.cover}>
+          <label className="form-field">
+            <span>Who covers for you</span>
+            <select
+              aria-label="Who covers for you"
+              value={coverId}
+              onChange={(e) => setCoverId(e.target.value)}
+              required
+            >
+              <option value="">Choose a colleague</option>
+              {(colleagues || []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="form-field">
+            <span>Handover note (optional)</span>
+            <textarea
+              aria-label="Handover note (optional)"
+              value={handoverNote}
+              onChange={(e) => setHandoverNote(e.target.value)}
+              placeholder="What is open, and where to find it"
+              maxLength={700}
+            />
+            <small>
+              They see your dates and this note once your leave is approved, never the type of leave
+              or your reason.
+            </small>
+          </label>
+          <button type="button" className="text-link" onClick={closeCover}>
+            Remove cover
+          </button>
+        </div>
+      ) : (
+        <Button
+          type="button"
+          variant="soft"
+          icon={UserPlus}
+          loading={coverBusy}
+          onClick={() => void openCover()}
+        >
+          Add someone to cover
+        </Button>
+      )}
+      {requiresDoctorNote && (
+        <div className="inline-alert">
+          <FileText size={16} />
+          <span>
+            <b>Doctor’s note required.</b> The policy asks for one when sick leave runs for 3 or
+            more days in a row.
+          </span>
+        </div>
+      )}
+      <label className="fx-file">
+        <input
+          type="file"
+          accept="application/pdf,image/jpeg,image/png"
+          onChange={(e) => {
+            const next = e.target.files?.[0] || null;
+            setError('');
+            if (next && next.size > 4 * 1024 * 1024) {
+              setError('Attachments must be 4 MB or smaller.');
+              setFile(null);
+              return;
+            }
+            setFile(next);
+          }}
+        />
+        <Paperclip size={18} aria-hidden="true" />
+        <span>
+          <b>{file ? file.name : 'Add an attachment'}</b>
+          <small>
+            {type === 'SICK' && sickDays >= 3
+              ? 'Required. PDF, JPG or PNG, up to 4 MB'
+              : 'Optional. PDF, JPG or PNG, up to 4 MB'}
+          </small>
+        </span>
+        {file && (
+          <button
+            type="button"
+            className="icon-button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setFile(null);
+            }}
+            aria-label="Remove attachment"
+          >
+            <X size={16} />
+          </button>
+        )}
+      </label>
+    </>
+  );
+  const planner = <BreakPlanner version={planVersion} onUse={fillBreak} />;
+  const rules = (
+    <RulesCard title="Leave rules">
+      <dl className="fx-rules">
+        <div>
+          <dt>Casual + sick</dt>
+          <dd>
+            {isIntern
+              ? '1 day for each month worked, up to 12 a year. What is left carries on into the next year. Sick and casual leave are'
+              : '8 days a year,'}{' '}
+            shared. No note needed for up to 2 sick days in a row.
+          </dd>
+        </div>
+        <div>
+          <dt>Earned</dt>
+          <dd>
+            {isIntern
+              ? 'Not available to interns.'
+              : '15 days a year, 1 day a month after probation. Unused days carry forward.'}
+          </dd>
+        </div>
+        <div>
+          <dt>Floating</dt>
+          <dd>4 days a year for observances that matter to you.</dd>
+        </div>
+        <div>
+          <dt>Learning</dt>
+          <dd>Up to 2 days a quarter for training.</dd>
+        </div>
+        <div>
+          <dt>Half days</dt>
+          <dd>
+            {isIntern
+              ? 'Casual and sick leave can be taken as a half day.'
+              : 'Casual, sick and earned leave can be taken as a half day.'}
+          </dd>
+        </div>
+        <div>
+          <dt>Changed your mind?</dt>
+          <dd>Pending requests can be withdrawn and sent again.</dd>
+        </div>
+      </dl>
+    </RulesCard>
+  );
+  const history = (
+    <>
+      <div className="section-head">
+        <div>
+          <h2>Your requests</h2>
+        </div>
+        <span className="fx-count">
+          {requests.length} {requests.length === 1 ? 'request' : 'requests'}
+        </span>
+      </div>
+      <Card className="table-card">
+        <div className="table-scroll">
+          <table aria-label="Your leave request history">
+            <thead>
+              <tr>
+                <th scope="col">Leave</th>
+                <th scope="col">Dates</th>
+                <th scope="col">Days</th>
+                <th scope="col">Requested</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="table-message">
+                    <Spinner />
+                  </td>
+                </tr>
+              ) : requests.length ? (
+                requests.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <b>{leaveLabel(r.leave_type)}</b>
+                      {r.attachment_name && (
+                        <small className="table-subline">
+                          <FileText size={12} /> {r.attachment_name}
+                        </small>
+                      )}
+                      {r.cover_name && (
+                        <small className="table-subline">Covered by {r.cover_name}</small>
+                      )}
+                    </td>
+                    <td>
+                      {formatDate(r.start_date, { day: 'numeric', month: 'short' })}
+                      {r.start_date !== r.end_date
+                        ? ` – ${formatDate(r.end_date, { day: 'numeric', month: 'short' })}`
+                        : ''}
+                      {halfLabel(r) && <small className="table-subline">{halfLabel(r)}</small>}
+                    </td>
+                    <td>{fmt(r.days)}</td>
+                    <td>
+                      {formatDate(r.created_at, {
+                        day: 'numeric',
+                        month: 'short',
+                      })}
+                    </td>
+                    <td>
+                      <StatusPill value={r.status} />
+                    </td>
+                    <td>
+                      {r.status === 'PENDING' && (
+                        <button
+                          className="table-action"
+                          disabled={withdrawBusy === r.id || busy}
+                          onClick={() => withdraw(r.id)}
+                        >
+                          {withdrawBusy === r.id ? 'Withdrawing…' : 'Withdraw'}
+                        </button>
+                      )}
+                      {r.reviewer_note && (
+                        <span className="table-note" title={r.reviewer_note}>
+                          <CircleHelp size={14} />
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="table-message">
+                      No leave requests yet. When you’re ready, your first request starts above.
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <div className="mobile-request-list">
+        {loading ? (
+          <Card className="mobile-request-empty">
+            <Spinner />
+          </Card>
+        ) : requests.length ? (
+          requests.map((r) => (
+            <Card className="mobile-request-card" key={'mobile-' + r.id}>
+              <div className="mobile-request-card-top">
+                <span className="mobile-request-date">
+                  <b>{formatDate(r.start_date, { day: '2-digit' })}</b>
+                  <small>{formatDate(r.start_date, { month: 'short' }).toUpperCase()}</small>
+                </span>
+                <div>
+                  <b>{leaveLabel(r.leave_type)}</b>
+                  <small>
+                    {r.start_date === r.end_date
+                      ? formatDate(r.start_date, { weekday: 'short' })
+                      : formatDate(r.start_date, { day: 'numeric', month: 'short' }) +
+                        ' – ' +
+                        formatDate(r.end_date, { day: 'numeric', month: 'short' })}
+                    {halfLabel(r) && ` · ${halfLabel(r)}`}
+                  </small>
+                  {r.cover_name && <small>Covered by {r.cover_name}</small>}
+                </div>
+                <StatusPill value={r.status} />
+              </div>
+              <div className="mobile-request-card-meta">
+                <span>
+                  <b>{fmt(r.days)}</b> day{Number(r.days) === 1 ? '' : 's'}
+                </span>
+                <span>
+                  Requested{' '}
+                  {formatDate(r.created_at, {
+                    day: 'numeric',
+                    month: 'short',
+                  })}
+                </span>
+              </div>
+              {r.reviewer_note && (
+                <div className="mobile-request-note">
+                  <CircleHelp size={14} />
+                  <span>{r.reviewer_note}</span>
+                </div>
+              )}
+              {r.status === 'PENDING' && (
+                <button
+                  className="mobile-request-action"
+                  disabled={withdrawBusy === r.id || busy}
+                  onClick={() => withdraw(r.id)}
+                >
+                  {withdrawBusy === r.id ? 'Withdrawing…' : 'Withdraw request'}
+                </button>
+              )}
+            </Card>
+          ))
+        ) : (
+          <EmptyState
+            icon={CalendarDays}
+            title="No leave requests yet."
+            body="Your submitted requests will appear here."
+          />
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div className="fx-stack">
       <PageTitle title="Leave & time off" />
-      {error && <InlineError>{error}</InlineError>}
+      {error && !asking && <InlineError>{error}</InlineError>}
       {loadError && (
         <div className="employee-page-error" role="alert">
           <CircleAlert size={16} />
@@ -466,6 +883,55 @@ export default function LeaveClient() {
               </div>
             ))}
       </section>
+      {phone && (
+        <Button className={styles.askButton} icon={CalendarPlus} onClick={ask}>
+          Request leave
+        </Button>
+      )}
+      {phone && (
+        <Drawer
+          isOpen={asking}
+          onClose={() => setAsking(false)}
+          closeLabel="Close"
+          title="Request time off"
+          subtitle={`Step ${step} of 2`}
+          footer={
+            <>
+              {step === 2 && (
+                <Button variant="soft" onClick={() => setStep(1)} disabled={busy}>
+                  Back
+                </Button>
+              )}
+              <Button type="submit" form="leave-sheet" loading={busy}>
+                {step === 1 ? 'Next' : 'Send leave request'}
+              </Button>
+            </>
+          }
+        >
+          <div ref={sheetForm}>
+            <ValidatedForm id="leave-sheet" className="form-stack" onSubmit={submit}>
+              {error && <InlineError>{error}</InlineError>}
+              {/* Kept while the second step shows, so going back loads nothing again. */}
+              <div className="form-stack" hidden={step === 2}>
+                {daysFields}
+              </div>
+              {step === 2 && (
+                <>
+                  <p className={styles.chosen}>
+                    <b>{leaveLabel(type)}</b>
+                    <span>
+                      {dayRange(startDate, lastDay)}
+                      {halfDay && `, ${halfDay === 'FIRST' ? 'first' : 'second'} half`}
+                    </span>
+                    {counted && <span>{counted}</span>}
+                  </p>
+                  {noteFields}
+                </>
+              )}
+            </ValidatedForm>
+          </div>
+        </Drawer>
+      )}
       {loading && (
         <div className="loading-panel" role="status">
           <Spinner />
@@ -521,416 +987,56 @@ export default function LeaveClient() {
             </ul>
           </section>
         )}
-        <BreakPlanner version={planVersion} onUse={fillBreak} />
-        <div className={`${styles.formAnchor} fx-split`} ref={formCard}>
-          <Card className={`${styles.formCard} fx-panel`}>
-            <CardHeading title="Request time off" />
-            <ValidatedForm className="form-stack" onSubmit={submit}>
-              <div className="form-field">
-                <span>Type of leave</span>
-                <div className="fx-segments" role="group" aria-label="Type of leave">
-                  {(
-                    [
-                      ['CASUAL', 'Casual'],
-                      ['SICK', 'Sick'],
-                      ...(isIntern ? [] : [['EARNED', 'Earned']]),
-                      ['FLOATING', 'Floating'],
-                      ['LEARNING', 'Learning'],
-                    ] as [string, string][]
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={type === value}
-                      onClick={() => pickType(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <small>{typeHelp}</small>
-              </div>
-              {HALF_DAY_TYPES.includes(type) && (
-                <div className="form-field">
-                  <span>Length</span>
-                  <div className="fx-segments" role="group" aria-label="Full day or half day">
-                    {(
-                      [
-                        ['', 'Full day'],
-                        ['FIRST', 'First half'],
-                        ['SECOND', 'Second half'],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={half === value}
-                        onClick={() => setHalf(value)}
-                      >
-                        {label}
-                      </button>
-                    ))}
+        {phone ? (
+          <>
+            {history}
+            {planner}
+            {rules}
+          </>
+        ) : (
+          <>
+            {planner}
+            <div className={`${styles.formAnchor} fx-split`} ref={formCard}>
+              <Card className={`${styles.formCard} fx-panel`}>
+                <CardHeading title="Request time off" />
+                <ValidatedForm className="form-stack" onSubmit={submit}>
+                  {daysFields}
+                  <div className="form-two">
+                    <label className="form-field">
+                      <span>First day</span>
+                      <input
+                        aria-label="First day"
+                        type="date"
+                        value={startDate}
+                        min={today}
+                        onChange={(e) => setStart(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span>Last day</span>
+                      <input
+                        aria-label="Last day"
+                        type="date"
+                        value={lastDay}
+                        min={startDate || today}
+                        onChange={(e) => setEnd(e.target.value)}
+                        disabled={!!halfDay}
+                        required
+                      />
+                    </label>
                   </div>
-                  {halfDay && (
-                    <small>
-                      0.5 day, {halfDay === 'FIRST' ? 'first' : 'second'} half. A half day is a
-                      single date.
-                    </small>
-                  )}
-                </div>
-              )}
-              <LeaveCalendar
-                today={today}
-                start={startDate}
-                end={lastDay}
-                half={Boolean(halfDay)}
-                type={type}
-                balances={balances}
-                requests={requests}
-                version={planVersion}
-                onChange={(first, last) => {
-                  setStart(first);
-                  setEnd(last);
-                }}
-              />
-              <div className="form-two">
-                <label className="form-field">
-                  <span>First day</span>
-                  <input
-                    aria-label="First day"
-                    type="date"
-                    value={startDate}
-                    min={today}
-                    onChange={(e) => setStart(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="form-field">
-                  <span>Last day</span>
-                  <input
-                    aria-label="Last day"
-                    type="date"
-                    value={lastDay}
-                    min={startDate || today}
-                    onChange={(e) => setEnd(e.target.value)}
-                    disabled={!!halfDay}
-                    required
-                  />
-                </label>
-              </div>
-              <label className="form-field">
-                <span>A short note</span>
-                <textarea
-                  aria-label="A short note"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder={
-                    type === 'LEARNING'
-                      ? 'Course title, provider, and learning summary…'
-                      : 'What would you like your approver to know?'
-                  }
-                  minLength={8}
-                  maxLength={1000}
-                  required
-                />
-              </label>
-              {coverOpen ? (
-                <div className={styles.cover}>
-                  <label className="form-field">
-                    <span>Who covers for you</span>
-                    <select
-                      aria-label="Who covers for you"
-                      value={coverId}
-                      onChange={(e) => setCoverId(e.target.value)}
-                      required
-                    >
-                      <option value="">Choose a colleague</option>
-                      {(colleagues || []).map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.full_name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="form-field">
-                    <span>Handover note (optional)</span>
-                    <textarea
-                      aria-label="Handover note (optional)"
-                      value={handoverNote}
-                      onChange={(e) => setHandoverNote(e.target.value)}
-                      placeholder="What is open, and where to find it"
-                      maxLength={700}
-                    />
-                    <small>
-                      They see your dates and this note once your leave is approved, never the type
-                      of leave or your reason.
-                    </small>
-                  </label>
-                  <button type="button" className="text-link" onClick={closeCover}>
-                    Remove cover
-                  </button>
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  variant="soft"
-                  icon={UserPlus}
-                  loading={coverBusy}
-                  onClick={() => void openCover()}
-                >
-                  Add someone to cover
-                </Button>
-              )}
-              {requiresDoctorNote && (
-                <div className="inline-alert">
-                  <FileText size={16} />
-                  <span>
-                    <b>Doctor’s note required.</b> The policy asks for one when sick leave runs for
-                    3 or more days in a row.
-                  </span>
-                </div>
-              )}
-              <label className="fx-file">
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png"
-                  onChange={(e) => {
-                    const next = e.target.files?.[0] || null;
-                    setError('');
-                    if (next && next.size > 4 * 1024 * 1024) {
-                      setError('Attachments must be 4 MB or smaller.');
-                      setFile(null);
-                      return;
-                    }
-                    setFile(next);
-                  }}
-                />
-                <Paperclip size={18} aria-hidden="true" />
-                <span>
-                  <b>{file ? file.name : 'Add an attachment'}</b>
-                  <small>
-                    {type === 'SICK' && sickDays >= 3
-                      ? 'Required. PDF, JPG or PNG, up to 4 MB'
-                      : 'Optional. PDF, JPG or PNG, up to 4 MB'}
-                  </small>
-                </span>
-                {file && (
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setFile(null);
-                    }}
-                    aria-label="Remove attachment"
-                  >
-                    <X size={16} />
-                  </button>
-                )}
-              </label>
-              <Button type="submit" loading={busy} icon={Send}>
-                Send leave request
-              </Button>
-            </ValidatedForm>
-          </Card>
-          <Card className="fx-panel">
-            <CardHeading title="Leave rules" />
-            <dl className="fx-rules">
-              <div>
-                <dt>Casual + sick</dt>
-                <dd>
-                  {isIntern
-                    ? '1 day for each month worked, up to 12 a year. What is left carries on into the next year. Sick and casual leave are'
-                    : '8 days a year,'}{' '}
-                  shared. No note needed for up to 2 sick days in a row.
-                </dd>
-              </div>
-              <div>
-                <dt>Earned</dt>
-                <dd>
-                  {isIntern
-                    ? 'Not available to interns.'
-                    : '15 days a year, 1 day a month after probation. Unused days carry forward.'}
-                </dd>
-              </div>
-              <div>
-                <dt>Floating</dt>
-                <dd>4 days a year for observances that matter to you.</dd>
-              </div>
-              <div>
-                <dt>Learning</dt>
-                <dd>Up to 2 days a quarter for training.</dd>
-              </div>
-              <div>
-                <dt>Half days</dt>
-                <dd>
-                  {isIntern
-                    ? 'Casual and sick leave can be taken as a half day.'
-                    : 'Casual, sick and earned leave can be taken as a half day.'}
-                </dd>
-              </div>
-              <div>
-                <dt>Changed your mind?</dt>
-                <dd>Pending requests can be withdrawn and sent again.</dd>
-              </div>
-            </dl>
-          </Card>
-        </div>
-        <div className="section-head">
-          <div>
-            <h2>Your requests</h2>
-          </div>
-          <span className="fx-count">
-            {requests.length} {requests.length === 1 ? 'request' : 'requests'}
-          </span>
-        </div>
-        <Card className="table-card">
-          <div className="table-scroll">
-            <table aria-label="Your leave request history">
-              <thead>
-                <tr>
-                  <th scope="col">Leave</th>
-                  <th scope="col">Dates</th>
-                  <th scope="col">Days</th>
-                  <th scope="col">Requested</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="table-message">
-                      <Spinner />
-                    </td>
-                  </tr>
-                ) : requests.length ? (
-                  requests.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <b>{leaveLabel(r.leave_type)}</b>
-                        {r.attachment_name && (
-                          <small className="table-subline">
-                            <FileText size={12} /> {r.attachment_name}
-                          </small>
-                        )}
-                        {r.cover_name && (
-                          <small className="table-subline">Covered by {r.cover_name}</small>
-                        )}
-                      </td>
-                      <td>
-                        {formatDate(r.start_date, { day: 'numeric', month: 'short' })}
-                        {r.start_date !== r.end_date
-                          ? ` – ${formatDate(r.end_date, { day: 'numeric', month: 'short' })}`
-                          : ''}
-                        {halfLabel(r) && <small className="table-subline">{halfLabel(r)}</small>}
-                      </td>
-                      <td>{fmt(r.days)}</td>
-                      <td>
-                        {formatDate(r.created_at, {
-                          day: 'numeric',
-                          month: 'short',
-                        })}
-                      </td>
-                      <td>
-                        <StatusPill value={r.status} />
-                      </td>
-                      <td>
-                        {r.status === 'PENDING' && (
-                          <button
-                            className="table-action"
-                            disabled={withdrawBusy === r.id || busy}
-                            onClick={() => withdraw(r.id)}
-                          >
-                            {withdrawBusy === r.id ? 'Withdrawing…' : 'Withdraw'}
-                          </button>
-                        )}
-                        {r.reviewer_note && (
-                          <span className="table-note" title={r.reviewer_note}>
-                            <CircleHelp size={14} />
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={6}>
-                      <div className="table-message">
-                        No leave requests yet. When you’re ready, your first request starts above.
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-        <div className="mobile-request-list">
-          {loading ? (
-            <Card className="mobile-request-empty">
-              <Spinner />
-            </Card>
-          ) : requests.length ? (
-            requests.map((r) => (
-              <Card className="mobile-request-card" key={'mobile-' + r.id}>
-                <div className="mobile-request-card-top">
-                  <span className="mobile-request-date">
-                    <b>{formatDate(r.start_date, { day: '2-digit' })}</b>
-                    <small>{formatDate(r.start_date, { month: 'short' }).toUpperCase()}</small>
-                  </span>
-                  <div>
-                    <b>{leaveLabel(r.leave_type)}</b>
-                    <small>
-                      {r.start_date === r.end_date
-                        ? formatDate(r.start_date, { weekday: 'short' })
-                        : formatDate(r.start_date, { day: 'numeric', month: 'short' }) +
-                          ' – ' +
-                          formatDate(r.end_date, { day: 'numeric', month: 'short' })}
-                      {halfLabel(r) && ` · ${halfLabel(r)}`}
-                    </small>
-                    {r.cover_name && <small>Covered by {r.cover_name}</small>}
-                  </div>
-                  <StatusPill value={r.status} />
-                </div>
-                <div className="mobile-request-card-meta">
-                  <span>
-                    <b>{fmt(r.days)}</b> day{Number(r.days) === 1 ? '' : 's'}
-                  </span>
-                  <span>
-                    Requested{' '}
-                    {formatDate(r.created_at, {
-                      day: 'numeric',
-                      month: 'short',
-                    })}
-                  </span>
-                </div>
-                {r.reviewer_note && (
-                  <div className="mobile-request-note">
-                    <CircleHelp size={14} />
-                    <span>{r.reviewer_note}</span>
-                  </div>
-                )}
-                {r.status === 'PENDING' && (
-                  <button
-                    className="mobile-request-action"
-                    disabled={withdrawBusy === r.id || busy}
-                    onClick={() => withdraw(r.id)}
-                  >
-                    {withdrawBusy === r.id ? 'Withdrawing…' : 'Withdraw request'}
-                  </button>
-                )}
+                  {noteFields}
+                  <Button type="submit" loading={busy} icon={Send}>
+                    Send leave request
+                  </Button>
+                </ValidatedForm>
               </Card>
-            ))
-          ) : (
-            <EmptyState
-              icon={CalendarDays}
-              title="No leave requests yet."
-              body="Your submitted requests will appear here."
-            />
-          )}
-        </div>
+              {rules}
+            </div>
+            {history}
+          </>
+        )}
         <EarnedLeaveEncashmentSection notify={notify} refresh={load} />
       </div>
     </div>

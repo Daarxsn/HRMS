@@ -391,6 +391,10 @@ td,
   gap: var(--space-4);
 }
 
+.form-stack[hidden] {
+  display: none;
+}
+
 .form-two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1031,6 +1035,12 @@ html[data-theme='dark'] .toast {
   }
 }
 
+@keyframes sheetIn {
+  from {
+    transform: translateY(100%);
+  }
+}
+
 @keyframes drawerIn {
   from {
     transform: translateX(32px);
@@ -1044,6 +1054,41 @@ html[data-theme='dark'] .toast {
     padding: 0;
   }
 
+  .modal-card,
+  .drawer-panel {
+    animation-name: sheetIn;
+  }
+
+  /* A side panel on a computer is a sheet on a phone. */
+  .drawer-overlay {
+    align-items: flex-end;
+  }
+
+  .drawer-panel {
+    min-width: 100%;
+    height: auto;
+    max-height: 92dvh;
+    border: 0;
+    border-radius: var(--radius-hero) var(--radius-hero) 0 0;
+  }
+
+  .drawer-header {
+    position: relative;
+    border: 0;
+    touch-action: none;
+  }
+
+  .drawer-header::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--ui-control-border);
+  }
+
   .modal-card {
     width: 100%;
     max-height: 92dvh;
@@ -1055,9 +1100,26 @@ html[data-theme='dark'] .toast {
     flex: 1 1 auto;
   }
 
-  .drawer-header,
+  .drawer-header {
+    padding: var(--space-6) var(--space-4) var(--space-3);
+  }
+
   .drawer-body {
-    padding: var(--space-5) var(--space-4);
+    padding: 0 var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+
+  .drawer-panel:has(> .drawer-footer) .drawer-body {
+    padding-bottom: var(--space-5);
+  }
+
+  .drawer-footer .button {
+    flex: 1;
+    min-height: var(--btn-lg);
+  }
+
+  .drawer-footer .button-soft {
+    flex: 0 1 30%;
   }
 
   .drawer-footer {
@@ -1629,6 +1691,133 @@ html[data-theme='dark']
 
   .fx-segments button {
     padding: 0 8px;
+  }
+}
+
+/* A list of places to go: an icon, a name and where it leads. */
+.fx-menu {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fx-menu :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-feature);
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+  text-align: left;
+}
+
+.fx-menu :is(a, button):hover {
+  background: var(--ui-row-hover);
+}
+
+.fx-menu :is(a, button):focus-visible {
+  outline-offset: -3px;
+}
+
+.fx-menu li + li {
+  position: relative;
+}
+
+.fx-menu li + li::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--space-4) auto 72px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.fx-menu i {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-card);
+  background: var(--ui-surface-muted);
+  color: var(--accent-text);
+}
+
+.fx-menu i + span {
+  flex: 1;
+  min-width: 0;
+}
+
+.fx-menu :is(b, small) {
+  display: block;
+}
+
+.fx-menu b {
+  font-weight: 600;
+}
+
+.fx-menu :is(small, em) {
+  font-size: var(--text-compact);
+  font-style: normal;
+  color: var(--ui-text-muted);
+}
+
+.fx-menu a > svg {
+  flex: 0 0 auto;
+  color: var(--ui-text-muted);
+}
+
+.drawer-body > .fx-menu {
+  margin-inline: calc(-1 * var(--space-4));
+}
+
+/* Something to read only when it is wanted. */
+.fx-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 var(--space-4);
+  border-radius: inherit;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.fx-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fx-fold > summary svg {
+  color: var(--ui-text-muted);
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+
+.fx-fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.fx-fold > :not(summary) {
+  margin: 0;
+  padding: var(--space-1) var(--space-4) var(--space-5);
+}
+
+@media (max-width: 760px) {
+  /* The app has its own pull to refresh. */
+  html {
+    overscroll-behavior-y: contain;
+  }
+
+  [data-motion='person'] .drawer-panel {
+    animation: none;
+  }
+
+  ::view-transition-new(person-record):only-child,
+  ::view-transition-old(person-record):only-child {
+    animation-name: sheetIn;
   }
 }
 

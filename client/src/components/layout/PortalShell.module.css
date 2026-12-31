@@ -387,6 +387,7 @@
 .openMenu,
 .closeMenu,
 .scrim,
+.back,
 .bottomNav {
   display: none;
 }
@@ -590,6 +591,97 @@
     font-weight: 600;
     line-height: 14px;
     text-align: center;
+  }
+
+  /* ---------- Staff: a phone app, with no menu to open ---------- */
+
+  /* The page scrolls under the clock and battery without showing through them. */
+  .staff .main::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 49;
+    height: env(safe-area-inset-top);
+    background: var(--ui-bg);
+  }
+
+  .staff .main {
+    overflow-x: clip;
+  }
+
+  .staff :is(.openMenu, .search, .clock, .theme) {
+    display: none;
+  }
+
+  /* On a tab, only the bell, level with the title. It scrolls away with the page. */
+  .staff .topbar {
+    position: absolute;
+    right: 0;
+    height: auto;
+    padding: calc(env(safe-area-inset-top) + var(--space-3)) var(--space-3) 0 0;
+    border: 0;
+    background: none;
+  }
+
+  .staff .page {
+    padding-top: calc(env(safe-area-inset-top) + var(--space-4));
+  }
+
+  .staff .page :global(.page-title) {
+    min-height: 40px;
+  }
+
+  .staff:not(.isInner) .page :global(.page-title) {
+    padding-right: 48px;
+  }
+
+  /* On a page opened from a tab, a bar that stays, with the way back. */
+  .isInner .topbar {
+    position: sticky;
+    right: auto;
+    height: calc(env(safe-area-inset-top) + 52px);
+    padding: env(safe-area-inset-top) var(--space-3) 0 var(--space-1);
+    background: var(--ui-bg);
+  }
+
+  .isInner .page {
+    padding-top: var(--space-1);
+  }
+
+  .back {
+    order: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 44px;
+    padding: 0 var(--space-3) 0 var(--space-1);
+    border-radius: var(--btn-radius);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .ask {
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+    font-family: inherit;
+  }
+
+  .bottomItem.ask i {
+    position: static;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 32px;
+    margin: -7px 0 -2px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: var(--accent);
+  }
+
+  .bottomItem.ask:active i {
+    transform: scale(0.94);
   }
 }
 

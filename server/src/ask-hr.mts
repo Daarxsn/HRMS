@@ -290,7 +290,7 @@ export function answersFor(f: AskFacts): Answer[] {
       question: 'Can I start later one day?',
       words: 'flexible flex start appointment shift timing come late permission',
       text: [
-        'Yes. Ask for a flexible start from the Attendance page, for a start between 9:00 am and 10:30 am. It counts once an administrator approves it.',
+        'Yes. Ask for a flexible start from the Attendance page, or from Request on a phone, for a start between 9:00 am and 10:30 am. It counts once an administrator approves it.',
       ],
       link: attendancePage,
     },

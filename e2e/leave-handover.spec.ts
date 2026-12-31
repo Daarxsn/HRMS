@@ -15,6 +15,7 @@ const accessible = async (page: Page) =>
 
 test('a suggested break becomes leave with a cover, who sees only the dates and note', async ({
   page,
+  isMobile,
 }) => {
   const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
   const people = [`away.${run}`, `cover.${run}`].map((name) => ({
@@ -47,10 +48,16 @@ test('a suggested break becomes leave with a cover, who sees only the dates and 
     .first();
   await expect(use).toBeVisible();
   await use.click();
-  await expect(page.getByLabel('First day')).not.toHaveValue('');
-  await expect(page.getByLabel('Last day')).not.toHaveValue('');
   const note = page.getByLabel('A short note');
-  await expect(note).toBeFocused();
+  if (isMobile) {
+    // The form is a sheet with the days already chosen; the note is its second step.
+    await expect(page.getByRole('dialog').getByRole('status')).toContainText('of leave');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+  } else {
+    await expect(page.getByLabel('First day')).not.toHaveValue('');
+    await expect(page.getByLabel('Last day')).not.toHaveValue('');
+    await expect(note).toBeFocused();
+  }
   await note.fill('Private trip with family');
   await page.getByRole('button', { name: 'Add someone to cover' }).click();
   await page.getByLabel('Who covers for you').selectOption({ label: cover.fullName });

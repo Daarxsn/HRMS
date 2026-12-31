@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { closeOnBack } from '@/lib/phone';
 import styles from './Modal.module.css';
 
 export function Modal({
@@ -62,8 +63,10 @@ export function Modal({
       }
     };
     document.addEventListener('keydown', onKey);
+    const forgetBack = closeOnBack(() => closeNow.current());
     return () => {
       document.removeEventListener('keydown', onKey);
+      forgetBack();
       document.body.style.overflow = '';
       if (previous instanceof HTMLElement) previous.focus();
       window.scrollTo(0, scrollY);

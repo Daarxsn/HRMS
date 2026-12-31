@@ -69,7 +69,7 @@ export function MonthCheck({ onCorrect }: { onCorrect: (date: string) => void })
         <p>
           {check.confirmation === 'CHANGED'
             ? 'Something changed after you confirmed it, so please check it again.'
-            : `HR uses these days for payroll. To see each day, go back to ${monthName(check.month, false)} in the calendar below.`}
+            : `HR uses these days for payroll. To see each day, go back to ${monthName(check.month, false)} in the calendar.`}
           {check.missing.length > 0 &&
             ` You did not check out on ${check.missing.map(shortDay).join(', ')}.`}
           {check.waiting.length > 0 &&

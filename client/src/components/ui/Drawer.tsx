@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { PHONE, closeOnBack } from '@/lib/phone';
 import styles from './Drawer.module.css';
 
 export interface DrawerProps {
@@ -13,6 +14,7 @@ export interface DrawerProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   width?: string;
+  closeLabel?: string;
 }
 
 export function Drawer({
@@ -24,6 +26,7 @@ export function Drawer({
   children,
   footer,
   width = 'min(100vw, 560px)',
+  closeLabel = 'Close inspector drawer',
 }: DrawerProps) {
   const drawerRef = useRef<HTMLDivElement>(null);
   // The latest onClose, so a parent that redraws while someone types does not move their cursor.
@@ -67,6 +70,7 @@ export function Drawer({
     };
 
     document.addEventListener('keydown', handleKeyDown);
+    const forgetBack = closeOnBack(() => closeNow.current());
     document.body.style.overflow = 'hidden';
 
     setTimeout(() => {
@@ -80,10 +84,36 @@ export function Drawer({
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      forgetBack();
       document.body.style.overflow = '';
       previousActiveElement.current?.focus();
     };
   }, [isOpen]);
+
+  // On a phone this is a sheet, and pulling its top edge down puts it away.
+  const pullFrom = useRef<number | null>(null);
+  const pull = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if ((e.target as HTMLElement).closest('button') || !window.matchMedia(PHONE).matches) return;
+      pullFrom.current = e.clientY;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (pullFrom.current === null) return;
+      drawerRef.current!.style.transform = `translateY(${Math.max(0, e.clientY - pullFrom.current)}px)`;
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      if (pullFrom.current === null) return;
+      const far = e.clientY - pullFrom.current > 90;
+      pullFrom.current = null;
+      if (far) closeNow.current();
+      else drawerRef.current!.style.transform = '';
+    },
+    onPointerCancel: () => {
+      pullFrom.current = null;
+      if (drawerRef.current) drawerRef.current.style.transform = '';
+    },
+  };
 
   if (!isOpen) return null;
 
@@ -101,19 +131,23 @@ export function Drawer({
         style={{ width }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="drawer-header">
+        <div className="drawer-header" {...pull}>
           <div className="drawer-header-copy">
             <div className="drawer-title-row">
               <h2>{title}</h2>
               {badge && <span className="drawer-badge">{badge}</span>}
             </div>
-            {subtitle && <p className="drawer-subtitle">{subtitle}</p>}
+            {subtitle && (
+              <p className="drawer-subtitle" aria-live="polite">
+                {subtitle}
+              </p>
+            )}
           </div>
           <button
             type="button"
             className="drawer-close-button icon-button"
             onClick={onClose}
-            aria-label="Close inspector drawer"
+            aria-label={closeLabel}
           >
             <X size={18} />
           </button>

@@ -33,6 +33,11 @@
   min-width: 200px;
 }
 
+.askButton {
+  width: 100%;
+  min-height: var(--btn-lg) !important;
+}
+
 @media (max-width: 760px) {
   .hero > a {
     flex: 1 1 100%;

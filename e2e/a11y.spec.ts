@@ -67,12 +67,35 @@ test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', (
     await expect(
       page.getByRole('heading', { name: 'Leave & time off', exact: true }),
     ).toBeVisible();
+    if (page.viewportSize()!.width <= 760) {
+      expect((await createAxeScanner(page).analyze()).violations).toEqual([]);
+      await page.getByRole('button', { name: 'Request leave', exact: true }).click();
+    }
     await expect(
       page.getByRole('heading', { name: 'Request time off', exact: true }),
     ).toBeVisible();
 
     const scan = await createAxeScanner(page).analyze();
     expect(scan.violations).toEqual([]);
+  });
+
+  test('the phone tabs, request sheet and Me page meet WCAG 2.1 AA standards', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'Only phones have these.');
+    await signInDev(page, 'employee');
+    await page.goto('/me');
+    const dark = page.getByRole('switch', { name: 'Dark mode' });
+    await expect(dark).toBeVisible();
+    for (const _theme of ['light', 'dark']) {
+      expect((await createAxeScanner(page).analyze()).violations).toEqual([]);
+      await page.getByRole('button', { name: 'Request', exact: true }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      expect((await createAxeScanner(page).analyze()).violations).toEqual([]);
+      await page.keyboard.press('Escape');
+      await dark.click();
+    }
   });
 
   test('holiday calendar page meets WCAG 2.1 AA standards across themes', async ({ page }) => {
@@ -83,7 +106,12 @@ test.describe('Automated Accessibility (A11y) Regression Suite - WCAG 2.1 AA', (
     const lightScan = await createAxeScanner(page).analyze();
     expect(lightScan.violations).toEqual([]);
 
-    await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+    if (page.viewportSize()!.width <= 760) {
+      await page.goto('/me');
+      await page.getByRole('switch', { name: 'Dark mode' }).click();
+      await page.goto('/calendar');
+      await expect(page.getByRole('heading', { name: /Holiday calendar/i })).toBeVisible();
+    } else await page.getByRole('button', { name: 'Switch to dark mode' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     const darkScan = await createAxeScanner(page).analyze();

@@ -2,12 +2,15 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { House, CircleAlert, RefreshCw, LogIn, Send, CircleHelp } from 'lucide-react';
+import { CalendarPlus, House, CircleAlert, RefreshCw, LogIn, Send, CircleHelp } from 'lucide-react';
 import { get, post, del, formatDate } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
+import { useAsk, useIsPhone } from '@/lib/phone';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { InlineError } from '@/components/ui/InlineError';
 import { Card, CardHeading } from '@/components/ui/Card';
+import { Drawer } from '@/components/ui/Drawer';
+import { RulesCard } from '@/components/ui/RulesCard';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -40,6 +43,10 @@ export default function WfhClient() {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
+  // On a phone the form is a sheet.
+  const phone = useIsPhone();
+  const [asking, setAsking] = useState(false);
+  useAsk(() => setAsking(true));
   const wfhRequest = useRef(0);
   const wfhLoaded = useRef(false);
 
@@ -105,6 +112,7 @@ export default function WfhClient() {
       );
       setDate('');
       setReason('');
+      setAsking(false);
       await load();
       refresh();
     } catch (e: any) {
@@ -146,10 +154,78 @@ export default function WfhClient() {
           ? ['Approved today', 'status-success']
           : ['Available', 'status-success'];
 
+  const fields = (
+    <>
+      <label className="form-field">
+        <span>Remote work date</span>
+        <input
+          aria-label="Remote work date"
+          type="date"
+          value={date}
+          min={today}
+          onChange={(e) => setDate(e.target.value)}
+          required
+        />
+      </label>
+      <div className="fx-choices" role="group" aria-label="Kind of request">
+        <button type="button" aria-pressed={kind === 'PLANNED'} onClick={() => setKind('PLANNED')}>
+          <b>Planned</b>
+          <small>Ask at least 24 hours ahead</small>
+        </button>
+        <button
+          type="button"
+          aria-pressed={kind === 'EMERGENCY'}
+          onClick={() => setKind('EMERGENCY')}
+        >
+          <b>Unexpected</b>
+          <small>Same-day request, for today only</small>
+        </button>
+      </div>
+      <label className="form-field">
+        <span>Anything your manager should know?</span>
+        <textarea
+          aria-label="Anything your manager should know?"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="A little context helps with team coordination."
+          minLength={8}
+          maxLength={1000}
+          required
+        />
+      </label>
+    </>
+  );
+  const rules = (
+    <RulesCard title="Remote work rules">
+      <dl className="fx-rules">
+        <div>
+          <dt>How many days</dt>
+          <dd>Up to {data.monthlyCap} approved days a month.</dd>
+        </div>
+        <div>
+          <dt>Check in</dt>
+          <dd>A remote day without a check-in counts as absent.</dd>
+        </div>
+        <div>
+          <dt>Same hours</dt>
+          <dd>9 AM–6 PM, reachable on Slack, email and calls.</dd>
+        </div>
+        <div>
+          <dt>Stay secure</dt>
+          <dd>Use a private workspace, not public Wi-Fi.</dd>
+        </div>
+        <div>
+          <dt>No activity tracking</dt>
+          <dd>Work is measured by delivery, not online presence.</dd>
+        </div>
+      </dl>
+    </RulesCard>
+  );
+
   return (
     <div className="fx-stack">
       <PageTitle title="Work from home" />
-      {error && <InlineError>{error}</InlineError>}
+      {error && !asking && <InlineError>{error}</InlineError>}
       {loadError && (
         <div className="employee-page-error" role="alert">
           <CircleAlert size={16} />
@@ -198,6 +274,29 @@ export default function WfhClient() {
           </Link>
         )}
       </section>
+      {phone && !loading && !loadError && data.enabled && (
+        <Button className={styles.askButton} icon={CalendarPlus} onClick={() => setAsking(true)}>
+          Plan a remote day
+        </Button>
+      )}
+      {phone && data.enabled && (
+        <Drawer
+          isOpen={asking}
+          onClose={() => setAsking(false)}
+          closeLabel="Close"
+          title="Plan a remote day"
+          footer={
+            <Button type="submit" form="wfh-sheet" loading={busy} disabled={Boolean(loadError)}>
+              Request WFH approval
+            </Button>
+          }
+        >
+          <ValidatedForm id="wfh-sheet" className="form-stack" onSubmit={submit}>
+            {error && <InlineError>{error}</InlineError>}
+            {fields}
+          </ValidatedForm>
+        </Drawer>
+      )}
       {!opened && (
         <div className="loading-panel" role="status">
           <Spinner />
@@ -206,108 +305,46 @@ export default function WfhClient() {
       )}
       {/* Loads straight away but shows in one step, once nothing above it can still move it. */}
       <div className="fx-stack" style={!opened ? { display: 'none' } : undefined}>
-        <div className="fx-split">
-          <Card className={`${styles.formCard} fx-panel`}>
-            <CardHeading title="Plan a remote day" />
-            {loading ? (
-              <div className="employee-page-loading" role="status">
-                <Spinner />
-                <span>Checking eligibility…</span>
-              </div>
-            ) : loadError ? (
-              <div className="inline-alert alert-error employee-page-error-inline">
-                <CircleAlert size={16} />
-                <span>Remote-work access could not be verified.</span>
-                <button type="button" className="text-button" onClick={() => void load()}>
-                  Retry
-                </button>
-              </div>
-            ) : data.enabled ? (
-              <ValidatedForm className="form-stack" onSubmit={submit}>
-                <label className="form-field">
-                  <span>Remote work date</span>
-                  <input
-                    aria-label="Remote work date"
-                    type="date"
-                    value={date}
-                    min={today}
-                    onChange={(e) => setDate(e.target.value)}
-                    required
-                  />
-                </label>
-                <div className="fx-choices" role="group" aria-label="Kind of request">
-                  <button
-                    type="button"
-                    aria-pressed={kind === 'PLANNED'}
-                    onClick={() => setKind('PLANNED')}
-                  >
-                    <b>Planned</b>
-                    <small>Ask at least 24 hours ahead</small>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={kind === 'EMERGENCY'}
-                    onClick={() => setKind('EMERGENCY')}
-                  >
-                    <b>Unexpected</b>
-                    <small>Same-day request, for today only</small>
+        {!phone && (
+          <div className="fx-split">
+            <Card className={`${styles.formCard} fx-panel`}>
+              <CardHeading title="Plan a remote day" />
+              {loading ? (
+                <div className="employee-page-loading" role="status">
+                  <Spinner />
+                  <span>Checking eligibility…</span>
+                </div>
+              ) : loadError ? (
+                <div className="inline-alert alert-error employee-page-error-inline">
+                  <CircleAlert size={16} />
+                  <span>Remote-work access could not be verified.</span>
+                  <button type="button" className="text-button" onClick={() => void load()}>
+                    Retry
                   </button>
                 </div>
-                <label className="form-field">
-                  <span>Anything your manager should know?</span>
-                  <textarea
-                    aria-label="Anything your manager should know?"
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder="A little context helps with team coordination."
-                    minLength={8}
-                    maxLength={1000}
-                    required
-                  />
-                </label>
-                <Button
-                  type="submit"
-                  loading={busy}
-                  disabled={loading || Boolean(loadError)}
-                  icon={Send}
-                >
-                  Request WFH approval
-                </Button>
-              </ValidatedForm>
-            ) : (
-              <EmptyState
-                icon={House}
-                title="Not enabled for this account"
-                body="An administrator can turn on remote work for your account."
-              />
-            )}
-          </Card>
-          <Card className="fx-panel">
-            <CardHeading title="Remote work rules" />
-            <dl className="fx-rules">
-              <div>
-                <dt>How many days</dt>
-                <dd>Up to {data.monthlyCap} approved days a month.</dd>
-              </div>
-              <div>
-                <dt>Check in</dt>
-                <dd>A remote day without a check-in counts as absent.</dd>
-              </div>
-              <div>
-                <dt>Same hours</dt>
-                <dd>9 AM–6 PM, reachable on Slack, email and calls.</dd>
-              </div>
-              <div>
-                <dt>Stay secure</dt>
-                <dd>Use a private workspace, not public Wi-Fi.</dd>
-              </div>
-              <div>
-                <dt>No activity tracking</dt>
-                <dd>Work is measured by delivery, not online presence.</dd>
-              </div>
-            </dl>
-          </Card>
-        </div>
+              ) : data.enabled ? (
+                <ValidatedForm className="form-stack" onSubmit={submit}>
+                  {fields}
+                  <Button
+                    type="submit"
+                    loading={busy}
+                    disabled={loading || Boolean(loadError)}
+                    icon={Send}
+                  >
+                    Request WFH approval
+                  </Button>
+                </ValidatedForm>
+              ) : (
+                <EmptyState
+                  icon={House}
+                  title="Not enabled for this account"
+                  body="An administrator can turn on remote work for your account."
+                />
+              )}
+            </Card>
+            {rules}
+          </div>
+        )}
         <div className="section-head">
           <div>
             <h2>Your WFH requests</h2>
@@ -435,6 +472,7 @@ export default function WfhClient() {
             />
           )}
         </div>
+        {phone && rules}
       </div>
     </div>
   );

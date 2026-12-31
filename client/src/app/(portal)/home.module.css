@@ -442,11 +442,6 @@
   color: var(--ui-text-muted);
 }
 
-/* Pages that are not in the phone's bottom bar. On larger screens the sidebar already lists them. */
-.quickLinks {
-  display: none;
-}
-
 .birthday {
   display: flex;
   align-items: center;
@@ -485,25 +480,20 @@
 }
 
 @media (max-width: 760px) {
-  .quickLinks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin: var(--space-2) var(--space-3) var(--space-3);
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--ui-border);
+  .home {
+    gap: var(--space-4);
   }
 
-  .quickLinks a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-    padding: 0 14px;
-    border-radius: var(--radius-full);
-    background: var(--ui-surface-muted);
-    color: var(--ui-text);
-    font-size: var(--text-compact);
-    font-weight: 500;
+  .home > :global(.page-title) {
+    margin: 0;
+  }
+
+  .cluster .readings {
+    border-top: 0;
+  }
+
+  .attention {
+    padding: var(--space-4) var(--space-1) var(--space-2);
   }
 
   .birthday {

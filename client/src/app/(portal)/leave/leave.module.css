@@ -226,7 +226,54 @@
   font-weight: 700;
 }
 
+.askButton {
+  width: 100%;
+  min-height: var(--btn-lg) !important;
+}
+
+/* What was chosen in the first step, at the top of the second. */
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--ui-surface-muted);
+}
+
+.chosen b {
+  font-weight: 600;
+}
+
+.chosen span {
+  color: var(--ui-text-muted);
+}
+
 @media (max-width: 760px) {
+  .balances {
+    --cols-phone: 3;
+  }
+
+  .balances > :global(.fx-reading):nth-child(n) {
+    grid-column: auto;
+    padding: var(--space-4) var(--space-3);
+  }
+
+  .balances > :global(.fx-reading) > span:first-child {
+    font-size: var(--text-caption);
+  }
+
+  .balances b small {
+    display: block;
+    font-size: var(--text-caption);
+  }
+
+  .balances > :global(.fx-reading) > small {
+    display: none;
+  }
+
   .formCard form > button {
     align-self: stretch;
   }
@@ -240,7 +287,12 @@
   }
 
   .leaveEncashmentCard {
+    margin-top: 0;
     padding: var(--space-5) var(--space-4);
+  }
+
+  .encashmentEligibleHead {
+    margin-top: var(--space-4);
   }
 
   .encashmentForm {
