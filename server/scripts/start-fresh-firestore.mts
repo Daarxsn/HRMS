@@ -18,6 +18,7 @@ const { firestore, utcNow } = await import('../src/store/firestore.mts');
 const { createEmployee } = await import('../src/store/admin-store.mts');
 const { audit } = await import('../src/security.mts');
 const { indiaDate, probationAfter } = await import('../src/policy.mts');
+const { STANDARD_RULES } = await import('../src/rules.mts');
 const { company } = await import('../src/company.mts');
 const { startingData } = await import('./starting-data.mts');
 
@@ -186,9 +187,10 @@ const people = lines.map((cells, index) => {
   if (givenProbation && joined && givenProbation < joined)
     bad('probation_end_date is before joined_on.');
   if (birth && birth >= (joined || today)) bad('date_of_birth is not before joined_on.');
-  // The same default as adding someone on the Team screen: four months after joining.
+  // The same default as adding someone on the Team screen. Nobody has saved other rules yet.
   let probation = givenProbation;
-  if (!probation && joined) probation = probationAfter(joined);
+  if (!probation && joined)
+    probation = probationAfter(joined, [{ from: '2000-01-01', rules: STANDARD_RULES }]);
   const wfh = (r.wfh_enabled || 'no').toLowerCase();
   if (!['yes', 'no', 'true', 'false'].includes(wfh)) bad('wfh_enabled must be yes or no.');
   const phone = text('phone', 1, 32);

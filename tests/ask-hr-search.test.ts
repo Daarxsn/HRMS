@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { answersFor } from '../server/src/ask-hr.mts';
+import { STANDARD_RULES } from '../server/src/rules.mts';
 import { findAnswers } from '../client/src/lib/ask';
 
 const pool = (type: string) => ({
@@ -13,6 +14,7 @@ const pool = (type: string) => ({
 });
 const answers = answersFor({
   today: '2026-12-26',
+  rules: STANDARD_RULES,
   settings: {},
   intern: false,
   wfhEnabled: true,

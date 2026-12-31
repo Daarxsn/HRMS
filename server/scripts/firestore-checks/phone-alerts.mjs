@@ -4,7 +4,19 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import ece from 'http_ece';
-import { API, db, sql, row, rows, patchRow, check, login, call, finish } from './harness.mjs';
+import {
+  API,
+  db,
+  sql,
+  row,
+  rows,
+  patchRow,
+  check,
+  login,
+  call,
+  finish,
+  useRules,
+} from './harness.mjs';
 
 const log = `${process.env.PUSH_LOG}.${new URL(API).port}`;
 fs.writeFileSync(log, '');
@@ -232,15 +244,15 @@ else {
       'INSERT INTO employee_schedule_exceptions (id,employee_id,exception_date,approved_start_time,approved_by) VALUES (?,?,?,?,?)',
       Object.values(x),
     );
-  await setting('standard_start', '00:00');
-  await setting('standard_end', at(minutes - 10));
+  const endOfDay = (workEnd) => useRules(om, { workStart: '00:00', workEnd });
+  await endOfDay(at(minutes - 10));
   const early = await timer();
   check(
     'nobody is reminded within 15 minutes of the end',
     early.body.checkoutReminders === 0,
     early.body,
   );
-  await setting('standard_end', at(minutes - 20));
+  await endOfDay(at(minutes - 20));
   const both = await Promise.all([timer(), timer()]);
   const told = async (who) =>
     (await rows('notifications', { employee_id: who.id })).filter((n) =>
@@ -259,8 +271,7 @@ else {
   );
   check('someone who started later is not reminded yet', (await told(bob)).length === 0);
   check('nobody who did not check in is reminded', (await told(boss)).length === 0);
-  await setting('standard_start', '09:00');
-  await setting('standard_end', '18:00');
+  await useRules(om, {});
 }
 
 // ---- Ask HR

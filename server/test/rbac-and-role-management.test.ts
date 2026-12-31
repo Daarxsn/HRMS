@@ -17,6 +17,9 @@ import {
 } from '../src/security.mts';
 import { internLeaveEntitlement, calculateTenureMonths, probationAfter } from '../src/policy.mts';
 import { assertNotOwnRequest, attendanceFrom, countedFrom, worksAs } from '../src/people.mts';
+import { STANDARD_RULES, type RuleBook } from '../src/rules.mts';
+
+const book: RuleBook = [{ from: '2000-01-01', rules: STANDARD_RULES }];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migration016 = fs.readFileSync(
@@ -26,6 +29,7 @@ const migration016 = fs.readFileSync(
 const adminStore = fs.readFileSync(path.resolve(here, '../src/store/admin-store.mts'), 'utf8');
 const adminRoutes = fs.readFileSync(path.resolve(here, '../src/routes/admin.mts'), 'utf8');
 const leaveRoutes = fs.readFileSync(path.resolve(here, '../src/routes/leave.mts'), 'utf8');
+const policySource = fs.readFileSync(path.resolve(here, '../src/policy.mts'), 'utf8');
 // Client UI lives in K2-style Next.js App Router modules under client/src/{app,components,lib}.
 const readUiTree = (dir: string): string =>
   fs
@@ -294,19 +298,19 @@ test('Intern Leave Policy: Accrual formula and Earned Leave restrictions', () =>
   const asOf = new Date('2026-10-26T12:00:00Z');
 
   // Month 0 (just joined today) -> 1 day minimum
-  assert.equal(internLeaveEntitlement('2026-10-26', asOf), 1);
+  assert.equal(internLeaveEntitlement('2026-10-26', book, asOf), 1);
 
   // 3 months tenure -> 4 days
-  assert.equal(internLeaveEntitlement('2026-07-26', asOf), 4);
+  assert.equal(internLeaveEntitlement('2026-07-26', book, asOf), 4);
 
   // 12+ months tenure -> capped at 12 days per year
-  assert.equal(internLeaveEntitlement('2025-01-01', asOf), 12);
-  assert.equal(internLeaveEntitlement('2024-01-01', asOf), 12);
+  assert.equal(internLeaveEntitlement('2025-01-01', book, asOf), 12);
+  assert.equal(internLeaveEntitlement('2024-01-01', book, asOf), 12);
 
   // Check leave route contracts for Interns
   assert.match(
-    leaveRoutes,
-    /isIntern \? 0 : (?:\()?Number\.isFinite\(policy\.leave_earned_entitlement\)/,
+    policySource,
+    /earnedEntitlement = input\.isIntern \? 0 : rulesOn/,
     'Intern earned entitlement must be 0',
   );
   assert.match(
@@ -398,6 +402,10 @@ test('Attendance counts from joining, or from the account when no date is record
     attendanceFrom({ joined_on: null, created_at: '2026-12-23 20:00:00' }),
     '2026-12-24',
   );
-  assert.equal(probationAfter('2025-02-10'), '2025-06-10');
-  assert.equal(probationAfter('2025-10-31'), '2026-02-28', 'never spills into the next month');
+  assert.equal(probationAfter('2025-02-10', book), '2025-06-10');
+  assert.equal(
+    probationAfter('2025-10-31', book),
+    '2026-02-28',
+    'never spills into the next month',
+  );
 });

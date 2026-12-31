@@ -1,10 +1,8 @@
 // WFH requests, the holiday calendar and private attachments on the Firestore backend. Needs the
 // emulator, a copy of the test data and an API started with DATA_BACKEND=firestore on port 3201.
-//   FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 node scripts/firestore-checks/workplace.mjs
-import { initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
-initializeApp({ projectId: 'demo-hrms' });
-const db = getFirestore();
+//   BACKEND=firestore API=http://127.0.0.1:3201/api FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 \
+//     node scripts/firestore-checks/workplace.mjs
+import { db, useRules } from './harness.mjs';
 const API = 'http://127.0.0.1:3201/api';
 let pass = 0,
   fail = 0;
@@ -44,14 +42,10 @@ for (const d of (await db.collection('_unique').where('table', '==', 'wfh_reques
 for (const c of ['leave_requests', 'attendance_records'])
   for (const d of (await db.collection(c).where('employee_id', '==', kabir.id).get()).docs)
     await d.ref.delete();
-await db
-  .collection('system_settings')
-  .doc('wfh_monthly_cap')
-  .set({ setting_key: 'wfh_monthly_cap', setting_value: '4' }, { merge: true });
-
 const k = await login('kabir.joshi@example.test');
 const m = await login('mira.desai@example.test');
 const admin = await login('om.admin@example.test');
+await useRules(admin, {});
 const wfh = (date, kind = 'PLANNED') =>
   call(k, 'POST', '/wfh', { date, kind, reason: 'Plumber visit at home' });
 
@@ -206,7 +200,7 @@ check(
 );
 
 // --- same day, under concurrency
-await db.collection('system_settings').doc('wfh_monthly_cap').update({ setting_value: '20' });
+await useRules(admin, { wfhPerMonth: 20 });
 const same = await Promise.all([0, 1, 2, 3, 4].map(() => wfh('2027-03-29').then((r) => r.status)));
 const onDay = (
   await db
@@ -300,7 +294,7 @@ check('an unknown file id is a 404', (await call(m, 'GET', '/files/not-a-real-id
 for (const id of ['chk-leave-full', 'chk-leave-half', 'chk-leave-att'])
   await db.collection('leave_requests').doc(id).delete();
 await db.collection('attendance_records').doc('chk-att').delete();
-await db.collection('system_settings').doc('wfh_monthly_cap').update({ setting_value: '4' });
+await useRules(admin, {});
 await kabir.ref.update({ wfh_enabled: 0 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

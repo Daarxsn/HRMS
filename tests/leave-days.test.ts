@@ -8,6 +8,9 @@ import {
 } from '../client/src/lib/leave-days';
 import { atWorkAt, clockLabel, shiftSpan } from '../client/src/lib/day-time';
 import { workingDaysInclusive } from '../server/src/policy.mts';
+import { STANDARD_RULES, type RuleBook } from '../server/src/rules.mts';
+
+const book: RuleBook = [{ from: '2000-01-01', rules: STANDARD_RULES }];
 
 const list: CalendarHoliday[] = [
   { date: '2027-01-14', name: 'Makar Sankranti', kind: 'FLOATING' },
@@ -27,7 +30,9 @@ describe('leave days in the calendar', () => {
     const fixed = new Set(['2027-01-26']);
     for (const start of daysBetween('2026-12-20', '2027-02-10'))
       for (const end of daysBetween(start, '2027-02-20'))
-        expect(countLeave(start, end, holidays)).toBe(workingDaysInclusive(start, end, fixed));
+        expect(countLeave(start, end, holidays)).toBe(
+          workingDaysInclusive(start, end, book, fixed),
+        );
   });
 
   it('gives nothing for dates that make no sense', () => {

@@ -8,9 +8,9 @@ import {
   createLeaveRequest,
   getBalanceData,
   getEncashment,
+  getCarryFromYear,
   getFixedHolidaysBetween,
   getJoinedOn,
-  getLeaveSettings,
   getPlannerBookings,
   isOwnAttachment,
   learningQuarterUsed,
@@ -24,12 +24,16 @@ import {
   withdrawLeaveRequest,
 } from '../store/leave-store.mts';
 import { audit, requireAuth, notify, notifyAdmins, requirePeople, isAdmin } from '../security.mts';
+import { days as inDays } from '../rule-words.mts';
+import { rulesOn } from '../rules.mts';
+import { ruleBook } from '../store/rules-store.mts';
 import { asyncRoute, dateSchema, idSchema, validate } from '../validate.mts';
 import {
   calculateTenureMonths,
   indiaDate,
   leaveBalanceSummary,
-  POLICY,
+  sickNoteProblem,
+  nationalHolidays,
   workingDaysInclusive,
 } from '../policy.mts';
 import { listHolidaysForYear } from '../store/workplace-store.mts';
@@ -113,14 +117,7 @@ export async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear 
   // forward and is already summed across years from carryFromDate.
   const parsedYear = Number(requestedYear);
   const year = Number.isInteger(parsedYear) && parsedYear > 1970 ? parsedYear : currentYear;
-  const policy = await getLeaveSettings(ctx);
-  const carryFromYear = Number.isInteger(policy.leave_el_carry_from_year)
-    ? policy.leave_el_carry_from_year
-    : POLICY.elCarryFromYear;
-  // 0 or an unset value means no ceiling, which is how this behaved before migration 018.
-  const maxCarryForward = Number.isFinite(policy.leave_el_max_carry_forward)
-    ? policy.leave_el_max_carry_forward
-    : 0;
+  const [book, carryFromYear] = await Promise.all([ruleBook(), getCarryFromYear(ctx)]);
   const carryFromDate = `${carryFromYear}-01-01`;
   const data = await getBalanceData(employee, year, carryFromDate, ctx);
   const { requests, earnedRows, casualRows, encashmentRows } = data;
@@ -131,21 +128,7 @@ export async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear 
   const sumByStatus = (rows: any[], status: string) =>
     Number(rows.find((row) => row.status === status)?.days || 0);
   const isIntern = worksAsIntern(userRows[0]);
-  // A NULL probation end date means no probation end date was configured, not
-  // that the employee is permanently ineligible for earned leave. In that case
-  // accrue from the employee's join date using the same completed-month rule.
-  // A NULL probation end date uses joining date as the accrual reference.
-  const baseCasualEntitlement = Number.isFinite(policy.leave_casual_sl_entitlement)
-    ? policy.leave_casual_sl_entitlement
-    : 8;
-  const earnedEntitlement = isIntern
-    ? 0
-    : Number.isFinite(policy.leave_earned_entitlement)
-      ? policy.leave_earned_entitlement
-      : 15;
-  const floatingEntitlement = Number.isFinite(policy.leave_floating_entitlement)
-    ? policy.leave_floating_entitlement
-    : 4;
+  // Without a probation end date, earned leave is counted from the joining date.
   const summary = leaveBalanceSummary({
     asOfDate: today,
     isIntern,
@@ -153,11 +136,9 @@ export async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear 
     probationEndDate: userRows[0]?.probation_end_date,
     employmentStatus: userRows[0]?.status,
     lastWorkingDate: userRows[0]?.last_working_date,
-    casualSlEntitlement: baseCasualEntitlement,
-    earnedEntitlement,
-    floatingEntitlement,
+    book,
+    year,
     carryFromYear,
-    maxCarryForward,
     openingBalance: Number(userRows[0]?.el_opening_balance || 0),
     yearUsage,
     casualSinceJoining: {
@@ -170,14 +151,15 @@ export async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear 
     encashmentPending: sumByStatus(encashmentRows as any[], 'PENDING'),
   });
   const { earned, casualSick, floating, learning } = summary;
+  const rules = rulesOn(book, today);
   const casualNote = isIntern
-    ? 'Intern leave accrues at 1 day per month worked (up to 12 days/year) and carries on into the next year.'
-    : 'Casual and sick leave share one 8-day annual balance.';
+    ? `Intern leave accrues at ${inDays(rules.internPerMonth)} per month worked (up to ${rules.internPerYear} days/year) and carries on into the next year.`
+    : `Casual and sick leave share one ${casualSick.entitlement}-day annual balance.`;
   const earnedNote = earned.reviewRequired
     ? 'HR review required: this employee is inactive but has no recorded last working date. The displayed accrual is provisional.'
     : isIntern
       ? 'Interns are not eligible for Earned Leave accrual.'
-      : `Accrues 1 day/month after probation, up to ${earnedEntitlement} days/year. Unused days carry forward.`;
+      : `Accrues ${inDays(rules.earnedPerMonth)}/month after probation, up to ${rules.earnedDays} days/year. Unused days carry forward.`;
   // Earned entry: accrued includes the opening balance, used includes encashed days.
   const pool = (type: string, label: string, p: typeof casualSick, note: string | null) => ({
     type,
@@ -209,7 +191,7 @@ export async function getLeaveBalances(employee, ctx: Ctx = null, requestedYear 
       'LEARNING',
       'Learning time off',
       learning,
-      'Up to 2 days per calendar quarter for professional development, courses, or certifications.',
+      `Up to ${inDays(rules.learningPerQuarter)} per calendar quarter for professional development, courses, or certifications.`,
     ),
   ];
 }
@@ -253,10 +235,11 @@ router.get(
     const from = day(1);
     const to = day(365);
     const years = [...new Set([from, to].map((date) => Number(date.slice(0, 4))))];
-    const [calendars, bookings, balances] = await Promise.all([
+    const [calendars, bookings, balances, book] = await Promise.all([
       Promise.all(years.map(listHolidaysForYear)),
       getPlannerBookings(req.user.id, from),
       Promise.all(years.map((year) => getLeaveBalances(req.user.id, null, year))),
+      ruleBook(),
     ]);
     const taken = new Map<string, string>();
     const blocked = new Set(bookings.otherDays);
@@ -273,6 +256,7 @@ router.get(
       return row && !row.reviewRequired ? Number(row.remaining) : 0;
     };
     const plan = planBreaks({
+      book,
       from,
       to,
       holidays: calendars.flat().map((h: any) => ({
@@ -349,17 +333,13 @@ router.post(
         ),
         { status: 400 },
       );
-    const holidaySet = new Set(await getFixedHolidaysBetween(input.startDate, input.endDate));
-    const holidayYear = Number(input.startDate.slice(0, 4));
-    for (const [month, day] of [
-      [1, 26],
-      [8, 15],
-      [10, 2],
-    ])
-      holidaySet.add(
-        `${holidayYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-      );
-    const workingDays = workingDaysInclusive(input.startDate, input.endDate, holidaySet);
+    const holidaySet = new Set<string>(
+      await getFixedHolidaysBetween(input.startDate, input.endDate),
+    );
+    const book = await ruleBook();
+    for (const { date } of nationalHolidays(Number(input.startDate.slice(0, 4)), book))
+      holidaySet.add(date);
+    const workingDays = workingDaysInclusive(input.startDate, input.endDate, book, holidaySet);
     if (workingDays < 1)
       throw Object.assign(new Error('The selected dates do not include a scheduled workday.'), {
         status: 400,
@@ -371,11 +351,10 @@ router.post(
           new Date(`${input.startDate}T12:00:00Z`).getTime()) /
           86400000,
       ) + 1;
-    if (input.type === 'SICK' && calendarDays >= 3 && !input.attachmentId)
-      throw Object.assign(
-        new Error('A doctor’s note is required for sick leave of three or more consecutive days.'),
-        { status: 400 },
-      );
+    const rules = rulesOn(book, input.startDate);
+    const noteMissing =
+      input.type === 'SICK' && !input.attachmentId && sickNoteProblem(calendarDays, rules);
+    if (noteMissing) throw Object.assign(new Error(noteMissing), { status: 400 });
     if (input.attachmentId) {
       const owned = await isOwnAttachment(input.attachmentId, req.user.id);
       if (!owned)
@@ -413,39 +392,39 @@ router.post(
         }
         if (input.type === 'LEARNING') {
           const usedQuarterDays = await learningQuarterUsed(req.user.id, input.startDate, ctx);
-          if (usedQuarterDays + days > 2) {
+          if (usedQuarterDays + days > rules.learningPerQuarter) {
             throw Object.assign(
               new Error(
-                `Learning Time Off is capped at 2 days per calendar quarter. You have already used or requested ${usedQuarterDays} day(s) this quarter.`,
+                `Learning Time Off is capped at ${inDays(rules.learningPerQuarter)} per calendar quarter. You have already used or requested ${usedQuarterDays} day(s) this quarter.`,
               ),
               { status: 400 },
             );
           }
-        } else {
-          const balances = await getLeaveBalances(
-            req.user.id,
-            ctx,
-            Number(input.startDate.slice(0, 4)),
-          );
-          const balanceType =
-            input.type === 'CASUAL' || input.type === 'SICK' ? 'CASUAL' : input.type;
-          const balance = balances.find((item) => item.type === balanceType);
-          const balanceLabel = input.type === 'SICK' ? 'Sick leave' : balance?.label || 'leave';
-          if (input.type === 'EARNED' && balance?.reviewRequired)
-            throw Object.assign(
-              new Error(
-                'Earned-leave accrual needs HR review because this employee is inactive and no last working date is recorded.',
-              ),
-              { status: 409 },
-            );
-          if (!balance || days > balance.remaining)
-            throw Object.assign(
-              new Error(
-                `This request exceeds your available ${balanceLabel} balance (${balance?.remaining || 0} day(s)).`,
-              ),
-              { status: 400 },
-            );
         }
+        // The yearly total is checked for every kind of leave, learning included.
+        const balances = await getLeaveBalances(
+          req.user.id,
+          ctx,
+          Number(input.startDate.slice(0, 4)),
+        );
+        const balanceType =
+          input.type === 'CASUAL' || input.type === 'SICK' ? 'CASUAL' : input.type;
+        const balance = balances.find((item) => item.type === balanceType);
+        const balanceLabel = input.type === 'SICK' ? 'Sick leave' : balance?.label || 'leave';
+        if (input.type === 'EARNED' && balance?.reviewRequired)
+          throw Object.assign(
+            new Error(
+              'Earned-leave accrual needs HR review because this employee is inactive and no last working date is recorded.',
+            ),
+            { status: 409 },
+          );
+        if (!balance || days > balance.remaining)
+          throw Object.assign(
+            new Error(
+              `This request exceeds your available ${balanceLabel} balance (${balance?.remaining || 0} day(s)).`,
+            ),
+            { status: 400 },
+          );
       },
     );
     await audit({
@@ -516,15 +495,16 @@ router.get(
     const pendingDays = await pendingEncashmentDays(req.user.id);
     // The EARNED balance already nets out pending encashments, so what is left is encashable.
     const maxEncashableDays = Math.max(0, Math.floor(earned?.remaining || 0));
+    const minimumTenureMonths = rulesOn(await ruleBook(), indiaDate()).encashAfterMonths;
     const earnedBalance = (earned?.remaining || 0) + pendingDays;
-    const isEligible = tenureMonths >= 12 && maxEncashableDays >= 1;
+    const isEligible = tenureMonths >= minimumTenureMonths && maxEncashableDays >= 1;
     res.json({
       isEligible,
       tenureMonths,
       earnedBalance,
       pendingDays,
       maxEncashableDays,
-      minimumTenureMonths: 12,
+      minimumTenureMonths,
     });
   }),
 );
@@ -542,10 +522,11 @@ router.post(
     );
 
     const tenureMonths = calculateTenureMonths(await getJoinedOn(req.user.id));
-    if (tenureMonths < 12) {
+    const { encashAfterMonths } = rulesOn(await ruleBook(), indiaDate());
+    if (tenureMonths < encashAfterMonths) {
       throw Object.assign(
         new Error(
-          `Leave encashment requires a minimum of 12 months continuous service at ${company.name}.`,
+          `Leave encashment requires a minimum of ${encashAfterMonths} months continuous service at ${company.name}.`,
         ),
         { status: 400 },
       );

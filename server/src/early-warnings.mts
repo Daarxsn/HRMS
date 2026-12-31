@@ -2,6 +2,7 @@
 // approved leave that is already recorded; nothing new is collected and nothing is stored.
 import { indiaDate, isScheduledWorkday, netWorkedMinutes } from './policy.mts';
 import { countedFrom } from './people.mts';
+import { rulesOn, type RuleBook } from './rules.mts';
 
 export const NO_DAY_OFF_DAYS = 90;
 export const LONG_DAYS_WINDOW = 14;
@@ -33,7 +34,7 @@ export function earlyWarnings(input: {
   holidays: string[];
   /** The setting attendance_starts_on. */
   startsOn: string | null;
-  lunchMinutes: number;
+  book: RuleBook;
 }): EarlyWarning[] {
   const { today } = input;
   const from = warningsFrom(today);
@@ -42,7 +43,7 @@ export function earlyWarnings(input: {
   const workdays: string[] = [];
   for (let n = NO_DAY_OFF_DAYS; n >= 1; n--) {
     const date = daysBefore(today, n);
-    if (isScheduledWorkday(date, holidays)) workdays.push(date);
+    if (isScheduledWorkday(date, input.book, holidays)) workdays.push(date);
   }
   return input.people.flatMap((person) => {
     const mine = input.records.filter((r) => r.employee_id === person.id && r.check_in_at);
@@ -61,7 +62,11 @@ export function earlyWarnings(input: {
         day(r.attendance_date) >= longFrom &&
         day(r.attendance_date) <= today &&
         r.check_out_at &&
-        netWorkedMinutes(r.check_in_at, r.check_out_at, input.lunchMinutes) > LONG_DAY_MINUTES,
+        netWorkedMinutes(
+          r.check_in_at,
+          r.check_out_at,
+          rulesOn(input.book, day(r.attendance_date)).lunchMinutes,
+        ) > LONG_DAY_MINUTES,
     ).length;
     const tooLong = longDays >= LONG_DAYS_LIMIT;
     return noDayOff || tooLong

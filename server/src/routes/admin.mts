@@ -29,8 +29,8 @@ import {
   netWorkedMinutes,
   normalizeClientIp,
   parseOfficeNetworkIps,
-  POLICY,
   probationAfter,
+  nationalHolidays,
   needsLateReview,
   statusWithoutCheckIn,
   summarizeAttendance,
@@ -83,6 +83,9 @@ import { getProfilePhoto, swapProfilePhoto } from '../store/account-store.mts';
 import { countPendingOutbox, listFailedOutbox } from '../store/email-store.mts';
 import { getClosing } from '../store/month-store.mts';
 import { getSetting } from '../store/workplace-store.mts';
+import { getCarryFromYear } from '../store/leave-store.mts';
+import { ruleBook } from '../store/rules-store.mts';
+import { rulesOn } from '../rules.mts';
 import { monthBefore } from '../months.mts';
 import { getLeaveBalances } from './leave.mts';
 import { company, serviceName } from '../company.mts';
@@ -169,42 +172,35 @@ async function effectiveAttendance(from, to, preloaded?: any) {
       status: 400,
     });
   }
-  const [data, startsOn] = await Promise.all([
+  const [data, startsOn, book] = await Promise.all([
     preloaded || getAttendanceData(from, to),
     getSetting('attendance_starts_on'),
+    ruleBook(),
   ]);
   const { records, people, leaves, wfh, customHolidays, scheduleExceptions } = data;
   const firstDay = new Map<string, string | null>(
     people.map((person) => [person.id, countedFrom(person.joined_on, startsOn)]),
   );
-  const holidays = new Set(customHolidays.map((x) => x.date));
-  for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++)
-    for (const [month, day] of [
-      [1, 26],
-      [8, 15],
-      [10, 2],
-    ])
-      holidays.add(`${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+  const holidays = new Set<string>(customHolidays.map((x) => x.date));
   const result: any[] = [...records];
   const present = new Set(
     records.map((r) => `${r.employee_id}:${String(r.attendance_date).slice(0, 10)}`),
   );
-  const approvedStartByEmployeeDate = new Map(
+  const approvedStartByEmployeeDate = new Map<string, string>(
     scheduleExceptions.map((x) => [`${x.employee_id}:${x.exception_date}`, x.approved_start_time]),
   );
   const today = indiaDate();
   const currentTime = indiaTime().slice(0, 5);
   for (let d = new Date(fromDate); d <= toDate; d.setUTCDate(d.getUTCDate() + 1)) {
     const date = d.toISOString().slice(0, 10);
-    // Sundays are not scheduled workdays, so they must never synthesise an ABSENT row.
-    if (date > today || !isScheduledWorkday(date, holidays)) continue;
+    // Days off are not scheduled workdays, so they must never synthesise an ABSENT row.
+    if (date > today || !isScheduledWorkday(date, book, holidays)) continue;
     const isPast = date < today;
     for (const person of people) {
       if (date < (firstDay.get(person.id) || '') || present.has(`${person.id}:${date}`)) continue;
-      const scheduledStart =
-        approvedStartByEmployeeDate.get(`${person.id}:${date}`) || POLICY.standardStart;
+      const approvedStart = approvedStartByEmployeeDate.get(`${person.id}:${date}`);
       const absenceCutoff =
-        isPast || hasPassedAbsenceCutoff(String(currentTime), String(scheduledStart));
+        isPast || hasPassedAbsenceCutoff(currentTime, approvedStart, rulesOn(book, date));
       const onLeave = leaves.some(
         (item) =>
           item.employee_id === person.id && item.start_date <= date && item.end_date >= date,
@@ -275,9 +271,9 @@ router.get(
     // not on every refresh. If they fail, the overview still loads.
     const wantsWarnings = req.query.warnings === '1';
     const lastMonth = monthBefore(today.slice(0, 7));
-    const [data, configuredLunch, warningData, startsOn, closing] = await Promise.all([
+    const [data, book, warningData, startsOn, closing] = await Promise.all([
       getDashboardData(today),
-      getSetting('fixed_lunch_minutes'),
+      ruleBook(),
       wantsWarnings
         ? getWarningData(warningsFrom(today), today).catch((error) => {
             console.error(
@@ -292,19 +288,16 @@ router.get(
       wantsWarnings ? getSetting('attendance_starts_on') : null,
       wantsWarnings ? getClosing(lastMonth) : null,
     ]);
-    const lunch = Number(configuredLunch || POLICY.fixedLunchMinutes);
     const effectiveToday = await effectiveAttendance(today, today, data.attendance);
-    const year = today.slice(0, 4);
-    const nationalNames = new Map([
-      [year + '-01-26', 'Republic Day'],
-      [year + '-08-15', 'Independence Day'],
-      [year + '-10-02', 'Gandhi Jayanti'],
-    ]);
     const officeHoliday = !isAttendanceAllowed(
       today,
+      book,
       new Set(data.holidayName !== null ? [today] : []),
     );
-    const holidayName = data.holidayName || nationalNames.get(today) || '';
+    const holidayName =
+      data.holidayName ||
+      nationalHolidays(Number(today.slice(0, 4)), book).find(({ date }) => date === today)?.name ||
+      '';
     const absenceCount = effectiveToday.filter((row) => row.status === 'ABSENT').length;
     const leaveCount = effectiveToday.filter((row) => row.status === 'ON_LEAVE').length;
     const attendanceMap = new Map(effectiveToday.map((row) => [row.employee_id, row]));
@@ -325,7 +318,7 @@ router.get(
         title: person.title,
         worked_minutes:
           row?.check_in_at && row?.check_out_at
-            ? netWorkedMinutes(row.check_in_at, row.check_out_at, lunch)
+            ? netWorkedMinutes(row.check_in_at, row.check_out_at, rulesOn(book, today).lunchMinutes)
             : null,
       };
     });
@@ -368,7 +361,7 @@ router.get(
               today,
               people: data.attendance.people,
               startsOn,
-              lunchMinutes: lunch,
+              book,
               ...warningData,
             }),
           }
@@ -553,7 +546,7 @@ router.post(
     const id = crypto.randomUUID();
     const role = input.userType;
     const joined = input.joinedOn || indiaDate();
-    const probation = input.probationEndDate ?? probationAfter(joined);
+    const probation = input.probationEndDate ?? probationAfter(joined, await ruleBook());
     await createEmployee({
       id,
       code: input.employeeCode,
@@ -992,6 +985,7 @@ router.post(
     let employeeId = null;
     let recordDate = null;
     let itemRecord: any = null;
+    const book = await ruleBook();
     await withPendingRequest(kind as RequestKind, req.params.id, async (request) => {
       const { item } = request;
       assertNotOwnRequest(item.employee_id, req.user.id);
@@ -1097,7 +1091,6 @@ router.post(
           );
         const existing = await request.attendanceOn(item.attendance_date);
         const approvedStart = await request.approvedStartOn(item.attendance_date);
-        const lateThreshold = await request.setting('late_threshold');
 
         // DATETIME columns arrive as 'YYYY-MM-DD HH:MM:SS' under dateStrings, which V8 would
         // parse in the server's local zone; pin them to UTC the way policy.mts does.
@@ -1132,17 +1125,13 @@ router.post(
             new Error('Check-out must be after check-in. Please verify the timestamps.'),
             { status: 400 },
           );
-        const status = attendanceStatus(
-          checkIn,
-          approvedStart,
-          String(lateThreshold || POLICY.lateThreshold),
-        );
         // A corrected arrival is judged on its new time. A decision already made about the same
         // time stands, so fixing only the check-out does not reopen it.
         const date = String(item.attendance_date).slice(0, 10);
+        const status = attendanceStatus(checkIn, approvedStart, rulesOn(book, date));
         const minute = (value: Date | null) => value && Math.floor(value.getTime() / 60000);
         const lateReview =
-          !needsLateReview({ date, checkIn, status, approvedStart }) ||
+          !needsLateReview({ date, checkIn, status, approvedStart }, book) ||
           date < String((await request.setting('attendance_starts_on')) || '') ||
           (await request.hasMorningLeave(date))
             ? null
@@ -1427,20 +1416,11 @@ async function leaveAttendanceSummary(
     });
   const includeInactive = ['1', 'true'].includes(String(filters.includeInactive));
   const year = today.slice(0, 4);
-  const settings = Object.fromEntries(
-    (await listSettings()).map((r) => [r.setting_key, r.setting_value]),
-  );
-  const setting = (key: string) => {
-    const value = Number(settings[key]);
-    return settings[key] !== undefined && Number.isFinite(value) ? value : undefined;
-  };
-  const carryFromYear = Number.isInteger(setting('leave_el_carry_from_year'))
-    ? Number(setting('leave_el_carry_from_year'))
-    : POLICY.elCarryFromYear;
-  // 0 or an unset value means no ceiling, which is how this behaved before migration 018.
-  const maxCarryForward = Number.isFinite(setting('leave_el_max_carry_forward'))
-    ? Number(setting('leave_el_max_carry_forward'))
-    : 0;
+  const [book, startsOn, carryFromYear] = await Promise.all([
+    ruleBook(),
+    getSetting('attendance_starts_on'),
+    getCarryFromYear(),
+  ]);
   const carryFrom = `${carryFromYear}-01-01`;
   const { people, yearUsage, earnedUsage, casualUsage, encashments, records, leaves, holidayRows } =
     await getLeaveSummaryData({ from, to, year, carryFrom, employeeId, includeInactive });
@@ -1474,11 +1454,8 @@ async function leaveAttendanceSummary(
       probationEndDate: person.probation_end_date,
       employmentStatus: person.status,
       lastWorkingDate: person.last_working_date,
-      casualSlEntitlement: setting('leave_casual_sl_entitlement'),
-      earnedEntitlement: setting('leave_earned_entitlement'),
-      floatingEntitlement: setting('leave_floating_entitlement'),
+      book,
       carryFromYear,
-      maxCarryForward,
       openingBalance: Number(person.el_opening_balance || 0),
       yearUsage: usage,
       casualSinceJoining: {
@@ -1507,7 +1484,7 @@ async function leaveAttendanceSummary(
         from,
         to,
         today,
-        joinedOn: countedFrom(person.attendance_from, settings.attendance_starts_on),
+        joinedOn: countedFrom(person.attendance_from, startsOn),
         lastWorkingDate: person.status === 'INACTIVE' ? person.last_working_date : null,
         holidays,
         records: (recordsBy.get(person.id) ?? []).map((r) => ({
@@ -1523,7 +1500,7 @@ async function leaveAttendanceSummary(
           endDate: r.end_date,
           halfDay: r.half_day,
         })),
-        lunchMinutes: setting('fixed_lunch_minutes'),
+        book,
       }),
     };
   });
@@ -1595,8 +1572,7 @@ router.get(
     const to = String(req.query.to || indiaDate());
     if (!dateSchema.safeParse(from).success || !dateSchema.safeParse(to).success || from > to)
       throw Object.assign(new Error('Choose a valid date range.'), { status: 400 });
-    const rows = await effectiveAttendance(from, to);
-    const lunch = Number((await getSetting('fixed_lunch_minutes')) || POLICY.fixedLunchMinutes);
+    const [rows, book] = await Promise.all([effectiveAttendance(from, to), ruleBook()]);
     const columns = [
       'employee_code',
       'full_name',
@@ -1630,7 +1606,11 @@ router.get(
           r.check_in_method,
           r.check_out_method,
           r.check_in_at && r.check_out_at
-            ? netWorkedMinutes(r.check_in_at, r.check_out_at, lunch)
+            ? netWorkedMinutes(
+                r.check_in_at,
+                r.check_out_at,
+                rulesOn(book, String(r.attendance_date).slice(0, 10)).lunchMinutes,
+              )
             : null,
           r.check_in_distance_m,
           r.check_in_accuracy_m,

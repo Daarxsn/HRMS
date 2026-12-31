@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planBreaks, type PlannerInput } from '../src/leave-planner.mts';
 import { earlyWarnings, warningsFrom } from '../src/early-warnings.mts';
+import { STANDARD_RULES, type RuleBook } from '../src/rules.mts';
+
+const book: RuleBook = [{ from: '2000-01-01', rules: STANDARD_RULES }];
 
 const plan = (more: Partial<PlannerInput> = {}) =>
   planBreaks({
+    book,
     from: '2027-01-01',
     to: '2027-12-31',
     holidays: [],
@@ -159,7 +163,7 @@ const warn = (more = {}) =>
     leaves: [],
     holidays: [],
     startsOn: '2026-12-24',
-    lunchMinutes: 30,
+    book,
     ...more,
   });
 

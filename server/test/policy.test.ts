@@ -15,39 +15,66 @@ import {
   parseOfficeNetworkIps,
   workingDaysInclusive,
 } from '../src/policy.mts';
+import { STANDARD_RULES, type RuleBook } from '../src/rules.mts';
+
+const book: RuleBook = [{ from: '2000-01-01', rules: STANDARD_RULES }];
 
 test('9:29:59 AM is on time; 9:30:00 AM is late in Pune time', () => {
-  assert.equal(attendanceStatus(new Date('2026-10-02T03:59:59Z')), 'ON_TIME');
-  assert.equal(attendanceStatus(new Date('2026-10-02T04:00:00Z')), 'LATE_ENTRY');
+  assert.equal(attendanceStatus(new Date('2026-10-02T03:59:59Z'), null, STANDARD_RULES), 'ON_TIME');
+  assert.equal(
+    attendanceStatus(new Date('2026-10-02T04:00:00Z'), null, STANDARD_RULES),
+    'LATE_ENTRY',
+  );
 });
 
 test('a configurable late threshold is respected when no flex start is approved', () => {
-  assert.equal(attendanceStatus(new Date('2026-10-02T03:59:59Z'), null, '09:30'), 'ON_TIME');
-  assert.equal(attendanceStatus(new Date('2026-10-02T04:00:00Z'), null, '09:30'), 'LATE_ENTRY');
-  assert.equal(attendanceStatus(new Date('2026-10-02T04:59:59Z'), null, '10:30'), 'ON_TIME');
-  assert.equal(attendanceStatus(new Date('2026-10-02T05:00:00Z'), null, '10:30'), 'LATE_ENTRY');
+  assert.equal(attendanceStatus(new Date('2026-10-02T03:59:59Z'), null, STANDARD_RULES), 'ON_TIME');
+  assert.equal(
+    attendanceStatus(new Date('2026-10-02T04:00:00Z'), null, STANDARD_RULES),
+    'LATE_ENTRY',
+  );
+  assert.equal(
+    attendanceStatus(new Date('2026-10-02T04:59:59Z'), null, {
+      ...STANDARD_RULES,
+      lateFrom: '10:30',
+    }),
+    'ON_TIME',
+  );
+  assert.equal(
+    attendanceStatus(new Date('2026-10-02T05:00:00Z'), null, {
+      ...STANDARD_RULES,
+      lateFrom: '10:30',
+    }),
+    'LATE_ENTRY',
+  );
 });
 
 test('an approved 10:30 AM flex start is respected to the minute and second', () => {
-  assert.equal(attendanceStatus(new Date('2026-10-02T05:00:00Z'), '10:30:00'), 'ON_TIME');
-  assert.equal(attendanceStatus(new Date('2026-10-02T05:00:01Z'), '10:30:00'), 'LATE_ENTRY');
+  assert.equal(
+    attendanceStatus(new Date('2026-10-02T05:00:00Z'), '10:30:00', STANDARD_RULES),
+    'ON_TIME',
+  );
+  assert.equal(
+    attendanceStatus(new Date('2026-10-02T05:00:01Z'), '10:30:00', STANDARD_RULES),
+    'LATE_ENTRY',
+  );
 });
 
 test('absence cutoff follows scheduled start plus a 90-minute grace window', () => {
-  assert.equal(hasPassedAbsenceCutoff('10:29:59', '09:00'), false);
-  assert.equal(hasPassedAbsenceCutoff('10:30:00', '09:00'), false);
-  assert.equal(hasPassedAbsenceCutoff('10:30:01', '09:00'), true);
-  assert.equal(hasPassedAbsenceCutoff('11:59:59', '10:30'), false);
-  assert.equal(hasPassedAbsenceCutoff('12:00:01', '10:30'), true);
-  assert.equal(hasPassedAbsenceCutoff('10:30:01', null), true);
+  assert.equal(hasPassedAbsenceCutoff('10:29:59', '09:00', STANDARD_RULES), false);
+  assert.equal(hasPassedAbsenceCutoff('10:30:00', '09:00', STANDARD_RULES), false);
+  assert.equal(hasPassedAbsenceCutoff('10:30:01', '09:00', STANDARD_RULES), true);
+  assert.equal(hasPassedAbsenceCutoff('11:59:59', '10:30', STANDARD_RULES), false);
+  assert.equal(hasPassedAbsenceCutoff('12:00:01', '10:30', STANDARD_RULES), true);
+  assert.equal(hasPassedAbsenceCutoff('10:30:01', null, STANDARD_RULES), true);
 });
 
 test('earned leave accrual handles probation, null probation and joining dates', () => {
-  assert.equal(earnedLeaveAccrual('2026-10-21', '2025-01-10', '2026-04-15', 15), 5);
-  assert.equal(earnedLeaveAccrual('2026-10-21', '2026-01-10', null, 15), 8);
-  assert.equal(earnedLeaveAccrual('2026-10-21', '2026-10-01', null, 15), 0);
-  assert.equal(earnedLeaveAccrual('2026-10-21', '2026-12-01', null, 15), 0);
-  assert.equal(earnedLeaveAccrual('2026-10-31', '2025-01-10', '2024-12-31', 15), 10);
+  assert.equal(earnedLeaveAccrual('2026-10-21', '2025-01-10', '2026-04-15', book), 5);
+  assert.equal(earnedLeaveAccrual('2026-10-21', '2026-01-10', null, book), 8);
+  assert.equal(earnedLeaveAccrual('2026-10-21', '2026-10-01', null, book), 0);
+  assert.equal(earnedLeaveAccrual('2026-10-21', '2026-12-01', null, book), 0);
+  assert.equal(earnedLeaveAccrual('2026-10-31', '2025-01-10', '2024-12-31', book), 10);
 });
 
 test('earned accrual respects employment status and a documented last working date', () => {
@@ -57,7 +84,7 @@ test('earned accrual respects employment status and a documented last working da
     '2026-04-15',
     'ACTIVE',
     '2026-06-15',
-    15,
+    book,
   );
   assert.equal(active.accrued, 5);
   assert.equal(active.reviewRequired, false);
@@ -67,7 +94,7 @@ test('earned accrual respects employment status and a documented last working da
     '2026-04-15',
     'INACTIVE',
     '2026-06-15',
-    15,
+    book,
   );
   assert.equal(inactiveWithDate.accrued, 1);
   assert.equal(inactiveWithDate.accrualAsOf, '2026-06-15');
@@ -78,7 +105,7 @@ test('earned accrual respects employment status and a documented last working da
     '2026-04-15',
     'INACTIVE',
     null,
-    15,
+    book,
   );
   assert.equal(inactiveWithoutDate.accrued, 5);
   assert.equal(inactiveWithoutDate.reviewRequired, true);
@@ -86,8 +113,8 @@ test('earned accrual respects employment status and a documented last working da
 });
 
 test('short shifts are not rejected and net minutes never go below zero', () => {
-  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 03:40:00'), 0);
-  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 04:10:00'), 10);
+  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 03:40:00', 30), 0);
+  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 04:10:00', 30), 10);
 });
 
 test('the Pune geofence measures metres from the configured office point', () => {
@@ -98,31 +125,35 @@ test('the Pune geofence measures metres from the configured office point', () =>
 });
 
 test('the work week counts Monday through Saturday and excludes Sunday and listed holidays', () => {
-  assert.equal(workingDaysInclusive('2026-10-02', '2026-10-04'), 2);
-  assert.equal(workingDaysInclusive('2026-10-02', '2026-10-04', new Set(['2026-10-02'])), 1);
+  assert.equal(workingDaysInclusive('2026-10-02', '2026-10-04', book), 2);
+  assert.equal(workingDaysInclusive('2026-10-02', '2026-10-04', book, new Set(['2026-10-02'])), 1);
 });
 
 test('Sunday, national holidays and company holidays are not scheduled attendance days', () => {
-  assert.equal(isScheduledWorkday('2026-10-03'), true);
-  assert.equal(isScheduledWorkday('2026-10-04'), false);
-  assert.equal(isScheduledWorkday('2026-10-02'), false);
-  assert.equal(isScheduledWorkday('2026-10-03', new Set(['2026-10-03'])), false);
+  assert.equal(isScheduledWorkday('2026-10-03', book), true);
+  assert.equal(isScheduledWorkday('2026-10-04', book), false);
+  assert.equal(isScheduledWorkday('2026-10-02', book), false);
+  assert.equal(isScheduledWorkday('2026-10-03', book, new Set(['2026-10-03'])), false);
 });
 
 test('attendance is allowed on floating-holiday dates and Sundays but blocked on fixed holidays', () => {
   assert.equal(
-    isAttendanceAllowed('2026-10-20'),
+    isAttendanceAllowed('2026-10-20', book),
     true,
     'Dussehra is a floating holiday and is not part of the fixed-holiday set.',
   );
-  assert.equal(isAttendanceAllowed('2026-10-04'), true, 'Sunday is not an attendance restriction.');
   assert.equal(
-    isAttendanceAllowed('2026-10-03', new Set(['2026-10-03'])),
+    isAttendanceAllowed('2026-10-04', book),
+    true,
+    'Sunday is not an attendance restriction.',
+  );
+  assert.equal(
+    isAttendanceAllowed('2026-10-03', book, new Set(['2026-10-03'])),
     false,
     'A fixed company holiday blocks attendance.',
   );
   assert.equal(
-    isAttendanceAllowed('2026-10-02'),
+    isAttendanceAllowed('2026-10-02', book),
     false,
     'A fixed national holiday blocks attendance.',
   );
@@ -134,9 +165,9 @@ test('work duration accepts an administrator-configured lunch duration', () => {
 });
 
 test('work duration always deducts the fixed 30-minute lunch and never goes below zero', () => {
-  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 12:30:00'), 510);
-  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 11:30:00'), 450);
-  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 03:50:00'), 0);
+  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 12:30:00', 30), 510);
+  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 11:30:00', 30), 450);
+  assert.equal(netWorkedMinutes('2026-10-02 03:30:00', '2026-10-02 03:50:00', 30), 0);
 });
 
 test('office network verification accepts configured IPs and rejects external networks', () => {

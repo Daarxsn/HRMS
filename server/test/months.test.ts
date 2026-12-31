@@ -12,6 +12,9 @@ import {
   totalsKey,
   type MonthData,
 } from '../src/months.mts';
+import { STANDARD_RULES, type RuleBook } from '../src/rules.mts';
+
+const book: RuleBook = [{ from: '2000-01-01', rules: STANDARD_RULES }];
 
 test('months: ranges, names and neighbours', () => {
   assert.deepEqual(monthRange('2027-02'), { from: '2027-02-01', to: '2027-02-28' });
@@ -52,7 +55,6 @@ const month = (more: Partial<MonthData> = {}): MonthData => ({
   lastWorking: new Map(),
   confirmations: [],
   startsOn: '2026-12-24',
-  lunchMinutes: null,
   ...more,
 });
 
@@ -78,6 +80,7 @@ test('a month: present, leave and absent add up to the working days', () => {
       ],
     }),
     '2027-02-01',
+    book,
   );
   const t = people[0].totals;
   assert.equal(t.workingDays, 24);
@@ -90,7 +93,7 @@ test('a month: present, leave and absent add up to the working days', () => {
 });
 
 test('a month is counted only from the day attendance began here', () => {
-  const { people } = buildMonth('2026-12', month(), '2027-01-02');
+  const { people } = buildMonth('2026-12', month(), '2027-01-02', book);
   // 24, 25, 26, 28, 29, 30 and 31 December.
   assert.equal(people[0].totals.workingDays, 7);
   assert.equal(people[0].note, 'Counted from 24 Dec 2026');
@@ -114,6 +117,7 @@ test('people who left are kept for the part of the month they worked', () => {
       ]),
     }),
     '2027-02-01',
+    book,
   );
   assert.deepEqual(
     built.people.map((p) => p.employeeId),
@@ -125,15 +129,16 @@ test('people who left are kept for the part of the month they worked', () => {
 });
 
 test('a confirmation stops counting when the figures behind it change', () => {
-  const before = buildMonth('2027-01', month(), '2027-02-01').people[0];
+  const before = buildMonth('2027-01', month(), '2027-02-01', book).people[0];
   assert.equal(before.confirmation, 'WAITING');
   const confirmations = [
     { employee_id: '1', totals: totalsKey(before.totals), confirmed_at: '2027-02-01 05:00:00' },
   ];
-  const same = buildMonth('2027-01', month({ confirmations }), '2027-02-01').people[0];
+  const same = buildMonth('2027-01', month({ confirmations }), '2027-02-01', book).people[0];
   assert.equal(same.confirmation, 'CONFIRMED');
   const records = [worked('1', '2027-01-01')];
-  const after = buildMonth('2027-01', month({ confirmations, records }), '2027-02-01').people[0];
+  const after = buildMonth('2027-01', month({ confirmations, records }), '2027-02-01', book)
+    .people[0];
   assert.equal(after.confirmation, 'CHANGED');
 });
 
@@ -148,6 +153,7 @@ test('what is still waiting for a decision is listed by day', () => {
       ],
     }),
     '2027-02-01',
+    book,
   );
   assert.deepEqual(
     decisions.map((d) => [d.kind, d.date]),
@@ -189,6 +195,7 @@ test('the payroll sheet cannot run a formula', () => {
     '2027-01',
     month({ people: [person('1', { full_name: '=HYPERLINK("x")' })] }),
     '2027-02-01',
+    book,
   ).people;
   const [head, row] = payrollCsv('2027-01', people).slice(1).split('\r\n');
   assert.equal(head.split(',').length, 15);

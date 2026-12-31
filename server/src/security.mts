@@ -102,7 +102,9 @@ export function accessFor(user: any) {
             'employee_documents',
             'profile',
             'notifications',
-            ...(superAdmin ? ['office_settings', 'company_rules', 'audit_trail', 'role_management_super'] : []),
+            ...(superAdmin
+              ? ['office_settings', 'company_rules', 'audit_trail', 'role_management_super']
+              : []),
             ...(staffKind ? ['attendance', 'leave', 'work_from_home', 'temporary_exit'] : []),
           ]
         : [

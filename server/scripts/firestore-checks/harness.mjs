@@ -2,6 +2,8 @@
 //   MySQL:     BACKEND=mysql API=http://127.0.0.1:3301/api DB_NAME=falchion_admin_check DB_PORT=3400 …
 //   Firestore: BACKEND=firestore API=http://127.0.0.1:3201/api FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 …
 // The checks create people and requests, so any MySQL database but a scratch copy is refused.
+import { STANDARD_RULES } from '../../src/rules.mts';
+
 export const BACKEND = process.env.BACKEND;
 export const API = process.env.API;
 const host = process.env.DB_HOST || '127.0.0.1';
@@ -76,6 +78,32 @@ export const call = async (cookie, method, path, body) => {
     body: type.includes('json') ? await r.json().catch(() => ({})) : await r.arrayBuffer(),
   };
 };
+/**
+ * Changes the company's rules at once, which the app itself refuses to do. The last two calls are
+ * there because saving and removing a change makes the API read the rules again.
+ */
+export async function useRules(superAdmin, change) {
+  const from = '2000-01-02';
+  const rules = { ...STANDARD_RULES, ...change };
+  const version = { effective_from: from, created_by: null, created_at: '2026-01-01 00:00:00' };
+  if (db)
+    await db
+      .collection('company_rules')
+      .doc(from)
+      .set({ ...version, rules });
+  else
+    await sql.query('REPLACE INTO company_rules SET ?', {
+      ...version,
+      rules: JSON.stringify(rules),
+    });
+  const later = await call(superAdmin, 'PUT', '/rules', {
+    from: '2099-01-01',
+    rules: STANDARD_RULES,
+  });
+  const undone = await call(superAdmin, 'DELETE', '/rules/2099-01-01');
+  if (later.status !== 200 || undone.status !== 200)
+    throw new Error(`rules: ${later.status} ${undone.status} ${JSON.stringify(later.body)}`);
+}
 export const statuses = (list) => list.map((r) => r.status).sort();
 
 export async function finish() {

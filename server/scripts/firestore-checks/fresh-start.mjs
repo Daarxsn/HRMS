@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { rows, row, patchRow, check, login, call, finish } from './harness.mjs';
 import { leaveBalanceSummary } from '../../src/policy.mts';
+import { STANDARD_RULES } from '../../src/rules.mts';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fresh-start-'));
 const HEAD =
@@ -195,7 +196,7 @@ const earned = (asOfDate) =>
       (settings.find((s) => s.setting_key === 'leave_el_carry_from_year') || {}).setting_value,
     ),
     openingBalance: Number(asha.el_opening_balance),
-    maxCarryForward: 30,
+    book: [{ from: '2000-01-01', rules: STANDARD_RULES }],
     yearUsage: {},
     earnedUsed: 0,
     earnedPending: 0,

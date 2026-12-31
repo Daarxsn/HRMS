@@ -48,6 +48,7 @@ import {
   type Payslip,
 } from '../store/month-store.mts';
 import { getEmployeeById } from '../store/auth-store.mts';
+import { ruleBook } from '../store/rules-store.mts';
 import { getSetting } from '../store/workplace-store.mts';
 import { deleteObject, readObject, saveObject } from '../object-storage.mts';
 
@@ -87,7 +88,7 @@ async function ownMonth(employeeId: string) {
   if (closing?.status === 'CLOSED') return null;
   const data = await getMonthData(month, employeeId);
   if (data.startsOn && data.startsOn > monthRange(month).to) return null;
-  const { people, decisions } = buildMonth(month, data, indiaDate());
+  const { people, decisions } = buildMonth(month, data, indiaDate(), await ruleBook());
   const me = people[0];
   if (!me || !me.totals.workingDays) return null;
   return {
@@ -392,7 +393,7 @@ router.get(
       });
     }
     const data = await getMonthData(month, null);
-    const { people, decisions } = buildMonth(month, data, today);
+    const { people, decisions } = buildMonth(month, data, today, await ruleBook());
     res.json({
       ...base,
       status: 'OPEN',
@@ -424,7 +425,12 @@ router.post(
       throw fail(400, 'People can only be asked about the month that has just finished.');
     if ((await getClosing(month))?.status === 'CLOSED')
       throw fail(409, `${monthLabel(month)} is already closed.`);
-    const { people } = buildMonth(month, await getMonthData(month, null), indiaDate());
+    const { people } = buildMonth(
+      month,
+      await getMonthData(month, null),
+      indiaDate(),
+      await ruleBook(),
+    );
     const ids = people
       .filter((p) => p.confirmation !== 'CONFIRMED' && p.totals.workingDays)
       .map((p) => p.employeeId);
@@ -464,7 +470,7 @@ router.post(
     let counts = { people: 0, unconfirmed: 0, missing: 0 };
     await closeMonth(month, req.user.id, async () => {
       const data = await getMonthData(month, null);
-      const { people, decisions } = buildMonth(month, data, indiaDate());
+      const { people, decisions } = buildMonth(month, data, indiaDate(), await ruleBook());
       const missing = people.flatMap((p) => p.missing);
       const problem = closingProblem({
         month,

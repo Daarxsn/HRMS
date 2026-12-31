@@ -9,6 +9,7 @@ import {
   isEligibleForLeaveEncashment,
   indiaDate,
 } from '../src/policy.mts';
+import { STANDARD_RULES } from '../src/rules.mts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migration013 = fs.readFileSync(
@@ -45,18 +46,18 @@ test('Leave encashment: calculateTenureMonths and eligibility enforce 12-month t
   const asOf = new Date('2026-10-26T12:00:00Z');
   // Joined 18 months ago -> eligible
   assert.equal(calculateTenureMonths('2025-04-26', asOf), 18);
-  assert.equal(isEligibleForLeaveEncashment('2025-04-26', 10, asOf), true);
+  assert.equal(isEligibleForLeaveEncashment('2025-04-26', 10, STANDARD_RULES, asOf), true);
 
   // Joined 6 months ago -> not eligible
   assert.equal(calculateTenureMonths('2026-04-26', asOf), 6);
-  assert.equal(isEligibleForLeaveEncashment('2026-04-26', 10, asOf), false);
+  assert.equal(isEligibleForLeaveEncashment('2026-04-26', 10, STANDARD_RULES, asOf), false);
 
   // Joined 12 months ago with 0 earned balance -> not eligible
   assert.equal(calculateTenureMonths('2025-10-26', asOf), 12);
-  assert.equal(isEligibleForLeaveEncashment('2025-10-26', 0, asOf), false);
+  assert.equal(isEligibleForLeaveEncashment('2025-10-26', 0, STANDARD_RULES, asOf), false);
 
   // Joined 12 months ago with >=1 earned balance -> eligible
-  assert.equal(isEligibleForLeaveEncashment('2025-10-26', 5, asOf), true);
+  assert.equal(isEligibleForLeaveEncashment('2025-10-26', 5, STANDARD_RULES, asOf), true);
 });
 
 test('Phase 7 migration 013 seeds 14 official policies and required schema tables', () => {
@@ -96,7 +97,10 @@ test('Phase 7 Backend API contracts: Enterprise benefits and grievance channels'
   assert.match(enterpriseRoutes, /router\.post\('\/learning\/claims'/);
   assert.match(enterpriseRoutes, /router\.get\('\/admin\/learning\/claims'/);
   assert.match(enterpriseRoutes, /router\.post\('\/admin\/learning\/claims\/:id\/review'/);
-  assert.match(enterpriseRoutes, /annualAllowance\s*=\s*24000/);
+  assert.match(
+    enterpriseRoutes,
+    /annualAllowance = rulesOn\(await ruleBook\(\), today\)\.learningBudget/,
+  );
 
   // Birthday Pass
   assert.match(enterpriseRoutes, /router\.get\('\/birthday-pass'/);
@@ -120,7 +124,7 @@ test('Phase 7 Backend API contracts: Enterprise benefits and grievance channels'
 test('Phase 7 Backend API contracts: Learning Leave & Encashment Workflows', () => {
   // Learning Time Off
   assert.match(leaveRoutes, /'LEARNING'/);
-  assert.match(leaveRoutes, /Learning Time Off is capped at 2 days per calendar quarter/);
+  assert.match(leaveRoutes, /usedQuarterDays \+ days > rules\.learningPerQuarter/);
 
   // Earned Leave Encashment
   assert.match(leaveRoutes, /router\.get\('\/encashment\/eligibility'/);
@@ -128,5 +132,5 @@ test('Phase 7 Backend API contracts: Learning Leave & Encashment Workflows', () 
   assert.match(leaveRoutes, /router\.get\('\/encashments'/);
   assert.match(leaveRoutes, /router\.get\('\/admin\/encashments'/);
   assert.match(leaveRoutes, /router\.post\('\/admin\/encashments\/:id\/review'/);
-  assert.match(leaveRoutes, /minimum of 12 months continuous service/);
+  assert.match(leaveRoutes, /tenureMonths < encashAfterMonths/);
 });

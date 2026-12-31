@@ -1,10 +1,22 @@
 // Ask HR: answers to everyday questions, written from the rules the system applies and the person's
-// own numbers. No AI and no guessing: a question that is not here gets no answer. When a rule
-// changes in the code, change its sentence here (test/ask-hr.test.ts checks the numbers).
-import { minutesOfTime, POLICY } from './policy.mts';
+// own numbers. No AI and no guessing: a question that is not here gets no answer. What a company
+// can change comes from its rules; when anything else changes in the code, change its sentence here.
+import { GEOFENCE_METERS } from './policy.mts';
+import {
+  clock,
+  days,
+  daysOffWords,
+  daysWords,
+  hoursWords,
+  numberWord,
+  rupees,
+} from './rule-words.mts';
+import type { CompanyRules } from './rules.mts';
 
 export type AskFacts = {
   today: string;
+  /** The company's rules today. */
+  rules: CompanyRules;
   settings: Record<string, string>;
   intern: boolean;
   wfhEnabled: boolean;
@@ -39,18 +51,6 @@ export type Answer = {
   link?: { to: string; label: string };
 };
 
-const LEARNING_BUDGET = 24000;
-const LEARNING_DAYS_A_QUARTER = 2;
-/** Minutes after the start time before HR decides what a late day counts as (needsLateReview). */
-const REVIEW_AFTER = 90;
-
-const days = (n: number) => `${Number(n)} ${Number(n) === 1 ? 'day' : 'days'}`;
-const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
-const clock = (time: string, plus = 0) => {
-  const minutes = minutesOfTime(time) + plus;
-  const hour = Math.floor(minutes / 60);
-  return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
-};
 const longDate = (date: string) =>
   new Date(`${date.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-IN', {
     timeZone: 'UTC',
@@ -60,22 +60,15 @@ const longDate = (date: string) =>
     year: 'numeric',
   });
 
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
 export function answersFor(f: AskFacts): Answer[] {
-  const number = (key: string, fallback: number) => {
-    const value = Number(f.settings[key]);
-    return f.settings[key] !== undefined && Number.isFinite(value) ? value : fallback;
-  };
-  const start = f.settings.standard_start || POLICY.standardStart;
-  const end = f.settings.standard_end || POLICY.standardEnd;
-  const late = f.settings.late_threshold || POLICY.lateThreshold;
-  const lunch = number('fixed_lunch_minutes', POLICY.fixedLunchMinutes);
-  const metres = number('geofence_meters', POLICY.geofenceMeters);
-  const wfhCap = number('wfh_monthly_cap', POLICY.wfhTypicalMonthlyCap) || 4;
-  const casualYear = number('leave_casual_sl_entitlement', POLICY.leaveEntitlements.CASUAL);
-  const earnedYear = number('leave_earned_entitlement', POLICY.leaveEntitlements.EARNED);
-  const floatingYear = number('leave_floating_entitlement', POLICY.leaveEntitlements.FLOATING);
-  const mostCarried = number('leave_el_max_carry_forward', 0);
-  const review = clock(POLICY.standardStart, REVIEW_AFTER);
+  const { rules } = f;
+  const metres = Number(f.settings.geofence_meters) || GEOFENCE_METERS;
+  const wfhCap = rules.wfhPerMonth;
+  const review = clock(rules.workStart, rules.reviewAfterMinutes);
+  const months = (n: number) => `${n} ${n === 1 ? 'month' : 'months'}`;
+  const sundaysOnly = daysOffWords(rules) === 'Sundays and holidays';
   const balance = (type: string) => f.balances.find((b) => b.type === type);
   const casual = balance('CASUAL');
   const earned = balance('EARNED');
@@ -105,7 +98,7 @@ export function answersFor(f: AskFacts): Answer[] {
       text: [
         left(casual, 'casual and sick leave'),
         f.intern ? '' : left(earned, 'earned leave'),
-        left(floating, 'floating leave'),
+        rules.floatingDays ? left(floating, 'floating leave') : '',
       ],
       link: leavePage,
     },
@@ -137,7 +130,7 @@ export function answersFor(f: AskFacts): Answer[] {
           question: 'How does intern leave work?',
           words: 'casual sick ill unwell accrue earn month carry forward year',
           text: [
-            'Interns get 1 day for each month worked, starting with the first month, up to 12 in a year. It covers both casual and sick leave, and days you do not use carry on after 1 January.',
+            `Interns get ${days(rules.internPerMonth)} for each month worked, starting with the first month, up to ${rules.internPerYear} in a year. It covers both casual and sick leave, and days you do not use carry on after 1 January.`,
             left(casual, 'casual and sick leave'),
           ],
           link: leavePage,
@@ -148,7 +141,7 @@ export function answersFor(f: AskFacts): Answer[] {
           question: 'How do casual and sick leave work?',
           words: 'cl sl ill unwell medical fever shared yearly carry forward',
           text: [
-            `Casual and sick leave share one balance of ${days(casualYear)} a year. It starts again every 1 January, and unused days do not carry over.`,
+            `Casual and sick leave share one balance of ${days(rules.casualSickDays)} a year. It starts again every 1 January, and unused days do not carry over.`,
             left(casual, 'casual and sick leave'),
           ],
           link: leavePage,
@@ -159,7 +152,9 @@ export function answersFor(f: AskFacts): Answer[] {
       question: 'When do I need a doctor’s note?',
       words: 'medical certificate sick ill hospital document proof attachment',
       text: [
-        'For sick leave of three or more days in a row, counting Sundays and holidays in between. Attach it to the leave request.',
+        rules.sickNoteFromDays > 1
+          ? `For sick leave of ${numberWord(rules.sickNoteFromDays)} or more days in a row, counting ${sundaysOnly ? 'Sundays' : 'days off'} and holidays in between. Attach it to the leave request.`
+          : 'For any sick leave, even a single day. Attach it to the leave request.',
       ],
       link: leavePage,
     },
@@ -169,7 +164,9 @@ export function answersFor(f: AskFacts): Answer[] {
           group: 'Leave',
           question: 'Do interns get earned leave?',
           words: 'el privilege annual accrue',
-          text: ['No. Interns get 1 day of casual and sick leave a month instead.'],
+          text: [
+            `No. Interns get ${days(rules.internPerMonth)} of casual and sick leave a month instead.`,
+          ],
           link: leavePage,
         }
       : {
@@ -178,18 +175,18 @@ export function answersFor(f: AskFacts): Answer[] {
           question: 'How does earned leave work?',
           words: 'el privilege annual accrue month carry forward next year lapse expire probation',
           text: [
-            `You earn 1 day for each full month after your probation, up to ${earnedYear} a year. Days you do not use carry over to the next year${mostCarried > 0 ? `, and the balance can grow to ${mostCarried} days at most` : ''}.`,
+            `You earn ${days(rules.earnedPerMonth)} for each full month after your probation, up to ${rules.earnedDays} a year. Days you do not use carry over to the next year${rules.earnedCarryMax > 0 ? `, and the balance can grow to ${days(rules.earnedCarryMax)} at most` : ''}.`,
             left(earned, 'earned leave'),
           ],
           link: leavePage,
         },
-    {
+    rules.floatingDays > 0 && {
       id: 'floating',
       group: 'Leave',
       question: 'What is floating leave?',
       words: 'optional restricted festival religious holiday diwali eid christmas holi',
       text: [
-        `${days(floatingYear)} a year for festivals you observe. Days marked floating in the holiday calendar are normal working days unless you take leave for them. Unused floating leave does not carry over.`,
+        `${days(rules.floatingDays)} a year for festivals you observe. Days marked floating in the holiday calendar are normal working days unless you take leave for them. Unused floating leave does not carry over.`,
         left(floating, 'floating leave'),
         nextFloating
           ? `The next floating holiday is ${nextFloating.name}, ${longDate(nextFloating.date)}.`
@@ -207,13 +204,13 @@ export function answersFor(f: AskFacts): Answer[] {
       ],
       link: leavePage,
     },
-    {
+    rules.learningPerQuarter > 0 && {
       id: 'learning-days',
       group: 'Leave',
       question: 'Can I take time off to study?',
       words: 'learning course exam certification training education leave',
       text: [
-        `Yes. Learning time off is up to ${days(LEARNING_DAYS_A_QUARTER)} in each quarter of the year.`,
+        `Yes. Learning time off is up to ${days(rules.learningPerQuarter)} in each quarter of the year.`,
         left(learning, 'learning time off'),
       ],
       link: leavePage,
@@ -224,8 +221,8 @@ export function answersFor(f: AskFacts): Answer[] {
       question: 'Can I be paid for unused leave?',
       words: 'encash encashment money cash sell payout el',
       text: [
-        'You can ask to be paid for whole days of earned leave after 12 months at the company. An administrator decides.',
-        f.tenureMonths < 12
+        `You can ask to be paid for whole days of earned leave${rules.encashAfterMonths ? ` after ${months(rules.encashAfterMonths)} at the company` : ''}. An administrator decides.`,
+        f.tenureMonths < rules.encashAfterMonths
           ? f.joinedOn
             ? `You have worked here for ${f.tenureMonths} full ${f.tenureMonths === 1 ? 'month' : 'months'}, so not yet.`
             : 'Your joining date is not recorded yet. Ask HR to add it.'
@@ -269,7 +266,7 @@ export function answersFor(f: AskFacts): Answer[] {
       question: 'What are the working hours?',
       words: 'office time timing start end shift saturday sunday lunch break week days',
       text: [
-        `${clock(start)} to ${clock(end)}, Monday to Saturday. Sundays and holidays are off. ${lunch} minutes for lunch are taken off the time you worked.`,
+        `${hoursWords(rules)}, ${daysWords(rules)}. ${capital(daysOffWords(rules))} are off.${rules.lunchMinutes ? ` ${rules.lunchMinutes} minutes for lunch are taken off the time you worked.` : ''}`,
       ],
       link: attendancePage,
     },
@@ -279,7 +276,7 @@ export function answersFor(f: AskFacts): Answer[] {
       question: 'What happens if I am late?',
       words: 'late arrival traffic delay half day absent cut salary grace mark',
       text: [
-        `A check-in from ${clock(late)} on is marked late. After ${review}, HR decides whether the day is a half day off, a full day off, or only late, and you can write down what happened.`,
+        `A check-in from ${clock(rules.lateFrom)} on is marked late. After ${review}, HR decides whether the day is a half day off, a full day off, or only late, and you can write down what happened.`,
         'If HR approved a later start for that day, the times move with it. None of this takes days from your leave.',
       ],
       link: attendancePage,
@@ -290,7 +287,7 @@ export function answersFor(f: AskFacts): Answer[] {
       question: 'Can I start later one day?',
       words: 'flexible flex start appointment shift timing come late permission',
       text: [
-        'Yes. Ask for a flexible start from the Attendance page, or from Request on a phone, for a start between 9:00 am and 10:30 am. It counts once an administrator approves it.',
+        `Yes. Ask for a flexible start from the Attendance page, or from Request on a phone, for a start between ${clock(rules.workStart)} and ${clock(rules.flexLatest)}. It counts once an administrator approves it.`,
       ],
       link: attendancePage,
     },
@@ -317,13 +314,13 @@ export function answersFor(f: AskFacts): Answer[] {
       ],
       link: attendancePage,
     },
-    {
+    rules.halfDayUnderMinutes > 0 && {
       id: 'half-day-hours',
       group: 'Attendance',
       question: 'How long do I have to work for a full day?',
       words: 'hours minimum short shift half day early leave count',
       text: [
-        `A day with less than ${POLICY.halfDayMinNetMinutes / 60} hours of work, after lunch is taken off, counts as a half day.`,
+        `A day with less than ${Number((rules.halfDayUnderMinutes / 60).toFixed(2))} hours of work, after lunch is taken off, counts as a half day.`,
       ],
       link: attendancePage,
     },
@@ -365,7 +362,9 @@ export function answersFor(f: AskFacts): Answer[] {
       question: 'How early do I ask to work from home?',
       words: 'wfh remote notice 24 hours emergency same day today tomorrow advance',
       text: [
-        'At least 24 hours before the day begins. If something unexpected happens, choose the emergency option on the same day.',
+        rules.wfhNoticeHours
+          ? `At least ${rules.wfhNoticeHours} hours before the day begins. If something unexpected happens, choose the emergency option on the same day.`
+          : 'Any time before the day begins. If something unexpected happens, choose the emergency option on the same day.',
       ],
       link: wfhPage,
     },
@@ -380,13 +379,13 @@ export function answersFor(f: AskFacts): Answer[] {
       ],
       link: { to: '/documents', label: 'Open my documents' },
     },
-    {
+    rules.learningBudget > 0 && {
       id: 'learning-budget',
       group: 'Pay and benefits',
       question: 'Does the company pay for courses?',
       words: 'learning budget allowance training certificate reimbursement claim education money',
       text: [
-        `Yes, up to ${rupees(LEARNING_BUDGET)} in a calendar year. Send the claim with its receipt from your profile, and an administrator decides.`,
+        `Yes, up to ${rupees(rules.learningBudget)} in a calendar year. Send the claim with its receipt from your profile, and an administrator decides.`,
         `You have ${rupees(f.learningLeft)} left this year.`,
       ],
       link: { to: '/profile', label: 'Open my profile' },

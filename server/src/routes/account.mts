@@ -19,7 +19,9 @@ import { audit, requireAuth, publicUser } from '../security.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
 import { getSetting } from '../store/workplace-store.mts';
 import { worksAsIntern } from '../people.mts';
-import { earnedLeaveAccrual, indiaDate, POLICY, probationAfter } from '../policy.mts';
+import { earnedLeaveAccrual, indiaDate, probationAfter } from '../policy.mts';
+import { getCarryFromYear } from '../store/leave-store.mts';
+import { ruleBook } from '../store/rules-store.mts';
 import { deviceId, isPushEndpoint, pushKeys } from '../phone-alerts.mts';
 import {
   profilePhotoUpload,
@@ -140,24 +142,16 @@ router.patch(
         });
       if (input.joinedOn < '1970-01-01')
         throw Object.assign(new Error('Check the year of your joining date.'), { status: 400 });
-      const [carryFrom, entitlement] = await Promise.all([
-        getSetting('leave_el_carry_from_year'),
-        getSetting('leave_earned_entitlement'),
-      ]);
+      const [carryFrom, book] = await Promise.all([getCarryFromYear(), ruleBook()]);
       const saved = await saveOwnDetails(req.user.id, {
         phone: input.phone === undefined ? undefined : input.phone || null,
         joined: input.joinedOn,
-        probation: probationAfter(input.joinedOn),
+        probation: probationAfter(input.joinedOn, book),
         // Earned Leave is counted from `carryFrom`; this is the balance brought into that year.
         openingLeave: (probation) =>
           worksAsIntern(req.user)
             ? 0
-            : earnedLeaveAccrual(
-                `${(Number(carryFrom) || POLICY.elCarryFromYear) - 1}-12-31`,
-                input.joinedOn,
-                probation,
-                Number(entitlement ?? POLICY.leaveEntitlements.EARNED),
-              ),
+            : earnedLeaveAccrual(`${carryFrom - 1}-12-31`, input.joinedOn, probation, book),
       });
       if (!saved)
         throw Object.assign(

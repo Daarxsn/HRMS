@@ -1,7 +1,8 @@
 // The rules for closing a month and for matching payslips to people. No database here: the route
 // loads the data with store/month-store.mts and these functions work out the answer.
 import { z } from 'zod';
-import { POLICY, summarizeAttendance } from './policy.mts';
+import { summarizeAttendance } from './policy.mts';
+import type { RuleBook } from './rules.mts';
 import { attendanceFrom, countedFrom, isStaffMember, worksAs } from './people.mts';
 
 export const monthSchema = z
@@ -81,7 +82,6 @@ export type MonthData = {
   lastWorking: Map<string, string>;
   confirmations: any[];
   startsOn: string | null;
-  lunchMinutes: number | null;
 };
 
 const day = (value: unknown) => String(value ?? '').slice(0, 10);
@@ -89,7 +89,7 @@ const longDay = (date: string) =>
   `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3)} ${date.slice(0, 4)}`;
 
 /** Everyone's month, and what still has to be decided before it can be closed. */
-export function buildMonth(month: string, data: MonthData, today: string) {
+export function buildMonth(month: string, data: MonthData, today: string, book: RuleBook) {
   const { from, to } = monthRange(month);
   const holidays = new Set(data.holidays);
   const byPerson = (rows: any[]) => {
@@ -137,7 +137,7 @@ export function buildMonth(month: string, data: MonthData, today: string) {
           endDate: day(l.end_date),
           halfDay: l.half_day ?? null,
         })),
-        lunchMinutes: data.lunchMinutes ?? POLICY.fixedLunchMinutes,
+        book,
       });
       const missing = mine
         .filter((r) => r.check_in_at && !r.check_out_at && day(r.attendance_date) < today)

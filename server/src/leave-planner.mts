@@ -1,10 +1,8 @@
 // The leave planner's rules: which days to take off for the longest breaks. No database here: the
 // route loads the calendar, the balances and what is already booked, and this works out the answer.
-import { nationalHolidayDates } from './policy.mts';
+import { nationalHolidays } from './policy.mts';
+import { isDayOff, rulesOn, type RuleBook } from './rules.mts';
 
-export const NATIONAL_HOLIDAYS = ['Republic Day', 'Independence Day', 'Gandhi Jayanti'];
-/** The most ordinary leave days one suggestion asks for: a full working week. */
-const MOST_DAYS = 6;
 const SHORT_LIST = 6;
 const LONG_LIST = 4;
 
@@ -22,6 +20,7 @@ export type PlannerInput = {
   blocked: Set<string>;
   /** What is left in each calendar year. */
   balances: Map<number, PlannerBalance>;
+  book: RuleBook;
 };
 export type BreakPart = {
   type: string;
@@ -46,9 +45,17 @@ const addDays = (date: string, n: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const span = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000) + 1;
-const isSunday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+/** Working days in the busiest kind of week the company has. */
+const fullWeek = (book: RuleBook, date: string) =>
+  7 -
+  Math.min(
+    ...[1, 2, 3, 4, 5].map(
+      (week) => rulesOn(book, date).daysOff.filter((off) => off.weeks.includes(week)).length,
+    ),
+  );
 /** Days off in a row that this many leave days give in a week without holidays. */
-const ordinary = (leaveDays: number) => leaveDays + 1 + Math.floor(leaveDays / 6);
+const ordinary = (leaveDays: number, workdays: number) =>
+  leaveDays + (7 - workdays) * (1 + Math.floor(leaveDays / workdays));
 
 export function planBreaks(input: PlannerInput): { short: Break[]; long: Break[] } {
   const fixed = new Map<string, string>();
@@ -60,8 +67,8 @@ export function planBreaks(input: PlannerInput): { short: Break[]; long: Break[]
     year <= Number(input.to.slice(0, 4)) + 1;
     year++
   )
-    nationalHolidayDates(year).forEach((date, i) => fixed.set(date, NATIONAL_HOLIDAYS[i]));
-  const isOff = (date: string) => isSunday(date) || fixed.has(date);
+    for (const { date, name } of nationalHolidays(year, input.book)) fixed.set(date, name);
+  const isOff = (date: string) => isDayOff(input.book, date) || fixed.has(date);
 
   const found: (Break & { gain: number; spent: number })[] = [];
   for (let first = input.from; first <= input.to; first = addDays(first, 1)) {
@@ -79,7 +86,7 @@ export function planBreaks(input: PlannerInput): { short: Break[]; long: Break[]
     ) {
       if (isOff(last)) continue;
       days.push(last);
-      if (days.filter((d) => !floating.has(d)).length > MOST_DAYS) break;
+      if (days.filter((d) => !floating.has(d)).length > fullWeek(input.book, first)) break;
       let endDate = last;
       while (isOff(addDays(endDate, 1))) endDate = addDays(endDate, 1);
       if (input.taken.has(addDays(endDate, 1))) continue;
@@ -114,9 +121,11 @@ export function planBreaks(input: PlannerInput): { short: Break[]; long: Break[]
 
     const floatingDays = planned.filter((d) => d.type === 'FLOATING').length;
     const spent = planned.length - floatingDays;
-    if (spent > MOST_DAYS) return null;
+    // The most ordinary leave days one suggestion asks for is a full working week.
+    const workdays = fullWeek(input.book, days[0]);
+    if (spent > workdays) return null;
     const daysOff = span(startDate, endDate);
-    const gain = daysOff - ordinary(spent);
+    const gain = daysOff - ordinary(spent, workdays);
     if (daysOff < 3 || gain < 1) return null;
 
     const parts: BreakPart[] = [];
@@ -139,6 +148,8 @@ export function planBreaks(input: PlannerInput): { short: Break[]; long: Break[]
       if (fixed.has(date)) holidays.push({ date, name: fixed.get(date)!, kind: 'FIXED' });
       else if (floating.has(date))
         holidays.push({ date, name: floating.get(date)!, kind: 'FLOATING' });
+    // Where only some Saturdays are off, a longer weekend is not news without a holiday in it.
+    if (!holidays.length) return null;
     return {
       startDate,
       endDate,

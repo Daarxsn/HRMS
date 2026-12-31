@@ -16,6 +16,8 @@ import {
   saveLateReason,
   startExit,
 } from '../store/attendance-store.mts';
+import { rulesOn } from '../rules.mts';
+import { ruleBook } from '../store/rules-store.mts';
 import { getSetting, hasApprovedWfh, isFixedHoliday } from '../store/workplace-store.mts';
 import { countedFrom, isStaffMember } from '../people.mts';
 import { requireAuth, audit, notifyAdmins, requirePeople, isAdmin } from '../security.mts';
@@ -27,6 +29,7 @@ import {
   attendanceStatus,
   correctionTimesProblem,
   distanceMeters,
+  flexStartProblem,
   hasPassedAbsenceCutoff,
   indiaDate,
   indiaTime,
@@ -37,7 +40,8 @@ import {
   netWorkedMinutes,
   normalizeClientIp,
   parseOfficeNetworkIps,
-  POLICY,
+  GEOFENCE_METERS,
+  GPS_MAX_ACCURACY_METERS,
   statusWithoutCheckIn,
   TIME_ZONE,
 } from '../policy.mts';
@@ -154,25 +158,19 @@ router.get(
       throw Object.assign(new Error('Choose a valid date range of no more than one year.'), {
         status: 400,
       });
-    const [history, startsOn] = await Promise.all([
+    const [history, startsOn, book] = await Promise.all([
       getHistoryData(req.user.id, date, to),
       getSetting('attendance_starts_on'),
+      ruleBook(),
     ]);
     const { rows, leaves, remoteDays, holidays, joinedOn, scheduleExceptions } = history;
     const firstDay = countedFrom(joinedOn, startsOn) || '';
-    const holidaySet = new Set(holidays.map((x) => x.date));
-    for (let year = Number(date.slice(0, 4)); year <= Number(to.slice(0, 4)); year++)
-      for (const [month, day] of [
-        [1, 26],
-        [8, 15],
-        [10, 2],
-      ])
-        holidaySet.add(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+    const holidaySet = new Set<string>(holidays.map((x) => x.date));
     const display = [...rows];
     const existing = new Set(rows.map((x) => String(x.attendance_date).slice(0, 10)));
     const today = indiaDate();
     const currentTime = indiaTime().slice(0, 5);
-    const approvedStartByDate = new Map(
+    const approvedStartByDate = new Map<string, string>(
       scheduleExceptions.map((x) => [x.exception_date, x.approved_start_time]),
     );
     for (
@@ -183,16 +181,16 @@ router.get(
       const day = d.toISOString().slice(0, 10);
       if (
         day > today ||
-        !isScheduledWorkday(day, holidaySet) ||
+        !isScheduledWorkday(day, book, holidaySet) ||
         day < firstDay ||
         existing.has(day)
       )
         continue;
       const onLeave = leaves.some((x) => x.start_date <= day && x.end_date >= day);
       const wfh = remoteDays.some((x) => x.request_date === day);
-      const scheduledStart = approvedStartByDate.get(day) || POLICY.standardStart;
       const absent =
-        day < today || hasPassedAbsenceCutoff(String(currentTime), String(scheduledStart));
+        day < today ||
+        hasPassedAbsenceCutoff(currentTime, approvedStartByDate.get(day), rulesOn(book, day));
       const status = statusWithoutCheckIn({ onLeave, remote: wfh, pastCutoff: absent });
       if (status)
         display.push({
@@ -207,11 +205,11 @@ router.get(
           correction_pending: false,
         });
     }
-    const lunch = Number((await getSetting('fixed_lunch_minutes')) || POLICY.fixedLunchMinutes);
     res.json({
       records: display
         .sort((a, b) => String(b.attendance_date).localeCompare(String(a.attendance_date)))
         .map((r) => {
+          const lunch = rulesOn(book, String(r.attendance_date).slice(0, 10)).lunchMinutes;
           return {
             ...r,
             worked_minutes:
@@ -238,7 +236,8 @@ router.post(
     });
     const input = validate(schema, req.body);
     const date = indiaDate();
-    if (!isAttendanceAllowed(date, new Set((await isFixedHoliday(date)) ? [date] : [])))
+    const book = await ruleBook();
+    if (!isAttendanceAllowed(date, book, new Set((await isFixedHoliday(date)) ? [date] : [])))
       throw Object.assign(new Error('Attendance check-in is unavailable on fixed holidays.'), {
         status: 403,
       });
@@ -274,7 +273,7 @@ router.post(
       if (
         office &&
         gpsProvided &&
-        input.accuracy <= Number(settings.gps_max_accuracy_meters || POLICY.gpsMaxAccuracyMeters)
+        input.accuracy <= Number(settings.gps_max_accuracy_meters || GPS_MAX_ACCURACY_METERS)
       ) {
         distance = distanceMeters(
           input.latitude,
@@ -282,7 +281,7 @@ router.post(
           office.latitude,
           office.longitude,
         );
-        if (distance <= Number(settings.geofence_meters || POLICY.geofenceMeters)) {
+        if (distance <= Number(settings.geofence_meters || GEOFENCE_METERS)) {
           // Browser coordinates are client-controlled. Corroborate the geofence
           // with the server-observed approved office egress IP before accepting GPS.
           verifyOfficeNetwork(req);
@@ -296,7 +295,7 @@ router.post(
           } catch {
             throw Object.assign(
               new Error(
-                `You are about ${Math.round(distance)} m from the office, outside the ${settings.geofence_meters || POLICY.geofenceMeters} m radius. Connect to the approved office Wi-Fi or check in from inside the office.`,
+                `You are about ${Math.round(distance)} m from the office, outside the ${settings.geofence_meters || GEOFENCE_METERS} m radius. Connect to the approved office Wi-Fi or check in from inside the office.`,
               ),
               { status: 422 },
             );
@@ -338,11 +337,7 @@ router.post(
     }
     const approvedStart = await getApprovedStart(req.user.id, date);
     const now = new Date();
-    const status = attendanceStatus(
-      now,
-      approvedStart,
-      String(settings.late_threshold || POLICY.lateThreshold),
-    );
+    const status = attendanceStatus(now, approvedStart, rulesOn(book, date));
     const id = crypto.randomUUID();
     const { previousOpenShifts, lateReview } = await checkIn({
       id,
@@ -358,7 +353,7 @@ router.post(
       lateReview:
         isStaffMember(req.user) &&
         date >= String(settings.attendance_starts_on || '') &&
-        needsLateReview({ date, checkIn: now, status, approvedStart }),
+        needsLateReview({ date, checkIn: now, status, approvedStart }, book),
       ip: req.ip || null,
       // Kept atomic with the attendance row, so a post-commit audit error cannot make a saved
       // check-in look like a failed request.
@@ -483,7 +478,7 @@ router.post(
       req.body || {},
     );
     const today = indiaDate();
-    const settings = await getSettings();
+    const [settings, book] = await Promise.all([getSettings(), ruleBook()]);
     // Find the most recent open shift, not only a row dated today. This allows
     // employees to close a legitimate overnight shift after midnight.
     const priorAttendance = await getLatestOpenShift(req.user.id, today);
@@ -499,7 +494,7 @@ router.post(
       if (
         office &&
         gpsProvided &&
-        input.accuracy <= Number(settings.gps_max_accuracy_meters || POLICY.gpsMaxAccuracyMeters)
+        input.accuracy <= Number(settings.gps_max_accuracy_meters || GPS_MAX_ACCURACY_METERS)
       ) {
         distance = distanceMeters(
           input.latitude,
@@ -507,7 +502,7 @@ router.post(
           office.latitude,
           office.longitude,
         );
-        gpsVerified = distance <= Number(settings.geofence_meters || POLICY.geofenceMeters);
+        gpsVerified = distance <= Number(settings.geofence_meters || GEOFENCE_METERS);
       }
       if (!gpsVerified) {
         try {
@@ -539,11 +534,7 @@ router.post(
             { status: 403 },
           );
         const elapsedMinutes = shift.elapsedMinutes;
-        const configuredLunch = Number(settings.fixed_lunch_minutes);
-        const lunchMinutes =
-          Number.isFinite(configuredLunch) && configuredLunch >= 0
-            ? configuredLunch
-            : POLICY.fixedLunchMinutes;
+        const { lunchMinutes } = rulesOn(book, String(shift.date).slice(0, 10));
         const workedMinutes = Math.max(0, elapsedMinutes - lunchMinutes);
         // Flag only shifts shorter than the configured lunch deduction; this avoids inventing a new
         // minimum-shift policy.
@@ -714,15 +705,15 @@ router.post(
       }),
       req.body,
     );
-    if (input.startTime < '09:00' || input.startTime > '10:30')
-      throw Object.assign(new Error('A flex start must be between 9:00 AM and 10:30 AM.'), {
-        status: 400,
-      });
+    const book = await ruleBook();
+    const problem = flexStartProblem(input.startTime, rulesOn(book, input.date));
+    if (problem) throw Object.assign(new Error(problem), { status: 400 });
     if (input.date < indiaDate())
       throw Object.assign(new Error('Choose today or a future date.'), { status: 400 });
     if (
       !isScheduledWorkday(
         input.date,
+        book,
         new Set((await isFixedHoliday(input.date)) ? [input.date] : []),
       )
     )

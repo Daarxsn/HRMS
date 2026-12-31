@@ -8,6 +8,7 @@ import { generateVAPIDKeys } from 'web-push';
 import { alertFor, deviceId, isPushEndpoint, pushKeys } from '../src/phone-alerts.mts';
 import { shiftEndMinutes } from '../src/reminders.mts';
 import { bearerMatches } from '../src/internal-auth.mts';
+import { STANDARD_RULES } from '../src/rules.mts';
 
 test('an alert is worded from a fixed list and opens the right page', () => {
   assert.deepEqual(alertFor('REQUEST', { type: 'leave', id: 'abc' }), {
@@ -91,11 +92,11 @@ test('alerts are off unless both keys are there and belong together', () => {
 });
 
 test('the check-out reminder waits for the end of the day, later after a later start', () => {
-  assert.equal(shiftEndMinutes(null), 18 * 60);
-  assert.equal(shiftEndMinutes('10:30:00'), 19 * 60 + 30);
-  assert.equal(shiftEndMinutes('10:00', '09:00', '17:30'), 18 * 60 + 30);
+  assert.equal(shiftEndMinutes(null, STANDARD_RULES), 18 * 60);
+  assert.equal(shiftEndMinutes('10:30:00', STANDARD_RULES), 19 * 60 + 30);
+  assert.equal(shiftEndMinutes('10:00', { ...STANDARD_RULES, workEnd: '17:30' }), 18 * 60 + 30);
   // A start before the usual one does not end the day early.
-  assert.equal(shiftEndMinutes('08:00'), 18 * 60);
+  assert.equal(shiftEndMinutes('08:00', STANDARD_RULES), 18 * 60);
 });
 
 test('the timer needs its whole secret', () => {

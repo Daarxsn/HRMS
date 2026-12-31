@@ -356,15 +356,10 @@ assert.match(admin, /Content-Type','text\/csv; charset=utf-8/);
 assert.match(admin, /Cache-Control','private, no-store/);
 assert.match(admin, /\^\[=\+\\-@\\t\\r\]/);
 assert.match(admin, /work_minutes_after_fixed_lunch/);
-assert.match(admin, /late_threshold/);
-assert.match(admin, /fixed_lunch_minutes/);
-assert.match(admin, /getSetting\('fixed_lunch_minutes'\)/);
-assert.match(admin, /netWorkedMinutes\(r\.check_in_at,r\.check_out_at,lunch\)/);
-assert.match(admin, /leave_casual_sl_entitlement/);
-assert.match(admin, /leave_earned_entitlement/);
-assert.match(admin, /leave_floating_entitlement/);
-assert.match(attendance, /late_threshold/);
-assert.match(admin, /attendanceStatus\(checkIn, approvedStart, String\(lateThreshold/);
+// A day is judged by the rules in force on it, not by today's.
+assert.match(admin, /rulesOn\(book, String\(r\.attendance_date\)\.slice\(0, 10\)\)\.lunchMinutes/);
+assert.match(admin, /attendanceStatus\(checkIn, approvedStart, rulesOn\(book, date\)\)/);
+assert.match(attendance, /attendanceStatus\(now, approvedStart, rulesOn\(book, date\)\)/);
 
 const filesSeedForAudit = fs.readFileSync(path.join(root, 'src/seed.ts'), 'utf8');
 const workflowMigration = fs.readFileSync(

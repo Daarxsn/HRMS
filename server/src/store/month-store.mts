@@ -8,6 +8,7 @@ import { monthLabel, monthRange, monthsBetween, type MonthData } from '../months
 import { dataBackend, firestore, parseUtc, utcNow } from './firestore.mts';
 import { byId, docs } from './admin-store.mts';
 import { attendanceBetween } from './attendance-months.mts';
+import { getSetting } from './workplace-store.mts';
 
 const fs = () => dataBackend === 'firestore';
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
@@ -140,14 +141,6 @@ export const markAsked = (month: string) => changeClosing(month, () => ({ asked_
 /** Everything `buildMonth` needs, for one person or everyone. */
 export async function getMonthData(month: string, employeeId: string | null): Promise<MonthData> {
   const { from, to } = monthRange(month);
-  const settings = (rows: any[]) => {
-    const value = (key: string) => rows.find((r) => r.setting_key === key)?.setting_value;
-    const lunch = Number(value('fixed_lunch_minutes'));
-    return {
-      startsOn: value('attendance_starts_on') || null,
-      lunchMinutes: value('fixed_lunch_minutes') && Number.isFinite(lunch) ? lunch : null,
-    };
-  };
   const lastDates = (rows: any[]) => {
     const last = new Map<string, string>();
     for (const c of rows) {
@@ -161,7 +154,7 @@ export async function getMonthData(month: string, employeeId: string | null): Pr
     const db = firestore();
     const own = (collection: string) =>
       db.collection(collection).where('employee_id', '==', employeeId).get().then(docs);
-    const [people, records, leaves, corrections, holidays, cases, confirmations, settingRows] =
+    const [people, records, leaves, corrections, holidays, cases, confirmations, startsOn] =
       await Promise.all([
         employeeId
           ? byId('employees', [employeeId]).then((m) => [...m.values()])
@@ -187,9 +180,7 @@ export async function getMonthData(month: string, employeeId: string | null): Pr
         employeeId
           ? byId('month_confirmations', [`${month}_${employeeId}`]).then((m) => [...m.values()])
           : db.collection('month_confirmations').where('month', '==', month).get().then(docs),
-        byId('system_settings', ['attendance_starts_on', 'fixed_lunch_minutes']).then((m) => [
-          ...m.values(),
-        ]),
+        getSetting('attendance_starts_on'),
       ]);
     return {
       people,
@@ -211,13 +202,13 @@ export async function getMonthData(month: string, employeeId: string | null): Pr
         .map((h) => String(h.holiday_date).slice(0, 10)),
       lastWorking: lastDates(cases),
       confirmations,
-      ...settings(settingRows.map((s) => ({ setting_key: s.id, ...s }))),
+      startsOn: startsOn || null,
     };
   }
   const mine = employeeId ? ' AND employee_id=:employeeId' : '';
   const scoped = (params: Record<string, unknown>) =>
     employeeId ? { ...params, employeeId } : params;
-  const [people, records, leaves, corrections, holidays, cases, confirmations, settingRows] =
+  const [people, records, leaves, corrections, holidays, cases, confirmations, startsOn] =
     await Promise.all([
       query(
         `SELECT id,employee_code,full_name,department,role,user_type,works_as,status,joined_on,created_at FROM employees${employeeId ? ' WHERE id=:employeeId' : ''}`,
@@ -244,9 +235,7 @@ export async function getMonthData(month: string, employeeId: string | null): Pr
         scoped({}),
       ),
       query(`SELECT * FROM month_confirmations WHERE month=:month${mine}`, scoped({ month })),
-      query(
-        `SELECT setting_key,setting_value FROM system_settings WHERE setting_key IN ('attendance_starts_on','fixed_lunch_minutes')`,
-      ),
+      getSetting('attendance_starts_on'),
     ]);
   return {
     people,
@@ -256,7 +245,7 @@ export async function getMonthData(month: string, employeeId: string | null): Pr
     holidays: holidays.map((h: any) => String(h.holiday_date).slice(0, 10)),
     lastWorking: lastDates(cases),
     confirmations,
-    ...settings(settingRows),
+    startsOn: startsOn || null,
   };
 }
 

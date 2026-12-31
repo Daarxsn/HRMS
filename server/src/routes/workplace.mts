@@ -30,7 +30,9 @@ import { htmlEscape } from '../mailer.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails } from '../email-routing.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
-import { indiaDate, isScheduledWorkday, instantAt } from '../policy.mts';
+import { indiaDate, isScheduledWorkday, nationalHolidays, wfhNoticeProblem } from '../policy.mts';
+import { rulesOn } from '../rules.mts';
+import { ruleBook } from '../store/rules-store.mts';
 import { saveObject, deleteObject, readObject } from '../object-storage.mts';
 
 const router = Router();
@@ -173,7 +175,7 @@ router.get(
     const today = indiaDate();
     const requests = await listWfhRequests(employee);
     const approvedToday = await hasApprovedWfh(employee, today);
-    const monthlyCap = Number((await getSetting('wfh_monthly_cap')) || 4);
+    const monthlyCap = rulesOn(await ruleBook(), today).wfhPerMonth;
     const enabled = req.user.wfh_enabled === true || Number(req.user.wfh_enabled) === 1;
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({
@@ -213,24 +215,20 @@ router.post(
         ),
         { status: 400 },
       );
+    const book = await ruleBook();
     const holidayDates = (await isFixedHoliday(input.date)) ? [input.date] : [];
-    if (!isScheduledWorkday(input.date, new Set(holidayDates)))
+    if (!isScheduledWorkday(input.date, book, new Set(holidayDates)))
       throw Object.assign(new Error('Choose a scheduled workday for your WFH request.'), {
         status: 400,
       });
-    const cap = Number((await getSetting('wfh_monthly_cap')) || 4);
+    const rules = rulesOn(book, input.date);
+    const cap = rules.wfhPerMonth;
     const monthStart = `${input.date.slice(0, 7)}-01`;
     const [year, month] = input.date.split('-').map(Number);
     const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
     if (input.kind === 'PLANNED') {
-      const target = instantAt(input.date, '00:00').getTime();
-      if (target - Date.now() < 24 * 60 * 60 * 1000)
-        throw Object.assign(
-          new Error(
-            'Planned WFH requests should be submitted at least 24 hours ahead. Choose emergency if this is unexpected.',
-          ),
-          { status: 400 },
-        );
+      const problem = wfhNoticeProblem(input.date, Date.now(), rules);
+      if (problem) throw Object.assign(new Error(problem), { status: 400 });
     }
     const id = crypto.randomUUID();
     await createWfhRequest({
@@ -326,17 +324,8 @@ router.get(
         },
       ]),
     );
-    const nationalHolidays: Array<[number, number, string]> = [
-      [1, 26, 'Republic Day'],
-      [8, 15, 'Independence Day'],
-      [10, 2, 'Gandhi Jayanti'],
-    ];
-    for (const [month, day, name] of nationalHolidays)
-      holidays.set(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, {
-        name,
-        kind: 'FIXED',
-        isPolicy: true,
-      });
+    for (const { date, name } of nationalHolidays(year, await ruleBook()))
+      holidays.set(date, { name, kind: 'FIXED', isPolicy: true });
     res.json({
       year,
       holidays: [...holidays.entries()]
@@ -359,12 +348,7 @@ router.delete(
     if (!dateSchema.safeParse(date).success)
       throw Object.assign(new Error('Choose a valid date to delete.'), { status: 400 });
     const year = Number(date.slice(0, 4));
-    const nationalHolidays = [
-      [1, 26],
-      [8, 15],
-      [10, 2],
-    ].map(([m, d]) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
-    if (nationalHolidays.includes(date))
+    if (nationalHolidays(year, await ruleBook()).some((holiday) => holiday.date === date))
       throw Object.assign(new Error('National statutory holidays cannot be deleted.'), {
         status: 400,
       });

@@ -11,6 +11,7 @@ import { dataBackend, firestore, utcNow, lockRef } from './firestore.mts';
 import { assertMonthOpen } from './month-store.mts';
 import { byId } from './admin-store.mts';
 import { isStaffMember, staffSql } from '../people.mts';
+import { EL_CARRY_FROM_YEAR } from '../policy.mts';
 
 const fs = () => dataBackend === 'firestore';
 export type Ctx = { connection?: any; tx?: Transaction } | null;
@@ -39,30 +40,18 @@ const myLeave = (employee: string) =>
 
 // ---------------------------------------------------------------- balance inputs
 
-const LEAVE_SETTING_KEYS = [
-  'leave_casual_sl_entitlement',
-  'leave_earned_entitlement',
-  'leave_floating_entitlement',
-  'leave_el_carry_from_year',
-  'leave_el_max_carry_forward',
-];
-
-export async function getLeaveSettings(ctx: Ctx = null): Promise<Record<string, number>> {
-  let list: any[];
-  if (fs()) {
-    const db = firestore();
-    list = (
-      await Promise.all(
-        LEAVE_SETTING_KEYS.map((k) => fsDoc(ctx, db.collection('system_settings').doc(k))),
-      )
-    ).filter(Boolean);
-  } else {
-    list = await rows(
-      ctx,
-      `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('leave_casual_sl_entitlement','leave_earned_entitlement','leave_floating_entitlement','leave_el_carry_from_year','leave_el_max_carry_forward')`,
-    );
-  }
-  return Object.fromEntries(list.map((r) => [r.setting_key, Number(r.setting_value)]));
+/** The setting leave_el_carry_from_year: the first year whose unused Earned Leave carries forward. */
+export async function getCarryFromYear(ctx: Ctx = null): Promise<number> {
+  const key = 'leave_el_carry_from_year';
+  const row = fs()
+    ? await fsDoc(ctx, firestore().collection('system_settings').doc(key))
+    : (
+        await rows(ctx, `SELECT setting_value FROM system_settings WHERE setting_key = :key`, {
+          key,
+        })
+      )[0];
+  const year = Number(row?.setting_value);
+  return Number.isInteger(year) && year > 0 ? year : EL_CARRY_FROM_YEAR;
 }
 
 /**

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersFor, type AskFacts } from '../src/ask-hr.mts';
-import { needsLateReview, POLICY } from '../src/policy.mts';
+import { needsLateReview } from '../src/policy.mts';
+import { STANDARD_RULES, type CompanyRules } from '../src/rules.mts';
 
 const pool = (type: string, remaining: number, pending = 0) => ({
   type,
@@ -14,6 +15,7 @@ const pool = (type: string, remaining: number, pending = 0) => ({
 });
 const facts = (more: Partial<AskFacts> = {}): AskFacts => ({
   today: '2026-12-26',
+  rules: STANDARD_RULES,
   settings: {},
   intern: false,
   wfhEnabled: true,
@@ -39,6 +41,7 @@ const facts = (more: Partial<AskFacts> = {}): AskFacts => ({
   policies: [{ id: 'p1', title: 'Dress code', body: 'Smart casual clothes. No shorts.' }],
   ...more,
 });
+const withRules = (rules: Partial<CompanyRules>) => ({ rules: { ...STANDARD_RULES, ...rules } });
 const say = (id: string, more?: Partial<AskFacts>) => {
   const answer = answersFor(facts(more)).find((a) => a.id === id);
   assert.ok(answer, `no answer called ${id}`);
@@ -63,30 +66,88 @@ test('answers use the person’s own numbers', () => {
   assert.match(say('encash', { tenureMonths: 0, joinedOn: null }), /joining date is not recorded/);
 });
 
-test('answers follow the settings and the policy, not fixed text', () => {
+test('answers follow the settings and the rules, not fixed text', () => {
   assert.match(say('hours'), /^9:00 am to 6:00 pm, Monday to Saturday.* 30 minutes for lunch/);
   assert.match(
-    say('hours', { settings: { standard_start: '10:00', standard_end: '19:30' } }),
+    say('hours', withRules({ workStart: '10:00', workEnd: '19:30' })),
     /^10:00 am to 7:30 pm/,
   );
   assert.match(say('late'), /from 9:30 am on is marked late\. After 10:30 am, HR decides/);
   assert.match(say('check-in', { settings: { geofence_meters: '120' } }), /within 120 metres/);
-  assert.match(
-    say('casual', { settings: { leave_casual_sl_entitlement: '10' } }),
-    /10 days a year/,
-  );
-  assert.match(
-    say('earned', { settings: { leave_el_max_carry_forward: '30' } }),
-    /up to 15 a year\. .*grow to 30 days at most/,
-  );
-  assert.doesNotMatch(say('earned'), /at most/);
+  assert.match(say('casual', withRules({ casualSickDays: 10 })), /10 days a year/);
+  assert.match(say('earned'), /up to 15 a year\. .*grow to 30 days at most/);
+  assert.doesNotMatch(say('earned', withRules({ earnedCarryMax: 0 })), /at most/);
   assert.match(say('half-day-hours'), /less than 4\.5 hours/);
   // The time said for "HR decides" is the one the check-in uses.
   const checkIn = (at: string) =>
-    needsLateReview({ date: '2026-12-28', checkIn: new Date(at), status: 'LATE_ENTRY' });
-  assert.equal(POLICY.standardStart, '09:00');
+    needsLateReview({ date: '2026-12-28', checkIn: new Date(at), status: 'LATE_ENTRY' }, [
+      { from: '2000-01-01', rules: STANDARD_RULES },
+    ]);
   assert.equal(checkIn('2026-12-28T10:30:00+05:30'), false);
   assert.equal(checkIn('2026-12-28T10:31:00+05:30'), true);
+});
+
+test('an office with other rules gets its own hours, days and leave', () => {
+  const every = [1, 2, 3, 4, 5];
+  const other = withRules({
+    workStart: '10:00',
+    workEnd: '19:00',
+    lateFrom: '10:15',
+    flexLatest: '12:00',
+    reviewAfterMinutes: 60,
+    lunchMinutes: 60,
+    halfDayUnderMinutes: 240,
+    daysOff: [
+      { weekday: 0, weeks: every },
+      { weekday: 6, weeks: [2, 4] },
+    ],
+    casualSickDays: 6,
+    earnedPerMonth: 1.5,
+    earnedDays: 18,
+    earnedCarryMax: 45,
+    learningBudget: 10000,
+    learningPerQuarter: 3,
+    wfhPerMonth: 8,
+    wfhNoticeHours: 48,
+    sickNoteFromDays: 2,
+    encashAfterMonths: 24,
+    internPerMonth: 0.5,
+    internPerYear: 6,
+  });
+  assert.equal(
+    say('hours', other),
+    '10:00 am to 7:00 pm, Monday to Friday, and the 1st, 3rd and 5th Saturday. Sundays, the 2nd and 4th Saturday and holidays are off. 60 minutes for lunch are taken off the time you worked.',
+  );
+  assert.match(say('late', other), /from 10:15 am on is marked late\. After 11:00 am, HR decides/);
+  assert.match(say('later-start', other), /between 10:00 am and 12:00 pm/);
+  assert.match(say('half-day-hours', other), /less than 4 hours/);
+  assert.match(say('casual', other), /6 days a year/);
+  assert.match(say('earned', other), /earn 1\.5 days .*up to 18 a year\. .*45 days at most/);
+  assert.match(
+    say('sick-note', other),
+    /two or more days in a row, counting days off and holidays/,
+  );
+  assert.match(say('learning-days', other), /up to 3 days in each quarter/);
+  assert.match(say('learning-budget', other), /₹10,000/);
+  assert.match(say('encash', other), /after 24 months .*so not yet/);
+  assert.match(say('wfh', other), /Up to 8 days/);
+  assert.match(say('wfh-notice', other), /At least 48 hours/);
+  assert.match(say('casual', { ...other, intern: true }), /0\.5 days for each month .*up to 6 in/);
+});
+
+test('nothing is said about what the company does not give', () => {
+  const none = withRules({
+    floatingDays: 0,
+    learningPerQuarter: 0,
+    learningBudget: 0,
+    halfDayUnderMinutes: 0,
+    lunchMinutes: 0,
+  });
+  const ids = answersFor(facts(none)).map((a) => a.id);
+  for (const id of ['floating', 'learning-days', 'learning-budget', 'half-day-hours'])
+    assert.ok(!ids.includes(id), id);
+  assert.doesNotMatch(say('hours', none), /lunch/);
+  assert.doesNotMatch(say('leave-left', none), /floating/);
 });
 
 test('holidays start from today and floating ones are not days off', () => {

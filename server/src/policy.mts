@@ -1,25 +1,15 @@
 import net from 'node:net';
 import { company } from './company.mts';
+import { clock, numberWord, rupees } from './rule-words.mts';
+import { isDayOff, rulesOn, type CompanyRules, type RuleBook } from './rules.mts';
 
 /** The clock the company works by. "India" in the names below means this one. */
 export const TIME_ZONE = company.timeZone;
-export const POLICY = Object.freeze({
-  geofenceMeters: 80,
-  standardStart: '09:00',
-  standardEnd: '18:00',
-  lateThreshold: '09:30',
-  fixedLunchMinutes: 30,
-  weeklyWorkDays: [1, 2, 3, 4, 5, 6],
-  leaveEntitlements: { CASUAL: 8, SICK: 8, EARNED: 15, FLOATING: 4 },
-  earnedLeaveMonthlyAccrual: 1,
-  // First calendar year whose unused Earned Leave carries forward (system setting leave_el_carry_from_year).
-  elCarryFromYear: 2026,
-  learningAnnualDays: 8,
-  // A completed shift with fewer net worked minutes than this (4.5 h) counts as a half day.
-  halfDayMinNetMinutes: 270,
-  wfhTypicalMonthlyCap: 4,
-  gpsMaxAccuracyMeters: 100,
-});
+// Not rules of the company (those are in rules.mts), but what holds while a setting is missing.
+export const GEOFENCE_METERS = 80;
+export const GPS_MAX_ACCURACY_METERS = 100;
+/** First calendar year whose unused Earned Leave carries forward (leave_el_carry_from_year). */
+export const EL_CARRY_FROM_YEAR = 2026;
 
 export function indiaParts(date: Date | string = new Date()) {
   const instant =
@@ -85,31 +75,42 @@ export function instantAt(date: string, time: string, timeZone: string = TIME_ZO
 /** Minutes the company's clock is ahead of UTC today, for SQL, which has no table of time zones. */
 export const offsetMinutes = () => Math.round(zoneOffset(Date.now(), TIME_ZONE) / 60000);
 
-export function nationalHolidayDates(year) {
-  return [
-    [1, 26],
-    [8, 15],
-    [10, 2],
-  ].map(
-    ([month, day]) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-  );
+/** The holiday that falls on the same date every year, by the rules of that date. */
+const nationalHolidayOn = (book: RuleBook, date: string) =>
+  rulesOn(book, date).nationalHolidays.find((holiday) => holiday.date === date.slice(5));
+
+/** A year's national holidays, earliest first. */
+export function nationalHolidays(year: number, book: RuleBook): { date: string; name: string }[] {
+  const days = new Set(book.flatMap(({ rules }) => rules.nationalHolidays.map((h) => h.date)));
+  return [...days].sort().flatMap((day) => {
+    const date = `${year}-${day}`;
+    // 29 February is only there in a leap year.
+    const holiday = isCalendarDate(date) && nationalHolidayOn(book, date);
+    return holiday ? [{ date, name: holiday.name }] : [];
+  });
 }
-export function isScheduledWorkday(date, companyHolidayDates = new Set()) {
-  const day = new Date(`${date}T12:00:00Z`).getUTCDay();
-  return (
-    day !== 0 &&
-    !companyHolidayDates.has(date) &&
-    !nationalHolidayDates(Number(date.slice(0, 4))).includes(date)
-  );
+const isCalendarDate = (date: string) => {
+  const day = new Date(`${date}T12:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === date;
+};
+
+export function isScheduledWorkday(
+  date: string,
+  book: RuleBook,
+  companyHolidays: Set<string> = new Set(),
+): boolean {
+  return !isDayOff(book, date) && !companyHolidays.has(date) && !nationalHolidayOn(book, date);
 }
 
 // Attendance can be recorded on any calendar day. The only blocked dates are
-// fixed company holidays and the fixed national holidays defined by policy.
+// fixed company holidays and the national holidays in the company's rules.
 // Floating holidays are intentionally absent from the fixedHolidayDates set.
-export function isAttendanceAllowed(date, fixedHolidayDates = new Set()) {
-  return (
-    !fixedHolidayDates.has(date) && !nationalHolidayDates(Number(date.slice(0, 4))).includes(date)
-  );
+export function isAttendanceAllowed(
+  date: string,
+  book: RuleBook,
+  fixedHolidays: Set<string> = new Set(),
+): boolean {
+  return !fixedHolidays.has(date) && !nationalHolidayOn(book, date);
 }
 export function normalizeClientIp(value) {
   let ip = String(value || '').trim();
@@ -130,7 +131,7 @@ export function isOfficeNetworkIpAllowed(clientIp, configuredIps) {
   const candidate = normalizeClientIp(clientIp);
   return parseOfficeNetworkIps(configuredIps).includes(candidate);
 }
-export function minutesOfTime(value) {
+export function minutesOfTime(value: string): number {
   const [hour, minute] = String(value).split(':').map(Number);
   return hour * 60 + minute;
 }
@@ -144,13 +145,19 @@ export function distanceMeters(lat1, lon1, lat2, lon2) {
     Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2;
   return 2 * earth * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
-export function workingDaysInclusive(from, to, holidays = new Set()) {
+/** Working days between two dates. `holidays` holds every holiday that counts, national ones too. */
+export function workingDaysInclusive(
+  from: string,
+  to: string,
+  book: RuleBook,
+  holidays: Set<string> = new Set(),
+): number {
   const start = new Date(`${from}T12:00:00Z`);
   const end = new Date(`${to}T12:00:00Z`);
   let days = 0;
   for (const d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
     const key = d.toISOString().slice(0, 10);
-    if (d.getUTCDay() !== 0 && !holidays.has(key)) days += 1;
+    if (!isDayOff(book, key) && !holidays.has(key)) days += 1;
   }
   return days;
 }
@@ -166,38 +173,39 @@ export function elapsedMinutes(start, end) {
   const minutes = (parse(end) - parse(start)) / 60000;
   return Number.isFinite(minutes) ? Math.max(0, Math.round(minutes)) : 0;
 }
-export function netWorkedMinutes(
-  start: any,
-  end: any,
-  fixedLunchMinutes: number = POLICY.fixedLunchMinutes,
-) {
-  return Math.max(0, elapsedMinutes(start, end) - fixedLunchMinutes);
+// Where the functions below take `rules`, they are the rules of the day that was worked, not of today.
+export function netWorkedMinutes(start: any, end: any, lunchMinutes: number) {
+  return Math.max(0, elapsedMinutes(start, end) - lunchMinutes);
 }
 export function attendanceStatus(
-  checkIn,
-  approvedStart,
-  lateThreshold: string = POLICY.lateThreshold,
+  checkIn: Date | string,
+  approvedStart: string | null | undefined,
+  rules: CompanyRules,
 ) {
   const local = indiaParts(checkIn);
-  const threshold = minutesOfTime(approvedStart || lateThreshold);
+  const threshold = minutesOfTime(approvedStart || rules.lateFrom);
   const checkedAt = Number(local.hour) * 60 + Number(local.minute) + Number(local.second) / 60;
   return (approvedStart ? checkedAt <= threshold : checkedAt < threshold)
     ? 'ON_TIME'
     : 'LATE_ENTRY';
 }
-export function expectedShiftStart(approvedStart) {
-  return approvedStart || POLICY.standardStart;
+
+/** What is wrong with a flexible start time, or null. */
+export function flexStartProblem(startTime: string, rules: CompanyRules): string | null {
+  const { workStart, flexLatest } = rules;
+  return startTime >= workStart && startTime <= flexLatest
+    ? null
+    : `A flex start must be between ${clock(workStart).toUpperCase()} and ${clock(flexLatest).toUpperCase()}.`;
 }
 
 export function hasPassedAbsenceCutoff(
   currentTime: string,
-  scheduledStart: string | null | undefined,
-  graceMinutes = 90,
+  approvedStart: string | null | undefined,
+  rules: CompanyRules,
 ) {
   const [hour, minute, second = 0] = String(currentTime).split(':').map(Number);
   if (![hour, minute, second].every(Number.isFinite)) return false;
-  const grace = Number.isFinite(graceMinutes) ? Math.max(0, Math.round(graceMinutes)) : 90;
-  const cutoffMinutes = minutesOfTime(scheduledStart || POLICY.standardStart) + grace;
+  const cutoffMinutes = minutesOfTime(approvedStart || rules.workStart) + rules.reviewAfterMinutes;
   return hour * 60 + minute + second / 60 > cutoffMinutes;
 }
 
@@ -220,19 +228,23 @@ export type LateReview = 'PENDING' | 'HALF_DAY' | 'FULL_DAY' | 'LATE_ONLY';
 
 /**
  * Whether HR has to decide what a check-in counts as: it was late and came after the absence cutoff
- * (10:30, or 90 minutes after an approved later start). Extra work on a Sunday never does.
+ * (`reviewAfterMinutes` after the start of work, or after an approved later start). Extra work on a
+ * day off never does.
  */
-export function needsLateReview(c: {
-  date: string;
-  checkIn: Date | string;
-  status: string;
-  approvedStart?: string | null;
-}): boolean {
-  if (c.status !== 'LATE_ENTRY' || !isScheduledWorkday(c.date)) return false;
+export function needsLateReview(
+  c: {
+    date: string;
+    checkIn: Date | string;
+    status: string;
+    approvedStart?: string | null;
+  },
+  book: RuleBook,
+): boolean {
+  if (c.status !== 'LATE_ENTRY' || !isScheduledWorkday(c.date, book)) return false;
   const at = indiaParts(c.checkIn);
   // A night shift corrected to the following day is past any cutoff.
   if (`${at.year}-${at.month}-${at.day}` > c.date) return true;
-  return hasPassedAbsenceCutoff(`${at.hour}:${at.minute}`, c.approvedStart);
+  return hasPassedAbsenceCutoff(`${at.hour}:${at.minute}`, c.approvedStart, rulesOn(book, c.date));
 }
 
 export function earnedLeaveAccrualForEmployment(
@@ -241,7 +253,7 @@ export function earnedLeaveAccrualForEmployment(
   probationEndDate: string | null | undefined,
   employmentStatus: string | null | undefined,
   lastWorkingDate: string | null | undefined,
-  entitlement = POLICY.leaveEntitlements.EARNED,
+  book: RuleBook,
 ) {
   const status = String(employmentStatus || 'ACTIVE').toUpperCase();
   const validLastWorkingDate = /^\d{4}-\d{2}-\d{2}$/.test(
@@ -251,31 +263,35 @@ export function earnedLeaveAccrualForEmployment(
     : '';
   if (status !== 'INACTIVE') {
     return {
-      accrued: earnedLeaveAccrual(asOfDate, joinedOn, probationEndDate, entitlement),
+      accrued: earnedLeaveAccrual(asOfDate, joinedOn, probationEndDate, book),
       reviewRequired: false,
       accrualAsOf: asOfDate,
     };
   }
   if (!validLastWorkingDate) {
     return {
-      accrued: earnedLeaveAccrual(asOfDate, joinedOn, probationEndDate, entitlement),
+      accrued: earnedLeaveAccrual(asOfDate, joinedOn, probationEndDate, book),
       reviewRequired: true,
       accrualAsOf: null,
     };
   }
   const accrualAsOf = validLastWorkingDate < asOfDate ? validLastWorkingDate : asOfDate;
   return {
-    accrued: earnedLeaveAccrual(accrualAsOf, joinedOn, probationEndDate, entitlement),
+    accrued: earnedLeaveAccrual(accrualAsOf, joinedOn, probationEndDate, book),
     reviewRequired: false,
     accrualAsOf,
   };
 }
 
+/**
+ * Earned Leave of one calendar year up to a date. Each month gives what the rules said at its end,
+ * so a change is never paid backwards, and the yearly limit is the one in force on the date.
+ */
 export function earnedLeaveAccrual(
   asOfDate: string,
   joinedOn: string | null | undefined,
   probationEndDate: string | null | undefined,
-  entitlement = POLICY.leaveEntitlements.EARNED,
+  book: RuleBook,
 ) {
   const accrualStart = String(probationEndDate || joinedOn || '').slice(0, 10);
   if (
@@ -291,10 +307,12 @@ export function earnedLeaveAccrual(
   const startMonth = Number(accrualStart.slice(5, 7));
   const firstEligibleMonth = startYear < year ? 1 : startYear > year ? 13 : startMonth + 1;
   const lastAccrualMonth = day === new Date(year, month, 0).getDate() ? month : month - 1;
-  const cap = Number.isFinite(entitlement)
-    ? Math.max(0, entitlement)
-    : POLICY.leaveEntitlements.EARNED;
-  return Math.max(0, Math.min(cap, lastAccrualMonth - firstEligibleMonth + 1));
+  let earned = 0;
+  for (let m = firstEligibleMonth; m <= lastAccrualMonth; m += 1) {
+    const monthEnd = new Date(Date.UTC(year, m, 0)).toISOString().slice(0, 10);
+    earned += rulesOn(book, monthEnd).earnedPerMonth;
+  }
+  return round2(Math.min(rulesOn(book, asOfDate).earnedDays, earned));
 }
 
 export function isBirthdayToday(
@@ -339,23 +357,34 @@ export function calculateTenureMonths(
 export function isEligibleForLeaveEncashment(
   joinedOn: string | Date | null | undefined,
   earnedBalance: number,
+  rules: CompanyRules,
   asOf: Date | string = new Date(),
 ): boolean {
-  return calculateTenureMonths(joinedOn, asOf) >= 12 && Number(earnedBalance) >= 1;
+  return (
+    calculateTenureMonths(joinedOn, asOf) >= rules.encashAfterMonths && Number(earnedBalance) >= 1
+  );
 }
 
 export function internLeaveEntitlement(
   joinedOn: string | Date | null | undefined,
+  book: RuleBook,
   asOf: Date | string = new Date(),
   /** Days taken or asked for since joining that fall in other calendar years. */
   otherYears = 0,
 ): number {
-  if (!joinedOn) return 1;
-  const tenureMonths = calculateTenureMonths(joinedOn, asOf);
-  // Interns accrue leave at 1 day per month worked, min 1 day upon joining. The balance carries on
-  // over 1 January: every day taken since joining counts against it. At most 12 days fall in one
-  // calendar year, so days that belong to other years do not use up this year's 12.
-  return Math.max(1, Math.min(12 + otherYears, tenureMonths + 1));
+  const p = indiaParts(asOf);
+  const { internPerMonth, internPerYear } = rulesOn(book, `${p.year}-${p.month}-${p.day}`);
+  if (!joinedOn) return internPerMonth;
+  const joined =
+    typeof joinedOn === 'string' ? joinedOn.slice(0, 10) : joinedOn.toISOString().slice(0, 10);
+  // Interns get days for each month worked, the first one on joining, by the rules in force when
+  // that month began. The balance carries on over 1 January: every day taken since joining counts
+  // against it. The yearly limit is for one calendar year, so days that belong to other years do
+  // not use it up.
+  let earned = 0;
+  for (let month = 0; month <= calculateTenureMonths(joinedOn, asOf); month += 1)
+    earned += rulesOn(book, monthsAfter(joined, month)).internPerMonth;
+  return round2(Math.min(internPerYear + otherYears, earned));
 }
 
 export function getCalendarQuarter(dateStr: string): number {
@@ -376,8 +405,11 @@ const asDays = (value: unknown) => {
 };
 
 /** True for a completed shift whose net worked minutes (after lunch) are below the half-day threshold. */
-export function isHalfDayShift(netMinutes: number | null | undefined): boolean {
-  return Number.isFinite(netMinutes) && Number(netMinutes) < POLICY.halfDayMinNetMinutes;
+export function isHalfDayShift(
+  netMinutes: number | null | undefined,
+  rules: CompanyRules,
+): boolean {
+  return Number.isFinite(netMinutes) && Number(netMinutes) < rules.halfDayUnderMinutes;
 }
 
 type EarnedLeaveInput = {
@@ -386,26 +418,24 @@ type EarnedLeaveInput = {
   probationEndDate: string | null | undefined;
   employmentStatus?: string | null;
   lastWorkingDate?: string | null;
-  entitlement?: number;
+  book: RuleBook;
   /** First calendar year whose unused days carry forward. */
   carryFromYear?: number;
   /** Days carried in from before the system. */
   openingBalance?: number;
-  /** Ceiling on the carried total (opening + accrued). 0 or absent means no ceiling. */
-  maxCarryForward?: number;
 };
 
 /**
- * Lifetime Earned Leave: opening balance plus the per-year accrual (1/month after probation,
+ * Lifetime Earned Leave: opening balance plus the per-year accrual (by the month after probation,
  * capped per calendar year) for every year from carryFromYear through the as-of year.
- * `accrued` excludes the opening balance; `total` is opening + accrued.
+ * `accrued` excludes the opening balance; `total` is opening + accrued, up to the most anyone can hold.
  */
 export function lifetimeEarnedLeave(input: EarnedLeaveInput) {
   const currentYear = Number(input.asOfDate.slice(0, 4));
   let accrued = 0;
   let reviewRequired = false;
   let accrualAsOf: string | null = input.asOfDate;
-  for (let year = input.carryFromYear ?? POLICY.elCarryFromYear; year <= currentYear; year += 1) {
+  for (let year = input.carryFromYear ?? EL_CARRY_FROM_YEAR; year <= currentYear; year += 1) {
     const isCurrentYear = year === currentYear;
     const result = earnedLeaveAccrualForEmployment(
       isCurrentYear ? input.asOfDate : `${year}-12-31`,
@@ -413,7 +443,7 @@ export function lifetimeEarnedLeave(input: EarnedLeaveInput) {
       input.probationEndDate,
       input.employmentStatus,
       input.lastWorkingDate,
-      input.entitlement,
+      input.book,
     );
     if (result.reviewRequired) reviewRequired = true;
     if (isCurrentYear) accrualAsOf = result.accrualAsOf;
@@ -426,13 +456,13 @@ export function lifetimeEarnedLeave(input: EarnedLeaveInput) {
   // Earned Leave accumulates across years, so without a ceiling the balance grows without bound
   // (a 2020 joiner reaches 60 days by 2030) and the submit check validates against that number.
   const uncapped = round2(opening + accrued);
-  const cap = Number(input.maxCarryForward);
-  const total = Number.isFinite(cap) && cap > 0 ? Math.min(round2(cap), uncapped) : uncapped;
+  const cap = rulesOn(input.book, input.asOfDate).earnedCarryMax;
+  const total = cap > 0 ? Math.min(cap, uncapped) : uncapped;
   return {
     opening,
     accrued,
     total,
-    cappedAt: total < uncapped ? round2(cap) : null,
+    cappedAt: total < uncapped ? cap : null,
     reviewRequired,
     accrualAsOf,
   };
@@ -478,13 +508,11 @@ export function leaveBalanceSummary(input: {
   probationEndDate: string | null | undefined;
   employmentStatus?: string | null;
   lastWorkingDate?: string | null;
-  casualSlEntitlement?: number;
-  earnedEntitlement?: number;
-  floatingEntitlement?: number;
+  book: RuleBook;
+  /** The calendar year the usage is for, when it is a later one than that of `asOfDate`. */
+  year?: number;
   carryFromYear?: number;
   openingBalance?: number;
-  /** Ceiling on carried Earned Leave; 0 or absent means no ceiling. */
-  maxCarryForward?: number;
   yearUsage: LeaveUsage;
   /** Casual and sick days since joining, every year together. Only interns are measured by it. */
   casualSinceJoining: { used: number; pending: number };
@@ -495,6 +523,13 @@ export function leaveBalanceSummary(input: {
   encashed: number;
   encashmentPending: number;
 }) {
+  // Totals that start again each year are those of the year asked about.
+  const rules = rulesOn(
+    input.book,
+    input.year && String(input.year) > input.asOfDate.slice(0, 4)
+      ? `${input.year}-01-01`
+      : input.asOfDate,
+  );
   const usage = (type: string, status: string) => asDays(input.yearUsage[`${type}:${status}`]);
   const pool = (entitlement: number, used: number, pending: number) => ({
     entitlement,
@@ -515,11 +550,9 @@ export function leaveBalanceSummary(input: {
     : casualYear;
   const otherYears = casual.used + casual.pending - casualYear.used - casualYear.pending;
   const casualEntitlement = input.isIntern
-    ? internLeaveEntitlement(input.joinedOn, input.asOfDate, Math.max(0, otherYears))
-    : (input.casualSlEntitlement ?? POLICY.leaveEntitlements.CASUAL);
-  const earnedEntitlement = input.isIntern
-    ? 0
-    : (input.earnedEntitlement ?? POLICY.leaveEntitlements.EARNED);
+    ? internLeaveEntitlement(input.joinedOn, input.book, input.asOfDate, Math.max(0, otherYears))
+    : rules.casualSickDays;
+  const earnedEntitlement = input.isIntern ? 0 : rulesOn(input.book, input.asOfDate).earnedDays;
   const earned = input.isIntern
     ? {
         opening: 0,
@@ -537,10 +570,9 @@ export function leaveBalanceSummary(input: {
         probationEndDate: input.probationEndDate,
         employmentStatus: input.employmentStatus,
         lastWorkingDate: input.lastWorkingDate,
-        entitlement: earnedEntitlement,
+        book: input.book,
         carryFromYear: input.carryFromYear,
         openingBalance: input.openingBalance,
-        maxCarryForward: input.maxCarryForward,
         used: input.earnedUsed,
         encashed: input.encashed,
         pendingLeave: input.earnedPending,
@@ -549,16 +581,8 @@ export function leaveBalanceSummary(input: {
   return {
     earned: { entitlement: earnedEntitlement, ...earned },
     casualSick: pool(casualEntitlement, casual.used, casual.pending),
-    floating: pool(
-      input.floatingEntitlement ?? POLICY.leaveEntitlements.FLOATING,
-      usage('FLOATING', 'APPROVED'),
-      usage('FLOATING', 'PENDING'),
-    ),
-    learning: pool(
-      POLICY.learningAnnualDays,
-      usage('LEARNING', 'APPROVED'),
-      usage('LEARNING', 'PENDING'),
-    ),
+    floating: pool(rules.floatingDays, usage('FLOATING', 'APPROVED'), usage('FLOATING', 'PENDING')),
+    learning: pool(rules.learningDays, usage('LEARNING', 'APPROVED'), usage('LEARNING', 'PENDING')),
   };
 }
 
@@ -589,7 +613,8 @@ export type ApprovedLeaveSpan = {
 
 /**
  * Attendance counts for [from, to] (to is clamped to today, from to the joining date and `to`
- * to the last working date). Only scheduled workdays count: Mon-Sat minus company and national holidays.
+ * to the last working date). Only scheduled workdays count: not days off, company or national
+ * holidays. Each day is judged by the rules in force on it, so changing them leaves the past alone.
  * `absent` is a workday strictly before today with no check-in, less any approved leave covering it
  * (a half-day leave with no check-in is 0.5 absent). A late arrival HR made a half or full day off
  * moves that much from present to absent, and is then not also counted as a short half day.
@@ -604,7 +629,7 @@ export function summarizeAttendance(input: {
   holidays?: Set<string>;
   records: AttendanceDay[];
   leaves: ApprovedLeaveSpan[];
-  lunchMinutes?: number;
+  book: RuleBook;
 }) {
   const holidays = input.holidays ?? new Set<string>();
   const joined = String(input.joinedOn || '').slice(0, 10);
@@ -638,9 +663,9 @@ export function summarizeAttendance(input: {
   const checkedIn = new Map(
     input.records.filter((record) => record.checkInAt).map((record) => [record.date, record]),
   );
-  const lunch = input.lunchMinutes ?? POLICY.fixedLunchMinutes;
   for (const date of datesBetween(start, end)) {
-    if (!isScheduledWorkday(date, holidays)) continue;
+    if (!isScheduledWorkday(date, input.book, holidays)) continue;
+    const rules = rulesOn(input.book, date);
     counts.workingDays += 1;
     const leave = leaveByDate.get(date) ?? 0;
     counts.leaveDays += leave;
@@ -661,7 +686,10 @@ export function summarizeAttendance(input: {
         !off &&
         !leave && // Half a day of leave already accounts for the short day.
         record.checkOutAt &&
-        isHalfDayShift(netWorkedMinutes(record.checkInAt, record.checkOutAt, lunch))
+        isHalfDayShift(
+          netWorkedMinutes(record.checkInAt, record.checkOutAt, rules.lunchMinutes),
+          rules,
+        )
       )
         counts.halfDays += 1;
     } else if (date < input.today) {
@@ -674,14 +702,46 @@ export function summarizeAttendance(input: {
   return counts;
 }
 
-/** The default end of probation: four months after joining. */
-export function probationAfter(joinedOn: string): string {
-  const d = new Date(`${joinedOn}T12:00:00Z`);
+/** The same day a number of months later. */
+function monthsAfter(date: string, months: number): string {
+  const d = new Date(`${date}T12:00:00Z`);
   const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + 4);
+  d.setUTCMonth(d.getUTCMonth() + months);
   // 31 October has no 31 February to land on: use the last day of that month.
   if (d.getUTCDate() !== day) d.setUTCDate(0);
   return d.toISOString().slice(0, 10);
+}
+/** The default end of probation, by the rules in force on the joining date. */
+export const probationAfter = (joinedOn: string, book: RuleBook): string =>
+  monthsAfter(joinedOn, rulesOn(book, joinedOn).probationMonths);
+
+// ---------------------------------------------------------------- what a request can be refused for
+
+/** Sick leave this long needs a doctor’s note: the message to refuse it with, or null. */
+export function sickNoteProblem(calendarDays: number, rules: CompanyRules): string | null {
+  const from = rules.sickNoteFromDays;
+  if (calendarDays < from) return null;
+  return from > 1
+    ? `A doctor’s note is required for sick leave of ${numberWord(from)} or more consecutive days.`
+    : 'A doctor’s note is required for sick leave.';
+}
+
+/** Whether a planned day at home is asked for too late. */
+export function wfhNoticeProblem(date: string, now: number, rules: CompanyRules): string | null {
+  const hours = rules.wfhNoticeHours;
+  return instantAt(date, '00:00').getTime() - now < hours * 3600000 && hours > 0
+    ? `Planned WFH requests should be submitted at least ${hours} hours ahead. Choose emergency if this is unexpected.`
+    : null;
+}
+
+/** Why a course cannot be claimed. `committed` is what this year's other claims come to. */
+export function claimProblem(amount: number, committed: number, rules: CompanyRules) {
+  if (amount > rules.learningBudget)
+    return `A claim cannot be more than the learning budget of ${rupees(rules.learningBudget)} a year.`;
+  const remaining = Math.max(0, rules.learningBudget - committed);
+  return amount > remaining
+    ? `Claim of ${rupees(amount)} exceeds remaining annual learning budget (${rupees(remaining)} available).`
+    : null;
 }
 
 /** What is wrong with the times given for a day's attendance, or null when they are possible. */

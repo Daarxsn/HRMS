@@ -4,6 +4,9 @@ import { answersFor } from '../server/src/ask-hr.mts';
 import { planBreaks } from '../server/src/leave-planner.mts';
 import { buildMonth, payrollCsv } from '../server/src/months.mts';
 import * as policy from '../server/src/policy.mts';
+import { STANDARD_RULES, type RuleBook } from '../server/src/rules.mts';
+
+const book: RuleBook = [{ from: '2000-01-01', rules: STANDARD_RULES }];
 
 // What Falchion Xeniaa's rules gave on 31 December 2026, before rules could be changed. The file was
 // written by the old code. Never write it again to make this test pass: a difference means that
@@ -39,13 +42,15 @@ const records = days.flatMap((date, i) => {
   const at = (m: number) => new Date(Date.parse(`${date}T00:00:00Z`) + m * 60000).toISOString();
   const worked = [540, 299, 300, 301, 480, 620][i % 6];
   const checkIn = at(minutes);
-  const status = policy.attendanceStatus(new Date(checkIn), i % 13 === 0 ? '10:15' : null);
-  const waits = policy.needsLateReview({
-    date,
-    checkIn: new Date(checkIn),
-    status,
-    approvedStart: i % 13 === 0 ? '10:15' : null,
-  });
+  const status = policy.attendanceStatus(
+    new Date(checkIn),
+    i % 13 === 0 ? '10:15' : null,
+    STANDARD_RULES,
+  );
+  const waits = policy.needsLateReview(
+    { date, checkIn: new Date(checkIn), status, approvedStart: i % 13 === 0 ? '10:15' : null },
+    book,
+  );
   const lateReview = waits
     ? (['PENDING', 'HALF_DAY', 'FULL_DAY', 'LATE_ONLY'] as const)[Math.floor(i / 8) % 4]
     : null;
@@ -82,12 +87,9 @@ function balances(p: (typeof people)[number], asOfDate: string) {
     probationEndDate: p.probation,
     employmentStatus: p.left && asOfDate > p.left ? 'INACTIVE' : 'ACTIVE',
     lastWorkingDate: p.left ?? null,
-    casualSlEntitlement: 8,
-    earnedEntitlement: 15,
-    floatingEntitlement: 4,
+    book,
     carryFromYear: 2026,
     openingBalance: p.opening ?? 0,
-    maxCarryForward: 30,
     yearUsage: usage,
     casualSinceJoining: { used: 5.5, pending: 1 },
     earnedUsed: 3,
@@ -99,6 +101,7 @@ function balances(p: (typeof people)[number], asOfDate: string) {
 
 const facts = (intern: boolean) => ({
   today: '2026-12-31',
+  rules: STANDARD_RULES,
   settings: {
     standard_start: '09:00',
     standard_end: '18:00',
@@ -166,30 +169,34 @@ function month(name: string) {
       lastWorking: new Map([['leaver', '2027-03-19']]),
       confirmations: [],
       startsOn: '2026-12-31',
-      lunchMinutes: 30,
     },
     next(to),
+    book,
   );
 }
 
 function measure() {
   return {
-    workdays: days.filter((d) => policy.isScheduledWorkday(d, holidays)),
-    checkInBlocked: days.filter((d) => !policy.isAttendanceAllowed(d, holidays)),
+    workdays: days.filter((d) => policy.isScheduledWorkday(d, book, holidays)),
+    checkInBlocked: days.filter((d) => !policy.isAttendanceAllowed(d, book, holidays)),
     leaveDays: days
       .filter((_, i) => i % 5 === 0)
       .flatMap((d) =>
-        [0, 1, 6, 13, 40].map((n) => policy.workingDaysInclusive(d, next(d, n), holidays)),
+        [0, 1, 6, 13, 40].map((n) => policy.workingDaysInclusive(d, next(d, n), book, holidays)),
       ),
     records: records.map((r) => `${r.date} ${r.status} ${r.lateReview}`),
     absentAfter: ['09:29', '10:30', '10:31', '11:45', '11:46'].map((time) => [
-      policy.hasPassedAbsenceCutoff(time, null),
-      policy.hasPassedAbsenceCutoff(time, '10:15'),
+      policy.hasPassedAbsenceCutoff(time, null, STANDARD_RULES),
+      policy.hasPassedAbsenceCutoff(time, '10:15', STANDARD_RULES),
     ]),
-    shortDays: [0, 269, 270, 271].map((n) => policy.isHalfDayShift(n)),
-    probation: ['2026-10-31', '2027-01-15', '2027-08-31'].map((d) => policy.probationAfter(d)),
+    shortDays: [0, 269, 270, 271].map((n) => policy.isHalfDayShift(n, STANDARD_RULES)),
+    probation: ['2026-10-31', '2027-01-15', '2027-08-31'].map((d) =>
+      policy.probationAfter(d, book),
+    ),
     encash: people.map((p) =>
-      monthEnds.map((d) => policy.isEligibleForLeaveEncashment(p.joined, 1, `${d} 06:00:00`)),
+      monthEnds.map((d) =>
+        policy.isEligibleForLeaveEncashment(p.joined, 1, STANDARD_RULES, `${d} 06:00:00`),
+      ),
     ),
     balances: people.map((p) => monthEnds.map((d) => balances(p, d))),
     attendance: people.map((p) =>
@@ -203,7 +210,7 @@ function measure() {
           holidays,
           records,
           leaves,
-          lunchMinutes: 30,
+          book,
         }),
       ),
     ),
@@ -211,6 +218,7 @@ function measure() {
       payrollCsv(m, month(m).people),
     ),
     planner: planBreaks({
+      book,
       from: '2027-01-01',
       to: '2027-12-31',
       holidays: [

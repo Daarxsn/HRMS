@@ -20,7 +20,9 @@ import {
   readObject,
   getObjectStorageReadiness,
 } from '../object-storage.mts';
-import { indiaDate, isBirthdayToday } from '../policy.mts';
+import { claimProblem, indiaDate, isBirthdayToday } from '../policy.mts';
+import { rulesOn } from '../rules.mts';
+import { ruleBook } from '../store/rules-store.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails, dispatchWorkflowStatusEmail } from '../email-routing.mts';
 import {
@@ -978,7 +980,7 @@ router.get(
       if (c.status === 'APPROVED') approved += amt;
       else if (c.status === 'PENDING') pending += amt;
     }
-    const annualAllowance = 24000;
+    const annualAllowance = rulesOn(await ruleBook(), today).learningBudget;
     const remaining = Math.max(0, annualAllowance - approved - pending);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({
@@ -999,7 +1001,7 @@ router.post(
       z.object({
         title: z.string().trim().min(2).max(180),
         provider: z.string().trim().min(2).max(120),
-        amount_inr: z.number().positive().max(24000),
+        amount_inr: z.number().positive(),
         invoice_attachment_id: z.string().uuid().nullable().optional(),
         notes: z.string().trim().max(1000).nullable().optional(),
       }),
@@ -1017,6 +1019,7 @@ router.post(
         status: 403,
       });
 
+    const rules = rulesOn(await ruleBook(), today);
     const id = crypto.randomUUID();
     await createClaim(
       {
@@ -1030,15 +1033,8 @@ router.post(
         notes: input.notes || null,
       },
       (committed) => {
-        const annualAllowance = 24000;
-        const remaining = Math.max(0, annualAllowance - committed);
-        if (input.amount_inr > remaining)
-          throw Object.assign(
-            new Error(
-              `Claim of ₹${input.amount_inr} exceeds remaining annual learning budget (₹${remaining} available).`,
-            ),
-            { status: 400 },
-          );
+        const problem = claimProblem(input.amount_inr, committed, rules);
+        if (problem) throw Object.assign(new Error(problem), { status: 400 });
       },
     );
 
