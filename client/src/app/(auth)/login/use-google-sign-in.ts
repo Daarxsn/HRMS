@@ -28,7 +28,7 @@ const homeShown = () =>
 
 /** Signing in with Google, for Falchion's screen and for the plain one other companies get. */
 export function useGoogleSignIn() {
-  const { setUser } = useApp();
+  const { begin } = useApp();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -76,7 +76,7 @@ export function useGoogleSignIn() {
       withMotion(
         'sign-in',
         () => {
-          setUser(result.user);
+          begin(result);
           router.replace(destination);
         },
         undefined,

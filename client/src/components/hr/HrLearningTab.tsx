@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { assetUrl, formatDate, get, post } from '@/lib/api';
+import { useApp } from '@/lib/app-context';
+import { rupees } from '@/lib/rule-words';
 import { DeclineModal, LoadError, SectionHead, Status } from './EnterpriseShared';
 import styles from './hr.module.css';
 
@@ -17,6 +19,7 @@ export function AdminLearningClaimsTab({
 }: {
   runAction: (fn: () => Promise<any>) => Promise<void>;
 }) {
+  const budget: number = useApp().rules.today.learningBudget;
   const [claims, setClaims] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -60,7 +63,7 @@ export function AdminLearningClaimsTab({
       <section className={`card ${styles.card}`}>
         <SectionHead
           title="Learning claims"
-          note="Courses, certificates and workshops, up to ₹24,000 a person each year."
+          note={`Courses, certificates and workshops${budget ? `, up to ${rupees(budget)} a person each year` : ''}.`}
         >
           <div className="fx-segments" role="group" aria-label="Show claims">
             {FILTERS.map(([value, label]) => (

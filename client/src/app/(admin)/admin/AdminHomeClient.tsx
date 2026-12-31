@@ -39,6 +39,8 @@ import { RecordedMark } from '@/components/ui/RecordedMark';
 import { PresenceCurve } from './PresenceCurve';
 import { NeedsYou, WhoIsIn } from './PhoneToday';
 import { eventLabel } from '@/lib/words';
+import { daysOffWords } from '@/lib/rule-words';
+import { timeSpan } from '@/lib/rules';
 import styles from './admin-home.module.css';
 
 // The Overview's entrance plays once per session, not on every return to the page.
@@ -95,7 +97,7 @@ function requestTypeLabel(item: any): string {
 }
 
 function AdminSelfAttendanceCard() {
-  const { user, notify, today } = useApp();
+  const { user, notify, today, rules } = useApp();
   // Yesterday comes too, for a shift that runs past midnight.
   const [rows, setRows] = useState<any[]>([]);
   const [holiday, setHoliday] = useState<any>(null);
@@ -240,7 +242,7 @@ function AdminSelfAttendanceCard() {
         ? `Checked in at ${formatTime(row.check_in_at)}${row.check_in_method === 'WFH' ? ' from home' : ''}${nightShift ? ' yesterday' : ''}`
         : loading
           ? 'Loading…'
-          : 'Not checked in yet. Report 9:00–9:30 AM';
+          : `Not checked in yet. Report ${timeSpan(rules.today.workStart, rules.today.lateFrom)}`;
 
   // One line: who you are today, and the single action that fits.
   return (
@@ -326,7 +328,7 @@ function AdminSelfAttendanceCard() {
 }
 
 export default function AdminHomeClient() {
-  const { user, notify, today } = useApp();
+  const { user, notify, today, rules } = useApp();
   const now = useNow();
   const [data, setData] = useState<any>(null);
   const [approvals, setApprovals] = useState<any[]>([]);
@@ -584,7 +586,8 @@ export default function AdminHomeClient() {
                 <b>{w.name}</b>
                 <small>
                   {[
-                    w.noDayOff && 'No day off in the last 90 days, apart from Sundays and holidays',
+                    w.noDayOff &&
+                      `No day off in the last 90 days, apart from ${daysOffWords(rules.today)}`,
                     w.longDays && `Over 10 hours on ${w.longDays} days in the last two weeks`,
                   ]
                     .filter(Boolean)

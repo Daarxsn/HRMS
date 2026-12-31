@@ -16,23 +16,24 @@ import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
 import { dayShare, isRemoteDay, lateDecisionLabels } from '@/lib/attendance-day';
 import { leaveLabel } from '@/lib/words';
+import { rulesOn, type RuleBook } from '@/lib/rules';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { DateBar } from '@/components/ui/DateBar';
 import { useIsPhone } from '@/lib/phone';
 import { AttendanceMap } from './AttendanceMap';
 import styles from './reports.module.css';
 
-// Fixed 30-minute lunch is deducted from completed shifts.
-const workedMinutes = (r: any) =>
+// The lunch of that day's rules is deducted from completed shifts.
+const workedMinutes = (r: any, book: RuleBook) =>
   Math.max(
     0,
     Math.round((new Date(r.check_out_at).getTime() - new Date(r.check_in_at).getTime()) / 60000) -
-      30,
+      rulesOn(book, String(r.attendance_date)).lunchMinutes,
   );
 
 // An absent day has no hours; only an open check-in is still in progress.
-const workedLabel = (r: any) =>
-  r.check_out_at ? formatMinutes(workedMinutes(r)) : r.check_in_at ? 'In progress' : '—';
+const workedLabel = (r: any, book: RuleBook) =>
+  r.check_out_at ? formatMinutes(workedMinutes(r, book)) : r.check_in_at ? 'In progress' : '—';
 
 // Display and CSV numbers: round off float noise, keep halves (3.5).
 const dec = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
@@ -53,13 +54,26 @@ export default function ReportsClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const { today } = useApp();
+  const { today, rules } = useApp();
+  const book: RuleBook = rules.book;
   const monthStart = `${today.slice(0, 7)}-01`;
   const [from, setFromState] = useState(() => searchParams?.get('from') || monthStart);
   const [to, setToState] = useState(() => searchParams?.get('to') || today);
   // The dates the figures on screen belong to, which the two boxes may have moved on from.
   const [shown, setShown] = useState({ from, to });
   const [rows, setRows] = useState<any[]>([]);
+  const lunches = [
+    shown.from,
+    ...book.map((v) => v.from).filter((d) => d > shown.from && d <= shown.to),
+  ]
+    .map((date) => rulesOn(book, date).lunchMinutes)
+    .filter((minutes, i, all) => all.indexOf(minutes) === i);
+  const lunchWords =
+    lunches.length > 1
+      ? 'Worked time excludes lunch.'
+      : lunches[0]
+        ? `Worked time excludes a ${lunches[0]}-minute lunch.`
+        : '';
   const [leaveReport, setLeaveReport] = useState<any>({
     summary: { requested: 0, approved: 0, pending: 0, rejected: 0, approvedDays: 0 },
     requests: [],
@@ -245,7 +259,7 @@ export default function ReportsClient() {
         }),
         check_in_at: formatTime(r.check_in_at),
         check_out_at: formatTime(r.check_out_at),
-        worked: workedLabel(r),
+        worked: workedLabel(r, book),
         status: r.status || '—',
         late_review: r.late_review,
       }));
@@ -662,7 +676,7 @@ export default function ReportsClient() {
                         <td>{shortDate(r.attendance_date)}</td>
                         <td>{formatTime(r.check_in_at)}</td>
                         <td>{formatTime(r.check_out_at)}</td>
-                        <td>{workedLabel(r)}</td>
+                        <td>{workedLabel(r, book)}</td>
                         <td>
                           <StatusPill value={r.status} />
                           {r.late_review && (
@@ -696,7 +710,7 @@ export default function ReportsClient() {
                     <p>
                       {shortDate(r.attendance_date)}
                       {r.check_in_at &&
-                        `, ${formatTime(r.check_in_at)} to ${r.check_out_at ? formatTime(r.check_out_at) : 'now'}, ${workedLabel(r).toLowerCase()}`}
+                        `, ${formatTime(r.check_in_at)} to ${r.check_out_at ? formatTime(r.check_out_at) : 'now'}, ${workedLabel(r, book).toLowerCase()}`}
                       {r.late_review && `. ${lateDecisionLabels[r.late_review]}`}
                     </p>
                   </div>
@@ -706,7 +720,7 @@ export default function ReportsClient() {
               )}
             </div>
             <p className="fx-foot">
-              Worked time excludes a 30-minute lunch.
+              {lunchWords}
               {rows.length > 20 &&
                 ` Showing the latest 20 of ${rows.length} records. The PDF export counts all of them.`}
             </p>

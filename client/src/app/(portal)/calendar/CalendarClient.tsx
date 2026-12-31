@@ -18,6 +18,8 @@ import {
 import { del, formatDate, get, post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser } from '@/lib/auth-utils';
+import { daysOffList, daysWords, listOf } from '@/lib/rule-words';
+import { isDayOff, rulesOn } from '@/lib/rules';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -29,7 +31,7 @@ import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './calendar.module.css';
 
 export default function CalendarClient() {
-  const { user, notify, today } = useApp();
+  const { user, notify, today, rules } = useApp();
   const canEdit = isAdminUser(user);
   const [month, setMonth] = useState(() => {
     const p = today.split('-').map(Number);
@@ -91,9 +93,19 @@ export default function CalendarClient() {
       key,
       holiday: holidayMap.get(key),
       isToday: key === today,
-      isSunday: new Date(year, monthNo, day).getDay() === 0,
+      isOff: isDayOff(rules.book, key),
     };
   });
+
+  // The rules of the month on show, which may not be today's.
+  const monthRules = rulesOn(rules.book, `${year}-${String(monthNo + 1).padStart(2, '0')}-01`);
+  const working = daysWords(monthRules);
+  const workingWords =
+    working === 'Every day'
+      ? 'Every day is a working day.'
+      : `${working}${working.includes(', and ') ? ',' : ''} are working days.`;
+  const off = listOf([...daysOffList(monthRules), 'fixed holidays']);
+  const offWords = off[0].toUpperCase() + off.slice(1);
 
   const holidayRow = (h: any) => (
     <li
@@ -242,7 +254,7 @@ export default function CalendarClient() {
                     styles.day,
                     'calendar-day',
                     cell.isToday && `${styles.today} calendar-today`,
-                    cell.isSunday && styles.sunday,
+                    cell.isOff && styles.off,
                     cell.holiday &&
                       (cell.holiday.kind === 'FIXED' ? styles.fixed : styles.floating),
                   ]
@@ -269,8 +281,8 @@ export default function CalendarClient() {
               <i className={styles.floating} /> Floating holiday
             </span>
             <span>
-              Monday to Saturday are working days. Sundays and fixed holidays are not taken from
-              your leave balance. A floating holiday is a working day unless you take leave for it.
+              {workingWords} {offWords} are not taken from your leave balance. A floating holiday is
+              a working day unless you take leave for it.
             </span>
           </p>
         </Card>

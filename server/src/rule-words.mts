@@ -15,7 +15,8 @@ export const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')
 export const numberWord = (n: number) =>
   ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n] ?? String(n);
 
-const listOf = (items: string[]) =>
+/** Sundays, holidays and Mondays. */
+export const listOf = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

@@ -8,6 +8,8 @@ import { get, post, patch, put, formatDate, formatTime, initials, assetUrl } fro
 import { useApp, getToday } from '@/lib/app-context';
 import { isSuperAdminUser } from '@/lib/auth-utils';
 import { roleInfo } from '@/lib/role-info';
+import { days as inDays } from '@/lib/rule-words';
+import { probationEnd, type RuleBook } from '@/lib/rules';
 import { withMotion } from '@/lib/motion';
 import { PHONE, useIsPhone } from '@/lib/phone';
 import { PageTitle } from '@/components/ui/PageTitle';
@@ -635,6 +637,7 @@ export default function TeamClient() {
 }
 
 function RoleChangeConfirmModal({ person, targetRole, close, onConfirm, busy }: any) {
+  const { rules } = useApp();
   const [error, setError] = useState('');
   const current = roleInfo(person);
   const next = roleInfo(targetRole);
@@ -648,7 +651,7 @@ function RoleChangeConfirmModal({ person, targetRole, close, onConfirm, busy }: 
       case 'EMPLOYEE':
         return 'An employee can check in, ask for leave and WFH, and see their own profile and policies.';
       case 'INTERN':
-        return 'An intern can check in and see policies. Intern leave rules apply: 1 day a month at most, and no earned leave.';
+        return `An intern can check in and see policies. Intern leave rules apply: ${inDays(rules.today.internPerMonth)} a month at most, and no earned leave.`;
       default:
         return 'This changes what they can open.';
     }
@@ -771,6 +774,7 @@ function PersonDrawer({
   currentUser,
   busyId,
 }: any) {
+  const { book } = useApp().rules as { book: RuleBook };
   const photo = person.profile_photo_key
     ? assetUrl('/admin/users/' + person.id + '/photo') + '?v=' + Date.now()
     : null;
@@ -995,10 +999,10 @@ function PersonDrawer({
             onSave={(joinedOn: string) => {
               // Move probation too, unless HR gave this person their own date.
               const ends = String(person.probation_end_date || '').slice(0, 10);
-              const usual = !ends || (joined && ends === fourMonthsAfter(joined));
+              const usual = !ends || (joined && ends === probationEnd(joined, book));
               onUpdate(person, {
                 joinedOn,
-                ...(usual ? { probationEndDate: fourMonthsAfter(joinedOn) } : {}),
+                ...(usual ? { probationEndDate: probationEnd(joinedOn, book) } : {}),
               });
             }}
           />
@@ -1073,15 +1077,6 @@ function PersonDrawer({
     </>
   );
 }
-
-const fourMonthsAfter = (date: string) => {
-  const d = new Date(`${date}T12:00:00Z`);
-  const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + 4);
-  // 31 October has no 31 February to land on: use the last day of that month.
-  if (d.getUTCDate() !== day) d.setUTCDate(0);
-  return d.toISOString().slice(0, 10);
-};
 
 function JoiningDateField({ joined, busy, onSave }: any) {
   const [value, setValue] = useState(joined);
@@ -1413,7 +1408,8 @@ function LeaveSummary({ personId, personName, canEdit }: any) {
 
 function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
   const defaultJoined = getToday();
-  const defaultProbation = fourMonthsAfter(defaultJoined);
+  const { book } = useApp().rules as { book: RuleBook };
+  const defaultProbation = probationEnd(defaultJoined, book);
   const [values, setValues] = useState({
     employeeCode: '',
     fullName: '',
@@ -1571,9 +1567,7 @@ function AddPersonModal({ close, onDone, isSuperAdmin }: any) {
               onChange={(e) => {
                 const next = e.target.value;
                 set('joinedOn', next);
-                const d = new Date(`${next}T12:00:00Z`);
-                d.setUTCMonth(d.getUTCMonth() + 4);
-                set('probationEndDate', d.toISOString().slice(0, 10));
+                if (next) set('probationEndDate', probationEnd(next, book));
               }}
               required
             />

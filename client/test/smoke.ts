@@ -56,7 +56,7 @@ for (const route of requiredRoutes) {
 assert.ok(contains(app, 'AppErrorBoundary'), 'React error boundary contract missing');
 assert.ok(contains(app, 'System health'), 'Administrator system-health view contract missing');
 assert.ok(
-  contains(app, 'Report time · 9:00–9:30 AM'),
+  contains(app, 'Report time · {timeSpan(rules.today.workStart, rules.today.lateFrom)}'),
   'Attendance reporting-window UX contract missing',
 );
 assert.ok(
@@ -103,7 +103,10 @@ assert.ok(
   'Out-of-office fetches must be invalidated on unmount',
 );
 assert.ok(
-  contains(app, 'Attach a doctor’s note for sick leave of 3 or more consecutive calendar days.'),
+  contains(
+    app,
+    'if (requiresDoctorNote && !file) {setError(`Attach a doctor’s note for sick leave',
+  ),
   'Sick leave doctor-note validation contract missing',
 );
 assert.ok(
@@ -377,6 +380,20 @@ assert.ok(
   contains(css, '.admin-empty-recovery'),
   'Failed admin data panels must remain distinct from empty results',
 );
+
+// A company's hours, days off and allowances come from its rules (lib/rules.ts), never from a page.
+const screens =
+  readAllByExt(path.join(root, 'src/app/(portal)'), ['.tsx']) +
+  readAllByExt(path.join(root, 'src/app/(admin)'), ['.tsx']) +
+  readAllByExt(path.join(root, 'src/components'), ['.tsx']);
+for (const fixed of [
+  /\b9:00|\b9:30|\b10:30|\b09:00|9 AM|6 PM/,
+  /Monday to|and Sundays|Sundays and (fixed )?holidays/,
+  /30-minute|30 min\b/,
+  /24,000|24000/,
+  /\b(24 hours|12 months|15 days|8-day|8 days|2 days a|4 days a|1 day (a|for))\b/,
+])
+  assert.equal(screens.match(fixed)?.[0], undefined, `Take this from the rules: ${fixed}`);
 
 // The logos and icons of whichever company a copy belongs to are served from /brand/.
 const brandFiles = [

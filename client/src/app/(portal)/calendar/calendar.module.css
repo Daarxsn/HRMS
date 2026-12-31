@@ -96,7 +96,7 @@
   color: var(--ui-text);
 }
 
-.day.sunday b {
+.day.off b {
   color: var(--ui-text-muted);
 }
 

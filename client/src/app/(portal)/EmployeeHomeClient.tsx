@@ -25,6 +25,7 @@ import { useApp, getToday } from '@/lib/app-context';
 import { locationFailureMessage } from '@/lib/location';
 import { Drawer } from '@/components/ui/Drawer';
 import { methodLabel } from '@/lib/words';
+import { isDayOff, timeSpan, type RuleBook } from '@/lib/rules';
 import { dayBefore, openNightShift, spanLabel } from '@/lib/day-time';
 import { withMotion } from '@/lib/motion';
 import { buzz, useIsPhone } from '@/lib/phone';
@@ -38,7 +39,7 @@ import { Button } from '@/components/ui/Button';
 import { PhoneDay } from './PhoneDay';
 import styles from './home.module.css';
 
-function weekDaysFor(date: string) {
+function weekDaysFor(date: string, book: RuleBook) {
   const base = new Date(`${date}T12:00:00Z`);
   const weekday = base.getUTCDay();
   const mondayOffset = weekday === 0 ? 6 : weekday - 1;
@@ -46,10 +47,11 @@ function weekDaysFor(date: string) {
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(base);
     d.setUTCDate(base.getUTCDate() + i);
+    const day = d.toISOString().slice(0, 10);
     return {
-      date: d.toISOString().slice(0, 10),
+      date: day,
       label: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i],
-      working: i < 6, // Monday to Saturday
+      dayOff: isDayOff(book, day),
     };
   });
 }
@@ -77,7 +79,7 @@ function dayState({ date, row, fixedHoliday, isCurrent }: WeekDay): [string, str
 }
 
 export default function EmployeeHomeClient() {
-  const { user, notifications, loadNotifications, notify, today } = useApp();
+  const { user, notifications, loadNotifications, notify, today, rules } = useApp();
   const phone = useIsPhone();
   // Yesterday comes too, for a shift that runs past midnight.
   const [recentRows, setRecentRows] = useState<any[]>([]);
@@ -98,7 +100,7 @@ export default function EmployeeHomeClient() {
     enabled: false,
     approvedToday: false,
     today: '',
-    monthlyCap: 4,
+    monthlyCap: rules.today.wfhPerMonth,
     requests: [],
   });
   const [birthdayPass, setBirthdayPass] = useState<any>(null);
@@ -126,7 +128,7 @@ export default function EmployeeHomeClient() {
     const results = await Promise.allSettled([
       get(`/attendance?from=${dayBefore(today)}&to=${today}`),
       get('/leave/balances'),
-      get(`/attendance?from=${weekDaysFor(today)[0].date}&to=${today}`),
+      get(`/attendance?from=${weekDaysFor(today, rules.book)[0].date}&to=${today}`),
       get(`/calendar?year=${today.slice(0, 4)}`),
       get('/leave'),
       get('/wfh'),
@@ -168,7 +170,7 @@ export default function EmployeeHomeClient() {
         enabled: Boolean(wfh.value.enabled),
         approvedToday: wfh.value.approvedToday === true,
         today: String(wfh.value.today || today).slice(0, 10),
-        monthlyCap: Number(wfh.value.monthlyCap || 4),
+        monthlyCap: Number(wfh.value.monthlyCap),
         requests: wfh.value.requests || [],
       });
     else unavailable.push('WFH summary');
@@ -211,7 +213,7 @@ export default function EmployeeHomeClient() {
   const greeting = welcome < 12 ? 'Good morning' : welcome < 17 ? 'Good afternoon' : 'Good evening';
   const name = (user?.full_name || '').split(' ')[0];
   const earned = balance.find((b) => b.type === 'EARNED');
-  const week = weekDaysFor(today);
+  const week = weekDaysFor(today, rules.book);
   const holidayMap = new Map(calendarHolidays.map((item) => [item.date, item]));
   const weekProgress = week.map((day) => {
     const row = weekRecords.find((record) => record.attendance_date === day.date);
@@ -223,7 +225,7 @@ export default function EmployeeHomeClient() {
       row,
       holidayName,
       fixedHoliday,
-      working: day.working && !fixedHoliday,
+      working: !day.dayOff && !fixedHoliday,
       completed: Boolean(row?.check_in_at && row?.check_out_at),
       isCurrent: day.date === today,
     };
@@ -236,12 +238,15 @@ export default function EmployeeHomeClient() {
       item.status === 'APPROVED' && String(item.request_date).slice(0, 7) === today.slice(0, 7),
   ).length;
   const shared = balance.find((b) => b.type === 'CASUAL');
-  // Sunday only appears when it matters: today, or a day somebody worked.
-  const weekStrip = weekProgress.filter((day, i) => i < 6 || day.isCurrent || day.row?.check_in_at);
+  // A day off only appears when it matters: today, or a day somebody worked.
+  const weekStrip = weekProgress.filter(
+    (day) => !day.dayOff || day.isCurrent || day.row?.check_in_at,
+  );
   const nextHoliday = calendarHolidays.find((item) => item.date > today);
   const unread = Number(notifications?.unread || 0);
   const latestAnnouncement =
     notifications?.notifications?.find((item: any) => item.kind === 'ANNOUNCEMENT') || null;
+  const lunch = todayRow?.lunch_minutes ?? rules.today.lunchMinutes;
   const [punchBusy, setPunchBusy] = useState(false);
   const [punchError, setPunchError] = useState('');
   const [punchStage, setPunchStage] = useState('');
@@ -800,7 +805,9 @@ export default function EmployeeHomeClient() {
               </button>
             )}
             <div className={styles.dutyMeta}>
-              {!nightShift && !holiday && !checkedIn && <span>Report time · 9:00–9:30 AM</span>}
+              {!nightShift && !holiday && !checkedIn && (
+                <span>Report time · {timeSpan(rules.today.workStart, rules.today.lateFrom)}</span>
+              )}
               <button type="button" className="text-link" onClick={() => setTodayOpen(true)}>
                 Today’s details
               </button>
@@ -817,7 +824,7 @@ export default function EmployeeHomeClient() {
               </b>
               <span>
                 {checkedOut
-                  ? `worked, after ${todayRow.lunch_minutes ?? 30} min for lunch`
+                  ? `worked${lunch ? `, after ${lunch} min for lunch` : ''}`
                   : checkedIn
                     ? 'since you checked in'
                     : 'so far today'}

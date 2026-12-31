@@ -8,12 +8,14 @@ import {
   countLeave,
   countsAsLeave,
   daysBetween,
-  isSunday,
   monthWeeks,
   quarterOf,
   type CalendarHoliday,
 } from '@/lib/leave-days';
 import { addMonths, dayCount, monthName } from '@/lib/months';
+import { useApp } from '@/lib/app-context';
+import { listOf } from '@/lib/rule-words';
+import { isDayOff, rulesOn, type RuleBook } from '@/lib/rules';
 import { leaveLabel } from '@/lib/words';
 import { Gauge } from '@/components/ui/Gauge';
 import { Rolling } from '@/components/ui/Rolling';
@@ -23,23 +25,23 @@ type Holidays = Map<string, CalendarHoliday>;
 type Balance = { type: string; accrued: number; remaining: number; reviewRequired?: boolean };
 type Range = { start: string; end: string };
 
-/** Learning time is counted by the quarter, not the year. */
-const LEARNING_PER_QUARTER = 2;
-
 const round = (days: number) => Math.round(days * 10) / 10;
 const inOrder = (a: string, b: string): Range =>
   a <= b ? { start: a, end: b } : { start: b, end: a };
 
 /** "2 Sundays and Republic Day are already off, so they do not count." */
-function skippedLine(days: string[], holidays: Holidays) {
-  const off = days.filter((date) => !countsAsLeave(date, holidays));
+function skippedLine(days: string[], holidays: Holidays, book: RuleBook) {
+  const off = days.filter((date) => !countsAsLeave(date, holidays, book));
   if (!off.length) return '';
-  const sundays = off.filter((date) => isSunday(date)).length;
-  const names = off.filter((date) => !isSunday(date)).map((date) => holidays.get(date)!.name);
-  const parts = [...(sundays ? [sundays === 1 ? '1 Sunday' : `${sundays} Sundays`] : []), ...names];
-  const list =
-    parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  return `${list} ${off.length === 1 ? 'is already off and does' : 'are already off and do'} not count.`;
+  const weekly = new Map<string, number>();
+  const names: string[] = [];
+  for (const date of off) {
+    const weekday = formatDate(date, { weekday: 'long' });
+    if (isDayOff(book, date)) weekly.set(weekday, (weekly.get(weekday) ?? 0) + 1);
+    else names.push(holidays.get(date)!.name);
+  }
+  const counts = [...weekly].map(([weekday, n]) => `${n} ${weekday}${n === 1 ? '' : 's'}`);
+  return `${listOf([...counts, ...names])} ${off.length === 1 ? 'is already off and does' : 'are already off and do'} not count.`;
 }
 
 /**
@@ -70,6 +72,7 @@ export function LeaveCalendar({
   /** What the chosen days cost, in words, for the next step of the form on a phone. */
   onCount?: (words: string) => void;
 }) {
+  const { book } = useApp().rules as { book: RuleBook };
   const thisYear = Number(today.slice(0, 4));
   const last = `${thisYear + 1}-12-31`;
   const [month, setMonth] = useState((start || today).slice(0, 7));
@@ -148,10 +151,10 @@ export function LeaveCalendar({
 
   // ---------- What the choice costs ----------
   const days = chosen ? daysBetween(chosen.start, chosen.end) : [];
-  const counted = chosen ? countLeave(chosen.start, chosen.end, holidays) : 0;
+  const counted = chosen ? countLeave(chosen.start, chosen.end, holidays, book) : 0;
   const cost = half ? Math.min(0.5, counted) : counted;
   const acrossYears = Boolean(chosen && chosen.start.slice(0, 4) !== chosen.end.slice(0, 4));
-  const clash = days.find((date) => asked.has(date) && countsAsLeave(date, holidays));
+  const clash = days.find((date) => asked.has(date) && countsAsLeave(date, holidays, book));
 
   const pool = (() => {
     if (type === 'LEARNING') {
@@ -164,7 +167,9 @@ export function LeaveCalendar({
             quarterOf(String(r.start_date)) === quarter,
         )
         .reduce((sum, r) => sum + Number(r.days || 0), 0);
-      return { of: LEARNING_PER_QUARTER, left: Math.max(0, LEARNING_PER_QUARTER - used) };
+      // Learning time is counted by the quarter, not the year.
+      const allowed = rulesOn(book, chosen?.start || today).learningPerQuarter;
+      return { of: allowed, left: Math.max(0, allowed - used) };
     }
     const rows = otherKey ? (otherYear?.key === otherKey ? otherYear.rows : []) : balances;
     const row = rows.find((b) => b.type === (type === 'SICK' ? 'CASUAL' : type));
@@ -271,7 +276,11 @@ export function LeaveCalendar({
   // ---------- Drawing ----------
   const painted = (date: string | null | undefined) =>
     Boolean(
-      date && chosen && date >= chosen.start && date <= chosen.end && countsAsLeave(date, holidays),
+      date &&
+      chosen &&
+      date >= chosen.start &&
+      date <= chosen.end &&
+      countsAsLeave(date, holidays, book),
     );
   const label = (date: string) => {
     const holiday = holidays.get(date);
@@ -305,7 +314,7 @@ export function LeaveCalendar({
       })),
   ].sort((a, b) => a.date.localeCompare(b.date));
 
-  const skipped = holidaysReady ? skippedLine(days, holidays) : '';
+  const skipped = holidaysReady ? skippedLine(days, holidays, book) : '';
   const problem = !chosen
     ? ''
     : acrossYears
@@ -380,7 +389,7 @@ export function LeaveCalendar({
                     aria-label={label(date)}
                     className={[
                       styles.day,
-                      countsAsLeave(date, holidays) ? '' : styles.off,
+                      countsAsLeave(date, holidays, book) ? '' : styles.off,
                       painted(date) ? styles.painted : '',
                       painted(date) && !painted(week[i - 1]) ? styles.first : '',
                       painted(date) && !painted(week[i + 1]) ? styles.last : '',

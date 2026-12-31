@@ -5,6 +5,8 @@ import { Sparkles } from 'lucide-react';
 import { dayRange, get } from '@/lib/api';
 import { dayCount } from '@/lib/months';
 import { leaveLabel } from '@/lib/words';
+import { useApp } from '@/lib/app-context';
+import { daysOffList, listOf } from '@/lib/rule-words';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeading } from '@/components/ui/Card';
 import { InlineError } from '@/components/ui/InlineError';
@@ -105,6 +107,7 @@ export function BreakPlanner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version]);
 
+  const daysOff = daysOffList(useApp().rules.today);
   const groups: [string, Break[]][] = plan
     ? [
         ['Long weekends', plan.short],
@@ -115,7 +118,7 @@ export function BreakPlanner({
     <Card className={`${styles.planner} fx-panel`}>
       <CardHeading
         title="Plan a break"
-        subtitle="The days off that give you the longest breaks over the next year, using holidays and Sundays."
+        subtitle={`The days off that give you the longest breaks over the next year, using ${listOf(['holidays', ...daysOff])}.`}
         action={
           open ? (
             <button type="button" className="text-link" onClick={() => setOpen(false)}>
@@ -133,8 +136,11 @@ export function BreakPlanner({
         <div className={styles.plannerBody}>
           {plan.short.length + plan.long.length === 0 && (
             <p>
-              No ideas right now. They appear when a holiday falls near a Sunday and you have leave
-              left to use.
+              No ideas right now. They appear when a holiday falls near{' '}
+              {daysOff.length === 1 && daysOff[0].endsWith('s')
+                ? `a ${daysOff[0].slice(0, -1)}`
+                : 'a day off'}{' '}
+              and you have leave left to use.
             </p>
           )}
           {groups

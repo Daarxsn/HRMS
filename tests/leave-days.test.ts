@@ -11,6 +11,15 @@ import { workingDaysInclusive } from '../server/src/policy.mts';
 import { STANDARD_RULES, type RuleBook } from '../server/src/rules.mts';
 
 const book: RuleBook = [{ from: '2000-01-01', rules: STANDARD_RULES }];
+/** An office that closes on the 2nd and 4th Saturday, and on every Saturday from 10 February. */
+const saturdays = (weeks: number[]) => ({
+  ...STANDARD_RULES,
+  daysOff: [...STANDARD_RULES.daysOff, { weekday: 6, weeks }],
+});
+const other: RuleBook = [
+  { from: '2000-01-01', rules: saturdays([2, 4]) },
+  { from: '2027-02-10', rules: saturdays([1, 2, 3, 4, 5]) },
+];
 
 const list: CalendarHoliday[] = [
   { date: '2027-01-14', name: 'Makar Sankranti', kind: 'FLOATING' },
@@ -21,18 +30,23 @@ const holidays = new Map(list.map((h) => [h.date, h]));
 describe('leave days in the calendar', () => {
   it('skips Sundays and fixed holidays, and counts floating ones', () => {
     // Fri 22 to Wed 27: a Sunday and Republic Day fall out.
-    expect(countLeave('2027-01-22', '2027-01-27', holidays)).toBe(4);
-    expect(countLeave('2027-01-14', '2027-01-14', holidays)).toBe(1);
-    expect(countLeave('2027-01-24', '2027-01-24', holidays)).toBe(0);
+    expect(countLeave('2027-01-22', '2027-01-27', holidays, book)).toBe(4);
+    expect(countLeave('2027-01-14', '2027-01-14', holidays, book)).toBe(1);
+    expect(countLeave('2027-01-24', '2027-01-24', holidays, book)).toBe(0);
   });
 
-  it('counts the same as the server for every start and length', () => {
+  it.each([
+    ['Sundays off', book],
+    ['some Saturdays off, then all of them', other],
+  ])('counts the same as the server for every start and length: %s', (_, rules) => {
     const fixed = new Set(['2027-01-26']);
-    for (const start of daysBetween('2026-12-20', '2027-02-10'))
-      for (const end of daysBetween(start, '2027-02-20'))
-        expect(countLeave(start, end, holidays)).toBe(
-          workingDaysInclusive(start, end, book, fixed),
-        );
+    for (const start of daysBetween('2026-12-20', '2027-03-31'))
+      for (const end of daysBetween(start, '2027-03-31'))
+        if (
+          countLeave(start, end, holidays, rules) !== workingDaysInclusive(start, end, rules, fixed)
+        )
+          throw new Error(`${start} to ${end}`);
+    expect(countLeave('2027-02-01', '2027-02-28', holidays, rules)).toBe(rules === book ? 24 : 21);
   });
 
   it('gives nothing for dates that make no sense', () => {

@@ -2,6 +2,8 @@
 // same reading of them, because the two services are built apart. tests/leave-days.test.ts and
 // tests/client-rules.test.ts hold the two together.
 
+import { clock } from './rule-words';
+
 /** A weekday that is off in some weeks of the month: 0 is Sunday, and weeks run from 1 to 5. */
 export type DayOff = { weekday: number; weeks: number[] };
 export type CompanyRules = {
@@ -50,3 +52,20 @@ export function isDayOff(book: RuleBook, date: string): boolean {
 /** The holiday that falls on the same date every year, by the rules of that date. */
 export const nationalHolidayOn = (book: RuleBook, date: string) =>
   rulesOn(book, date).nationalHolidays.find((holiday) => holiday.date === date.slice(5));
+
+/** The usual end of probation, by the rules in force on the joining date. */
+export function probationEnd(joinedOn: string, book: RuleBook): string {
+  const d = new Date(`${joinedOn}T12:00:00Z`);
+  const day = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() + rulesOn(book, joinedOn).probationMonths);
+  // 31 October has no 31 February to land on: use the last day of that month.
+  if (d.getUTCDate() !== day) d.setUTCDate(0);
+  return d.toISOString().slice(0, 10);
+}
+
+/** From one time to another, with AM or PM once where both share it: 9:00–9:30 AM. */
+export function timeSpan(from: string, to: string, joiner = '–'): string {
+  const [first, last] = [from, to].map((time) => clock(time).toUpperCase());
+  if (first === last) return last;
+  return `${first.slice(-2) === last.slice(-2) ? first.slice(0, -3) : first}${joiner}${last}`;
+}

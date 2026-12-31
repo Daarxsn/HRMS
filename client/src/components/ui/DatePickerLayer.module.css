@@ -87,8 +87,8 @@
   cursor: not-allowed;
 }
 
-/* Sundays are off days: muted. */
-.sunday {
+/* Weekly days off are muted. */
+.off {
   color: var(--ui-text-muted);
 }
 

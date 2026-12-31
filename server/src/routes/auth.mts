@@ -15,6 +15,7 @@ import {
 } from '../store/auth-store.mts';
 import { authCookieOptions, signToken, audit, publicUser, parseDeviceName } from '../security.mts';
 import { requireAuth } from '../security.mts';
+import { ruleBook } from '../store/rules-store.mts';
 import { asyncRoute } from '../validate.mts';
 
 const router = Router();
@@ -29,6 +30,9 @@ const googleLoginLimiter = rateLimit({
   skipSuccessfulRequests: true,
 });
 const googleClient = new OAuth2Client();
+
+/** What the pages start from: who is signed in, and every version of the company's rules. */
+const startOf = async (user: any) => ({ user: publicUser(user), rules: await ruleBook() });
 
 async function createAndPersistSession(user: any, req: any, rememberMe: boolean) {
   const sessionId = crypto.randomUUID();
@@ -79,10 +83,9 @@ router.post(
     const rememberMe = req.body?.rememberMe === undefined ? true : Boolean(req.body?.rememberMe);
     const user = await getActiveEmployeeByEmail(email);
     if (!user) return res.status(401).json({ error: 'This demo account is not available.' });
+    const start = await startOf(user);
     const session = await createAndPersistSession(user, req, rememberMe);
-    res
-      .cookie('fx_session', session.token, authCookieOptions(rememberMe))
-      .json({ user: publicUser(user) });
+    res.cookie('fx_session', session.token, authCookieOptions(rememberMe)).json(start);
     await audit({
       actorId: user.id,
       action: 'AUTH_DEMO_SIGN_IN',
@@ -127,10 +130,9 @@ router.post(
     if (googlePicture && !user.profile_photo_key) {
       user.avatar_url = googlePicture;
     }
+    const start = await startOf(user);
     const session = await createAndPersistSession(user, req, rememberMe);
-    res
-      .cookie('fx_session', session.token, authCookieOptions(rememberMe))
-      .json({ user: publicUser(user) });
+    res.cookie('fx_session', session.token, authCookieOptions(rememberMe)).json(start);
     await audit({
       actorId: user.id,
       action: 'AUTH_GOOGLE_SIGN_IN',
@@ -148,7 +150,7 @@ router.get(
   asyncRoute(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
-    res.json({ user: publicUser(req.user) });
+    res.json(await startOf(req.user));
   }),
 );
 

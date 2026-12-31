@@ -18,6 +18,7 @@ import {
 import { TIME_ZONE, instantAt } from '@/lib/zone';
 import { get, post, formatDate, formatTime, toInstant } from '@/lib/api';
 import { addDays } from '@/lib/leave-days';
+import { rulesOn, timeSpan } from '@/lib/rules';
 import { useApp } from '@/lib/app-context';
 import { dayShare, isRemoteDay, lateArrivalNotice, lateDecisionLabels } from '@/lib/attendance-day';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
@@ -39,7 +40,7 @@ import { MonthCheck } from './MonthCheck';
 import styles from './attendance.module.css';
 
 export default function AttendanceClient() {
-  const { user, notify, refresh, today } = useApp();
+  const { user, notify, refresh, today, rules } = useApp();
   const phone = useIsPhone();
   // The first year loaded; going back past it in the calendar loads more.
   const [fromYear, setFromYear] = useState(() => dayBefore(today).slice(0, 4));
@@ -161,6 +162,11 @@ export default function AttendanceClient() {
 
   const current = rows.find((r) => r.attendance_date === today);
   const nightShift = openNightShift(rows, today, now);
+  const { workStart, lateFrom } = rules.today;
+  const arrival =
+    workStart === lateFrom
+      ? `at ${timeSpan(workStart, lateFrom)}`
+      : `between ${timeSpan(workStart, lateFrom, ' and ')}`;
   const remoteCheckInAvailable =
     Boolean(user?.worksAs) &&
     (wfhData.enabled ||
@@ -387,7 +393,7 @@ export default function AttendanceClient() {
                     ? 'Your day is recorded.'
                     : remoteCheckInAvailable
                       ? 'WFH is enabled, so you can check in remotely.'
-                      : 'Report between 9:00 and 9:30 AM. Location is checked once, only when you tap.'}
+                      : `Report ${arrival}. Location is checked once, only when you tap.`}
           </p>
           {current?.late_review === 'PENDING' && (
             <LateReview row={current} intro={lateArrivalNotice} onExplain={setExplaining} />
@@ -964,9 +970,14 @@ function CorrectionModal({
 }
 
 function FlexModal({ close, onDone }: { close: () => void; onDone: () => void }) {
-  const { today } = useApp();
+  const { today, rules } = useApp();
   const [date, setDate] = useState(today);
-  const [startTime, setStart] = useState('10:00');
+  const { workStart, flexLatest } = rulesOn(rules.book, date || today);
+  // An hour later than usual, or as late as the rules allow.
+  const [startTime, setStart] = useState(() => {
+    const later = `${String(Number(workStart.slice(0, 2)) + 1).padStart(2, '0')}${workStart.slice(2)}`;
+    return later < flexLatest ? later : flexLatest;
+  });
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -986,7 +997,7 @@ function FlexModal({ close, onDone }: { close: () => void; onDone: () => void })
   return (
     <Modal
       title="Request a flexible start"
-      subtitle="The policy allows 9:00–10:30 AM with manager approval."
+      subtitle={`The policy allows ${timeSpan(workStart, flexLatest)} with manager approval.`}
       close={close}
     >
       <ValidatedForm className="form-stack" onSubmit={submit}>
@@ -1007,8 +1018,8 @@ function FlexModal({ close, onDone }: { close: () => void; onDone: () => void })
           <input
             aria-label="Requested start"
             type="time"
-            min="09:00"
-            max="10:30"
+            min={workStart}
+            max={flexLatest}
             value={startTime}
             onChange={(e) => setStart(e.target.value)}
             required

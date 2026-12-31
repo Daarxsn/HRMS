@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useApp } from '@/lib/app-context';
+import { isDayOff } from '@/lib/rules';
 import styles from './DatePickerLayer.module.css';
 
 // One branded calendar for every <input type="date"> in the app. The browser's own popup cannot be
@@ -27,6 +29,7 @@ function setFieldValue(input: HTMLInputElement, value: string) {
 }
 
 export function DatePickerLayer() {
+  const { rules } = useApp();
   const [input, setInput] = useState<HTMLInputElement | null>(null);
   const [view, setView] = useState({ y: 2000, m: 0 });
   const [pos, setPos] = useState({ top: 0, left: 0 });
@@ -148,7 +151,7 @@ export function DatePickerLayer() {
             styles.day,
             v === today && styles.today,
             v === value && styles.selected,
-            (lead + i) % 7 === 6 && styles.sunday,
+            rules && isDayOff(rules.book, v) && styles.off,
           ]
             .filter(Boolean)
             .join(' ');

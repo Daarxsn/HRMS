@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { formatDate, get, post } from '@/lib/api';
+import { useApp } from '@/lib/app-context';
 import { DeclineModal, LoadError, SectionHead, Status } from './EnterpriseShared';
 import styles from './hr.module.css';
 
@@ -11,6 +12,7 @@ export function AdminLeaveEncashmentsTab({
 }: {
   runAction: (fn: () => Promise<any>) => Promise<void>;
 }) {
+  const after: number = useApp().rules.today.encashAfterMonths;
   const [encashments, setEncashments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -46,7 +48,7 @@ export function AdminLeaveEncashmentsTab({
       <section className={`card ${styles.card}`}>
         <SectionHead
           title="Leave encashment"
-          note="Requests to be paid for unused earned leave, from people with a year or more of service."
+          note={`Requests to be paid for unused earned leave${after ? `, from people with ${after === 12 ? 'a year' : `${after} months`} or more of service` : ''}.`}
         >
           <button
             className="refresh-button button button-soft button-small"

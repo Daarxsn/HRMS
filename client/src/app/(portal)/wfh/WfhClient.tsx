@@ -6,6 +6,7 @@ import { CalendarPlus, House, CircleAlert, RefreshCw, LogIn, Send, CircleHelp } 
 import { instantAt } from '@/lib/zone';
 import { get, post, del, formatDate } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
+import { timeSpan } from '@/lib/rules';
 import { useAsk, useIsPhone } from '@/lib/phone';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { InlineError } from '@/components/ui/InlineError';
@@ -20,7 +21,8 @@ import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './wfh.module.css';
 
 export default function WfhClient() {
-  const { notify, refresh, today } = useApp();
+  const { notify, refresh, today, rules: companyRules } = useApp();
+  const company = companyRules.today;
   const [data, setData] = useState<{
     enabled: boolean;
     approvedToday: boolean;
@@ -32,7 +34,7 @@ export default function WfhClient() {
     approvedToday: false,
     today: '',
     requests: [],
-    monthlyCap: 4,
+    monthlyCap: company.wfhPerMonth,
   });
   const [loading, setLoading] = useState(true);
   // The form waits for the first answer, so it does not move under someone about to use it.
@@ -63,7 +65,7 @@ export default function WfhClient() {
         approvedToday: next.approvedToday === true,
         today: String(next.today || today).slice(0, 10),
         requests: Array.isArray(next.requests) ? next.requests : [],
-        monthlyCap: Number(next.monthlyCap || 4),
+        monthlyCap: Number(next.monthlyCap),
       });
     } catch (e: any) {
       if (requestId === wfhRequest.current)
@@ -101,9 +103,12 @@ export default function WfhClient() {
       if (kind === 'EMERGENCY' && date !== today)
         throw new Error('Unexpected WFH requests are for today.');
       if (kind === 'PLANNED') {
+        const notice = company.wfhNoticeHours;
         const target = instantAt(date, '00:00').getTime();
-        if (target - Date.now() < 24 * 60 * 60 * 1000)
-          throw new Error('Planned WFH requests should be submitted at least 24 hours ahead.');
+        if (notice > 0 && target - Date.now() < notice * 60 * 60 * 1000)
+          throw new Error(
+            `Planned WFH requests should be submitted at least ${notice} hours ahead.`,
+          );
       }
       const result = await post('/wfh', { date, kind, reason });
       notify(
@@ -171,7 +176,11 @@ export default function WfhClient() {
       <div className="fx-choices" role="group" aria-label="Kind of request">
         <button type="button" aria-pressed={kind === 'PLANNED'} onClick={() => setKind('PLANNED')}>
           <b>Planned</b>
-          <small>Ask at least 24 hours ahead</small>
+          <small>
+            {company.wfhNoticeHours
+              ? `Ask at least ${company.wfhNoticeHours} hours ahead`
+              : 'For any day from today'}
+          </small>
         </button>
         <button
           type="button"
@@ -201,7 +210,11 @@ export default function WfhClient() {
       <dl className="fx-rules">
         <div>
           <dt>How many days</dt>
-          <dd>Up to {data.monthlyCap} approved days a month.</dd>
+          <dd>
+            {data.monthlyCap
+              ? `Up to ${data.monthlyCap} approved ${data.monthlyCap === 1 ? 'day' : 'days'} a month.`
+              : 'None at the moment.'}
+          </dd>
         </div>
         <div>
           <dt>Check in</dt>
@@ -209,7 +222,10 @@ export default function WfhClient() {
         </div>
         <div>
           <dt>Same hours</dt>
-          <dd>9 AM–6 PM, reachable on Slack, email and calls.</dd>
+          <dd>
+            {timeSpan(company.workStart, company.workEnd).replaceAll(':00', '')}, reachable on
+            Slack, email and calls.
+          </dd>
         </div>
         <div>
           <dt>Stay secure</dt>

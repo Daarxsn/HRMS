@@ -23,6 +23,8 @@ import { RulesCard } from '@/components/ui/RulesCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InlineError } from '@/components/ui/InlineError';
 import { leaveLabel } from '@/lib/words';
+import type { CompanyRules } from '@/lib/rules';
+import { days as inDays } from '@/lib/rule-words';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Spinner } from '@/components/ui/Spinner';
 import { StatusPill } from '@/components/ui/StatusPill';
@@ -52,6 +54,8 @@ function EarnedLeaveEncashmentSection({
   notify: (message: string, type?: string) => void;
   refresh?: () => void;
 }) {
+  // Months of service before unused leave can be paid.
+  const needed: number = useApp().rules.today.encashAfterMonths;
   const [eligibility, setEligibility] = useState<any>(null);
   const [encashments, setEncashments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,7 +110,7 @@ function EarnedLeaveEncashmentSection({
     <Card className={`${styles.leaveEncashmentCard} leave-encashment-card`}>
       <CardHeading
         title="Earned leave encashment"
-        subtitle="After 12 months of service you can turn unused earned leave into pay. Casual and sick leave are not included."
+        subtitle={`${needed ? `After ${needed} ${needed === 1 ? 'month' : 'months'} of service you` : 'You'} can turn unused earned leave into pay. Casual and sick leave are not included.`}
       />
       {error && <InlineError>{error}</InlineError>}
       {loading ? (
@@ -161,8 +165,8 @@ function EarnedLeaveEncashmentSection({
             <div className={styles.encashmentIneligibleBox}>
               <p className={styles.encashmentIneligibleText}>
                 <b>Not available yet.</b>{' '}
-                {eligibility?.tenureMonths < 12
-                  ? `You have ${eligibility?.tenureMonths || 0} of the 12 months of service needed.`
+                {eligibility?.tenureMonths < needed
+                  ? `You have ${eligibility?.tenureMonths || 0} of the ${needed} months of service needed.`
                   : `There is no earned leave to encash. Balance: ${fmt(eligibility?.earnedBalance || 0)}, pending: ${fmt(eligibility?.pendingDays || 0)}.`}
               </p>
             </div>
@@ -214,7 +218,8 @@ function EarnedLeaveEncashmentSection({
 }
 
 export default function LeaveClient() {
-  const { user, notify, refresh, today } = useApp();
+  const { user, notify, refresh, today, rules: companyRules } = useApp();
+  const company: CompanyRules = companyRules.today;
   const isIntern = user?.worksAs === 'INTERN';
   const [balances, setBalances] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
@@ -303,19 +308,25 @@ export default function LeaveClient() {
             86400000,
         ) + 1
       : 0;
+  // ---------- The company's rules in words ----------
+  const noteFrom = company.sickNoteFromDays;
+  const internLeave = `${inDays(company.internPerMonth)} for each month worked, up to ${company.internPerYear} a year. What is left carries on into the next year.`;
+  const earnedMonthly = `${inDays(company.earnedPerMonth)} a month${company.probationMonths ? ' after probation' : ''}. Unused days carry forward.`;
+  const floatingYearly = `${inDays(company.floatingDays)} a year for observances that matter to you.`;
+  const hasLearning = company.learningDays > 0 && company.learningPerQuarter > 0;
   const typeHelp =
     type === 'CASUAL' || type === 'SICK'
       ? `${
           isIntern
-            ? 'Both use the same shared balance: 1 day for each month worked, up to 12 a year. What is left carries on into the next year.'
-            : 'Both use the same shared 8-day annual balance.'
-        }${type === 'SICK' ? ' Sick leave of 3+ consecutive calendar days requires a doctor’s note.' : ''}`
+            ? `Both use the same shared balance: ${internLeave}`
+            : `Both use the same shared ${company.casualSickDays}-day annual balance.`
+        }${type === 'SICK' ? ` Sick leave${noteFrom > 1 ? ` of ${noteFrom}+ consecutive calendar days` : ''} requires a doctor’s note.` : ''}`
       : type === 'EARNED'
-        ? '1 day a month after probation. Unused days carry forward.'
+        ? earnedMonthly
         : type === 'FLOATING'
-          ? '4 days a year for observances that matter to you.'
-          : 'Up to 2 days a quarter for courses, certifications and conferences. It does not use your other balances.';
-  const requiresDoctorNote = type === 'SICK' && sickDays >= 3;
+          ? floatingYearly
+          : `Up to ${inDays(company.learningPerQuarter)} a quarter for courses, certifications and conferences. It does not use your other balances.`;
+  const requiresDoctorNote = type === 'SICK' && sickDays >= noteFrom;
 
   const openCover = async () => {
     setCoverBusy(true);
@@ -364,7 +375,9 @@ export default function LeaveClient() {
       return;
     }
     if (requiresDoctorNote && !file) {
-      setError('Attach a doctor’s note for sick leave of 3 or more consecutive calendar days.');
+      setError(
+        `Attach a doctor’s note for sick leave${noteFrom > 1 ? ` of ${noteFrom} or more consecutive calendar days` : ''}.`,
+      );
       return;
     }
     setBusy(true);
@@ -427,7 +440,7 @@ export default function LeaveClient() {
   const balanceCards = [
     balances.find((b) => b.type === 'CASUAL'),
     balances.find((b) => b.type === 'EARNED'),
-    balances.find((b) => b.type === 'FLOATING'),
+    company.floatingDays ? balances.find((b) => b.type === 'FLOATING') : null,
   ].filter(Boolean);
   const upcomingLeave = requests
     .filter((r) => r.status === 'APPROVED' && String(r.end_date || r.start_date) >= today)
@@ -444,8 +457,8 @@ export default function LeaveClient() {
               ['CASUAL', 'Casual'],
               ['SICK', 'Sick'],
               ...(isIntern ? [] : [['EARNED', 'Earned']]),
-              ['FLOATING', 'Floating'],
-              ['LEARNING', 'Learning'],
+              ...(company.floatingDays ? [['FLOATING', 'Floating']] : []),
+              ...(hasLearning ? [['LEARNING', 'Learning']] : []),
             ] as [string, string][]
           ).map(([value, label]) => (
             <button
@@ -575,8 +588,10 @@ export default function LeaveClient() {
         <div className="inline-alert">
           <FileText size={16} />
           <span>
-            <b>Doctor’s note required.</b> The policy asks for one when sick leave runs for 3 or
-            more days in a row.
+            <b>Doctor’s note required.</b> The policy asks for one{' '}
+            {noteFrom > 1
+              ? `when sick leave runs for ${noteFrom} or more days in a row.`
+              : 'for any sick leave.'}
           </span>
         </div>
       )}
@@ -599,7 +614,7 @@ export default function LeaveClient() {
         <span>
           <b>{file ? file.name : 'Add an attachment'}</b>
           <small>
-            {type === 'SICK' && sickDays >= 3
+            {type === 'SICK' && sickDays >= noteFrom
               ? 'Required. PDF, JPG or PNG, up to 4 MB'
               : 'Optional. PDF, JPG or PNG, up to 4 MB'}
           </small>
@@ -629,9 +644,12 @@ export default function LeaveClient() {
           <dt>Casual + sick</dt>
           <dd>
             {isIntern
-              ? '1 day for each month worked, up to 12 a year. What is left carries on into the next year. Sick and casual leave are'
-              : '8 days a year,'}{' '}
-            shared. No note needed for up to 2 sick days in a row.
+              ? `${internLeave} Sick and casual leave are`
+              : `${inDays(company.casualSickDays)} a year,`}{' '}
+            shared.{' '}
+            {noteFrom > 1
+              ? `No note needed for up to ${noteFrom === 2 ? '1 sick day' : `${noteFrom - 1} sick days in a row`}.`
+              : 'Sick leave always needs a doctor’s note.'}
           </dd>
         </div>
         <div>
@@ -639,17 +657,21 @@ export default function LeaveClient() {
           <dd>
             {isIntern
               ? 'Not available to interns.'
-              : '15 days a year, 1 day a month after probation. Unused days carry forward.'}
+              : `${inDays(company.earnedDays)} a year, ${earnedMonthly}`}
           </dd>
         </div>
-        <div>
-          <dt>Floating</dt>
-          <dd>4 days a year for observances that matter to you.</dd>
-        </div>
-        <div>
-          <dt>Learning</dt>
-          <dd>Up to 2 days a quarter for training.</dd>
-        </div>
+        {company.floatingDays > 0 && (
+          <div>
+            <dt>Floating</dt>
+            <dd>{floatingYearly}</dd>
+          </div>
+        )}
+        {hasLearning && (
+          <div>
+            <dt>Learning</dt>
+            <dd>Up to {inDays(company.learningPerQuarter)} a quarter for training.</dd>
+          </div>
+        )}
         <div>
           <dt>Half days</dt>
           <dd>

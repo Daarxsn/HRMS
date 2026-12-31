@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { get, post, todayLocal } from '@/lib/api';
 import { AppContext, type AppContextValue } from '@/lib/app-context';
+import { rulesOn, type RuleBook } from '@/lib/rules';
 import { forgetAlerts, keepAlertsPrivate } from '@/lib/phone-alerts';
 import { useVisibleRefresh } from '@/lib/use-visible-refresh';
 import { setMotionOrigin, withMotion } from '@/lib/motion';
@@ -33,6 +34,11 @@ const NO_NOTIFICATIONS: AppContextValue['notifications'] = {
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<any>(null);
+  const [book, setBook] = useState<RuleBook | null>(null);
+  const begin = (start: { user: any; rules: RuleBook }) => {
+    setBook(start.rules);
+    setUser(start.user);
+  };
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [bootError, setBootError] = useState('');
@@ -154,7 +160,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     Promise.allSettled([get('/auth/me')])
       .then(([me]) => {
         if (!live) return;
-        if (me.status === 'fulfilled') setUser(me.value.user);
+        if (me.status === 'fulfilled') begin(me.value);
         if (me.status === 'rejected' && (me.reason as any)?.status !== 401) {
           setBootError((me.reason as any)?.message || 'We could not reach the HRMS server.');
         }
@@ -212,6 +218,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       setUser,
+      begin,
+      rules: book && { today: rulesOn(book, currentDate), book },
       notify,
       refresh: () => setRefresh((v) => v + 1),
       notifications,
@@ -224,7 +232,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       currentDate,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, notifications, theme, currentDate],
+    [user, book, notifications, theme, currentDate],
   );
 
   const retryBoot = () => {

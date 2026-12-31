@@ -2,10 +2,15 @@
 
 import { createContext, useContext } from 'react';
 import { todayLocal } from './api';
+import type { CompanyRules, RuleBook } from './rules';
 
 export interface AppContextValue {
   user: any;
   setUser: React.Dispatch<React.SetStateAction<any>>;
+  /** Takes what the server answers to a sign-in: the person and the company's rules. */
+  begin: (start: { user: any; rules: RuleBook }) => void;
+  /** Hours, days off and leave: today's rules, and every version for other days. Null until signed in. */
+  rules: { today: CompanyRules; book: RuleBook } | null;
   notify: (message: string, type?: string) => void;
   refresh: () => void;
   /** `notifications` is empty until loadNotifications has run; `unread` is always current. */

@@ -5,6 +5,7 @@ import { RefreshCw, CircleAlert } from 'lucide-react';
 import { get, put, post } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { readableIp } from '@/lib/words';
+import { clock, daysWords, hoursWords } from '@/lib/rule-words';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -13,11 +14,9 @@ import { InlineError } from '@/components/ui/InlineError';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import styles from './settings.module.css';
 
-const OFFICE_HOURS =
-  'Working hours are 9:00 am to 6:00 pm, Monday to Saturday, with a fixed 30-minute lunch. A check-in after 9:30 am is late.';
-
 export default function SettingsClient() {
-  const { notify } = useApp();
+  const { notify, rules } = useApp();
+  const office = rules.today;
   const [form, setForm] = useState<any>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -174,8 +173,12 @@ export default function SettingsClient() {
             <Card className="fx-panel">
               <h2>Office attendance</h2>
               <p>
-                {OFFICE_HOURS} A check-in after 10:30 am waits for HR to decide what the day counts
-                as.
+                Working hours are {hoursWords(office)},{' '}
+                {daysWords(office).replace('Every', 'every')}
+                {office.lunchMinutes > 0 && `, with a fixed ${office.lunchMinutes}-minute lunch`}. A
+                check-in after {clock(office.lateFrom)} is late. A check-in after{' '}
+                {clock(office.workStart, office.reviewAfterMinutes)} waits for HR to decide what the
+                day counts as.
               </p>
               <ValidatedForm className="form-stack" onSubmit={save}>
                 <label className="form-field">

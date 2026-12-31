@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { CalendarDays, Check, CircleAlert, Fingerprint, LogOut, X } from 'lucide-react';
 import { formatTime } from '@/lib/api';
 import { spanLabel } from '@/lib/day-time';
+import { useApp } from '@/lib/app-context';
+import { timeSpan } from '@/lib/rules';
 import { Button } from '@/components/ui/Button';
 import { TIME_ZONE } from '@/lib/zone';
 import { DayLine } from '@/components/ui/DayLine';
@@ -52,6 +54,8 @@ export function PhoneDay({
   onPunch: (type: 'check-in' | 'check-out', workLocation?: string) => void;
   onDetails: () => void;
 }) {
+  const { today: rules } = useApp().rules;
+  const lunch = row?.lunch_minutes ?? rules.lunchMinutes;
   const checkedIn = Boolean(row?.check_in_at);
   const checkedOut = Boolean(row?.check_out_at);
   const working = nightShift || (checkedIn && !checkedOut);
@@ -66,10 +70,10 @@ export function PhoneDay({
     : holiday
       ? 'No attendance is expected today'
       : checkedOut
-        ? `In at ${formatTime(row.check_in_at)}, out at ${formatTime(row.check_out_at)}, less ${row.lunch_minutes ?? 30} min for lunch`
+        ? `In at ${formatTime(row.check_in_at)}, out at ${formatTime(row.check_out_at)}${lunch ? `, less ${lunch} min for lunch` : ''}`
         : checkedIn
           ? `Since you checked in at ${formatTime(row.check_in_at)}`
-          : 'Report time 9:00 to 9:30 AM';
+          : `Report time ${timeSpan(rules.workStart, rules.lateFrom, ' to ')}`;
   return (
     <section
       className={`${styles.day} fx-hero employee-attendance-hero`}
