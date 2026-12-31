@@ -1,5 +1,8 @@
+import { companyFrom } from './company.mts';
+
 export function assertProductionConfiguration(env: NodeJS.ProcessEnv): void {
   if (env.NODE_ENV !== 'production') return;
+  companyFrom(env);
   if (!env.JWT_SECRET || Buffer.byteLength(env.JWT_SECRET) < 32) {
     throw new Error('Set a private JWT_SECRET of at least 32 bytes in production.');
   }
