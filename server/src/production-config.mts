@@ -18,6 +18,10 @@ export function assertProductionConfiguration(env: NodeJS.ProcessEnv): void {
     !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(env.HR_NOTIFICATION_EMAIL || '').trim())
   )
     throw new Error('Set HR_NOTIFICATION_EMAIL to the address that gets HR emails.');
+  if (!isFalchion && env.DATA_BACKEND !== 'firestore')
+    throw new Error(
+      'Set DATA_BACKEND=firestore: the MySQL migrations write the policies and office of another company.',
+    );
   // On MySQL, db.mts checks the DB_* settings.
   if (env.DATA_BACKEND === 'firestore') assertFirebaseConfiguration(env);
 }

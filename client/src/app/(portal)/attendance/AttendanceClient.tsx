@@ -15,6 +15,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
+import { TIME_ZONE, instantAt } from '@/lib/zone';
 import { get, post, formatDate, formatTime, toInstant } from '@/lib/api';
 import { addDays } from '@/lib/leave-days';
 import { useApp } from '@/lib/app-context';
@@ -862,14 +863,18 @@ function CorrectionModal({
     checkIn ||
     (recordedIn
       ? toInstant(recordedIn)!.toLocaleTimeString('en-GB', {
-          timeZone: 'Asia/Kolkata',
+          timeZone: TIME_ZONE,
           hour: '2-digit',
           minute: '2-digit',
         })
       : '');
   const nextDay = Boolean(phone && checkOut && began && checkOut < began);
-  const at = (value: string, day: string) =>
-    value ? new Date(`${phone ? `${day}T` : ''}${value}:00+05:30`).toISOString() : undefined;
+  // On a computer the field holds the date as well, such as 2026-12-31T18:05.
+  const at = (value: string, day: string) => {
+    if (!value) return undefined;
+    const [on, time] = phone ? [day, value] : value.split('T');
+    return instantAt(on, time).toISOString();
+  };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (phone && !checkIn && !checkOut) {

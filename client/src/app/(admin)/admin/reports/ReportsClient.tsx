@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Download, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { TIME_ZONE } from '@/lib/zone';
 import { company } from '@/lib/company';
 import { formatDate, formatMinutes, formatTime, get } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
@@ -254,7 +255,7 @@ export default function ReportsClient() {
           from: shown.from,
           to: shown.to,
           generatedAt: new Date().toLocaleString('en-IN', {
-            timeZone: 'Asia/Kolkata',
+            timeZone: TIME_ZONE,
             dateStyle: 'medium',
             timeStyle: 'short',
           }),

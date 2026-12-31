@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { CalendarPlus, House, CircleAlert, RefreshCw, LogIn, Send, CircleHelp } from 'lucide-react';
+import { instantAt } from '@/lib/zone';
 import { get, post, del, formatDate } from '@/lib/api';
 import { useApp } from '@/lib/app-context';
 import { useAsk, useIsPhone } from '@/lib/phone';
@@ -100,7 +101,7 @@ export default function WfhClient() {
       if (kind === 'EMERGENCY' && date !== today)
         throw new Error('Unexpected WFH requests are for today.');
       if (kind === 'PLANNED') {
-        const target = new Date(`${date}T00:00:00+05:30`).getTime();
+        const target = instantAt(date, '00:00').getTime();
         if (target - Date.now() < 24 * 60 * 60 * 1000)
           throw new Error('Planned WFH requests should be submitted at least 24 hours ahead.');
       }

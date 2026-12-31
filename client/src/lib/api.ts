@@ -1,3 +1,4 @@
+import { TIME_ZONE } from './zone';
 export interface RequestOptions extends RequestInit {}
 export interface ApiError extends Error {
   status?: number;
@@ -141,17 +142,17 @@ export function formatTime(value?: string | number | Date | null) {
   return new Intl.DateTimeFormat('en-IN', {
     hour: 'numeric',
     minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
+    timeZone: TIME_ZONE,
   }).format(date);
 }
 
-/** The calendar day in India (YYYY-MM-DD) a stored UTC timestamp falls on. */
+/** The calendar day on the company's clock (YYYY-MM-DD) a stored UTC timestamp falls on. */
 export function indiaDay(value: string) {
   const input = value.trim();
   const iso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(input) ? input : `${input.replace(' ', 'T')}Z`;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return input.slice(0, 10);
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(date);
 }
 
 export function toTimeInputValue(value?: string | number | Date | null): string {
@@ -167,7 +168,7 @@ export function toTimeInputValue(value?: string | number | Date | null): string 
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
-    timeZone: 'Asia/Kolkata',
+    timeZone: TIME_ZONE,
   }).format(date);
 }
 
@@ -178,7 +179,7 @@ export function formatMinutes(minutes?: number | null) {
 
 export const todayLocal = () =>
   new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

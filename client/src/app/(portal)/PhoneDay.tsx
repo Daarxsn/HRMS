@@ -6,13 +6,14 @@ import { CalendarDays, Check, CircleAlert, Fingerprint, LogOut, X } from 'lucide
 import { formatTime } from '@/lib/api';
 import { spanLabel } from '@/lib/day-time';
 import { Button } from '@/components/ui/Button';
+import { TIME_ZONE } from '@/lib/zone';
 import { DayLine } from '@/components/ui/DayLine';
 import { RecordedMark } from '@/components/ui/RecordedMark';
 import styles from './phone-day.module.css';
 
 const clock = (time: Date) =>
   time.toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: TIME_ZONE,
     hour: 'numeric',
     minute: '2-digit',
   });

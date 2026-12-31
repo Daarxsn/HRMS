@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 // This file runs as another company's copy, in a process of its own. Nothing of Falchion's may be used
 // to fill a gap: their HR address, website, office or name.
@@ -19,6 +20,7 @@ const { getPortalOrigin, rfcFromHeader } = await import('../src/email-routing.mt
 const { getHrNotificationEmail, renderBrandedEmailHtml, renderBrandedEmailText } =
   await import('../src/mailer.mts');
 const { messageIdFor } = await import('../src/email-outbox.mts');
+const { startingData } = await import('../scripts/starting-data.mts');
 const { assertProductionConfiguration } = await import('../src/production-config.mts');
 
 const live = {
@@ -26,7 +28,13 @@ const live = {
   NODE_ENV: 'production',
   JWT_SECRET: 'x'.repeat(48),
   GOOGLE_CLIENT_ID: 'id',
-  DATA_BACKEND: 'mysql',
+  DATA_BACKEND: 'firestore',
+  FIREBASE_PROJECT_ID: 'demo',
+  FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
+    project_id: 'demo',
+    client_email: 'a@demo.example',
+    private_key: 'not a key',
+  }),
 };
 
 test('HR mail never goes to Falchion', () => {
@@ -74,4 +82,29 @@ test('emails carry their own name and colour', () => {
   assert.match(html, /ACME WORKS · HRMS/);
   assert.match(html, /#7CC4FF/);
   assert.equal(rfcFromHeader('A. Person'), 'A. Person (via Acme HRMS)');
+});
+
+test('a new database starts without Falchion’s policies, office or name', () => {
+  const defaults = JSON.parse(
+    fs.readFileSync(new URL('../scripts/firestore-defaults.json', import.meta.url), 'utf8'),
+  );
+  const start = startingData(defaults);
+  assert.doesNotMatch(JSON.stringify(start), /falchion|xeniaa|pune|18\.50|73\.85/i);
+  assert.equal(start.settings.office_name, 'Acme Works Leeds HQ');
+  assert.equal(officeLocation(start.settings), null);
+  assert.equal(start.policies.length, defaults.policies.length);
+  assert.match(JSON.stringify(start.policies), /Acme Works upholds the highest standards/);
+  assert.equal(start.settings.late_threshold, '09:30');
+});
+
+test('production needs Firestore, because the MySQL migrations write Falchion’s policies', () => {
+  assert.throws(
+    () =>
+      assertProductionConfiguration({
+        ...live,
+        HR_NOTIFICATION_EMAIL: 'hr@acme.example',
+        DATA_BACKEND: 'mysql',
+      }),
+    /Set DATA_BACKEND=firestore/,
+  );
 });

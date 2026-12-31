@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import Link from 'next/link';
+import { TIME_ZONE, zoneLabel } from '@/lib/zone';
 import { company } from '@/lib/company';
 import { get, post, formatDate, formatTime, initials } from '@/lib/api';
 import { lateArrivalNotice } from '@/lib/attendance-day';
@@ -46,7 +47,7 @@ let overviewHasEntered = false;
 type Urgency = { level: 'now' | 'soon' | 'normal'; label: string };
 const URGENCY_RANK = { now: 0, soon: 1, normal: 2 } as const;
 
-/** Whole days from today (IST business date) to an ISO date; null when the date is unusable. */
+/** Whole days from today (the company's date) to an ISO date; null when the date is unusable. */
 function daysFromToday(value: unknown): number | null {
   const iso = String(value || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
@@ -436,7 +437,7 @@ export default function AdminHomeClient() {
     new Intl.DateTimeFormat('en-GB', {
       hour: '2-digit',
       hourCycle: 'h23',
-      timeZone: 'Asia/Kolkata',
+      timeZone: TIME_ZONE,
     }).format(new Date()),
   );
   const adminGreeting =
@@ -755,9 +756,9 @@ export default function AdminHomeClient() {
                     new Intl.DateTimeFormat('en-IN', {
                       hour: 'numeric',
                       minute: '2-digit',
-                      timeZone: 'Asia/Kolkata',
+                      timeZone: TIME_ZONE,
                     }).format(lastUpdated) +
-                    ' IST'
+                    ` ${zoneLabel(lastUpdated)}`
                   : 'Updating…'}
             </p>
           </div>

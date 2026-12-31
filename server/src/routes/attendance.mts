@@ -39,6 +39,7 @@ import {
   parseOfficeNetworkIps,
   POLICY,
   statusWithoutCheckIn,
+  TIME_ZONE,
 } from '../policy.mts';
 import { company, officeLocation } from '../company.mts';
 
@@ -650,7 +651,7 @@ router.post(
     const shown = (time?: string) =>
       time
         ? new Date(time).toLocaleString('en-IN', {
-            timeZone: 'Asia/Kolkata',
+            timeZone: TIME_ZONE,
             day: 'numeric',
             month: 'short',
             hour: 'numeric',

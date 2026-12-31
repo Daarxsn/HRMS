@@ -23,6 +23,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
+import { TIME_ZONE, zoneLabel } from '@/lib/zone';
 import { company } from '@/lib/company';
 import { useApp } from '@/lib/app-context';
 import { isAdminUser, isSuperAdminUser } from '@/lib/auth-utils';
@@ -105,7 +106,7 @@ let cameFromApp = false;
 
 const indiaTime = () =>
   new Date().toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: TIME_ZONE,
     hour: 'numeric',
     minute: '2-digit',
   });
@@ -121,7 +122,7 @@ function OfficeClock({ href }: { href: string }) {
       <Clock3 size={15} aria-hidden="true" />
       <span className="sr-only">Open attendance, </span>
       <time>{time}</time>
-      <small>IST</small>
+      <small>{zoneLabel()}</small>
     </Link>
   );
 }

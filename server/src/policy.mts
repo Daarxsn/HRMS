@@ -1,6 +1,8 @@
 import net from 'node:net';
+import { company } from './company.mts';
 
-export const TIME_ZONE = 'Asia/Kolkata';
+/** The clock the company works by. "India" in the names below means this one. */
+export const TIME_ZONE = company.timeZone;
 export const POLICY = Object.freeze({
   geofenceMeters: 80,
   standardStart: '09:00',
@@ -44,6 +46,45 @@ export const indiaTime = (date = new Date()) => {
   const p = indiaParts(date);
   return `${p.hour}:${p.minute}:${p.second}`;
 };
+/** How far a zone's clock is ahead of UTC at a moment, in milliseconds. */
+function zoneOffset(instant: number, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).formatToParts(instant);
+  const of = (type: string) => Number(parts.find((part) => part.type === type)!.value);
+  const shown = Date.UTC(
+    of('year'),
+    of('month') - 1,
+    of('day'),
+    of('hour'),
+    of('minute'),
+    of('second'),
+  );
+  return shown - Math.floor(instant / 1000) * 1000;
+}
+
+/**
+ * The moment a clock in the zone shows this date and time (YYYY-MM-DD and HH:MM). The same code is in
+ * client/src/lib/zone.ts: change both.
+ */
+export function instantAt(date: string, time: string, timeZone: string = TIME_ZONE): Date {
+  const wall = Date.parse(`${date}T${time.length === 5 ? `${time}:00` : time}Z`);
+  // The offset depends on the moment and the moment on the offset. The second look settles it when
+  // the clocks change in between.
+  const near = wall - zoneOffset(wall, timeZone);
+  return new Date(wall - zoneOffset(near, timeZone));
+}
+
+/** Minutes the company's clock is ahead of UTC today, for SQL, which has no table of time zones. */
+export const offsetMinutes = () => Math.round(zoneOffset(Date.now(), TIME_ZONE) / 60000);
+
 export function nationalHolidayDates(year) {
   return [
     [1, 26],

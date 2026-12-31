@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { instantAt } from '@/lib/zone';
 import {
   get,
   post,
@@ -555,9 +556,9 @@ function ReviewModal({ item, initialDecision, busy, modalError, close, onReview 
         if (!time) return null;
         // An untouched time keeps its own date and seconds.
         if (known && time === toTimeInputValue(known)) return toInstant(known)!.toISOString();
-        const moment = new Date(`${String(item.date).slice(0, 10)}T${time}:00+05:30`);
-        if (nextDay) moment.setUTCDate(moment.getUTCDate() + 1);
-        return moment.toISOString();
+        const day = new Date(`${String(item.date).slice(0, 10)}T12:00:00Z`);
+        if (nextDay) day.setUTCDate(day.getUTCDate() + 1);
+        return instantAt(day.toISOString().slice(0, 10), time).toISOString();
       };
       extra = {
         checkIn: at(checkInTime, knownCheckIn, false),

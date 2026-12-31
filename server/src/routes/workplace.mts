@@ -30,7 +30,7 @@ import { htmlEscape } from '../mailer.mts';
 import { enqueueHrNotificationEmail } from '../email-outbox.mts';
 import { dispatchWorkflowRequestEmails } from '../email-routing.mts';
 import { asyncRoute, dateSchema, validate } from '../validate.mts';
-import { indiaDate, isScheduledWorkday } from '../policy.mts';
+import { indiaDate, isScheduledWorkday, instantAt } from '../policy.mts';
 import { saveObject, deleteObject, readObject } from '../object-storage.mts';
 
 const router = Router();
@@ -223,7 +223,7 @@ router.post(
     const [year, month] = input.date.split('-').map(Number);
     const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
     if (input.kind === 'PLANNED') {
-      const target = new Date(`${input.date}T00:00:00+05:30`).getTime();
+      const target = instantAt(input.date, '00:00').getTime();
       if (target - Date.now() < 24 * 60 * 60 * 1000)
         throw Object.assign(
           new Error(

@@ -1,6 +1,7 @@
 // Who counts as staff: people who check in, take leave and appear in reports. That is every employee
 // and intern, plus any administrator whose `works_as` says they also work as one.
 import { Filter } from 'firebase-admin/firestore';
+import { indiaDate, offsetMinutes } from './policy.mts';
 
 const PEOPLE_ROLES = ['EMPLOYEE', 'INTERN'];
 export type StaffKind = 'EMPLOYEE' | 'INTERN';
@@ -24,17 +25,17 @@ export const staffFilter = () =>
 
 /**
  * The first day this person can be counted as absent: their joining date or, until they have entered
- * it, the day (in India) their account was created.
+ * it, the day (on the company's clock) their account was created.
  */
 export function attendanceFrom(person: any): string | null {
   if (person?.joined_on) return String(person.joined_on).slice(0, 10);
   if (!person?.created_at) return null;
   const created = new Date(`${String(person.created_at).slice(0, 19).replace(' ', 'T')}Z`);
-  return new Date(created.getTime() + 330 * 60000).toISOString().slice(0, 10);
+  return indiaDate(created);
 }
 /** `attendanceFrom` as SQL. */
 export const attendanceFromSql = (alias = '') =>
-  `DATE_FORMAT(COALESCE(${alias}joined_on, DATE(${alias}created_at + INTERVAL 330 MINUTE)),'%Y-%m-%d')`;
+  `DATE_FORMAT(COALESCE(${alias}joined_on, DATE(${alias}created_at + INTERVAL ${offsetMinutes()} MINUTE)),'%Y-%m-%d')`;
 
 /**
  * The first day to count for someone: `from`, but never before the HRMS went live (the setting

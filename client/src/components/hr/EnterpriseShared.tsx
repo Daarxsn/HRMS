@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { TIME_ZONE } from '@/lib/zone';
 import { formatDate } from '@/lib/api';
 import ValidatedForm from '@/components/ui/ValidatedForm';
 import { Modal } from '@/components/ui/Modal';
@@ -184,7 +185,7 @@ export function DeclineModal({
 
 export function today() {
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

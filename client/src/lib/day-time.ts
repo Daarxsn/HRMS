@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react';
 import { toInstant } from './api';
+import { TIME_ZONE } from './zone';
 
-/** Minutes since midnight in India for a stored time, so it can be placed on a day's line. */
+const clock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TIME_ZONE,
+  hourCycle: 'h23',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** Minutes since midnight on the company's clock for a stored time, so it can be placed on a day's line. */
 export function indiaMinute(value?: string | number | Date | null): number | null {
   const date = toInstant(value);
-  // India has one time zone and no clock changes: always UTC + 5:30.
-  return date ? (Math.floor(date.getTime() / 60000) + 330) % 1440 : null;
+  if (!date) return null;
+  const [hours, minutes] = clock.format(date).split(':').map(Number);
+  return hours * 60 + minutes;
 }
 
 /** "9 am" for a whole hour. */

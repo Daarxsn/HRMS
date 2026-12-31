@@ -1,3 +1,4 @@
+import { zoneLabel } from './zone';
 import { company } from './company';
 import { dayShare } from './attendance-day';
 
@@ -233,7 +234,7 @@ export function generatePdfBlob(data: PdfReportData, logo: ReportLogo | null): B
       text(
         margin,
         curY,
-        `${company.reportName}   |   Reporting Period: ${dateRangeStr}   |   Generated: ${data.generatedAt} IST`,
+        `${company.reportName}   |   Reporting Period: ${dateRangeStr}   |   Generated: ${data.generatedAt} ${zoneLabel()}`,
         '/F1',
         7.5,
         0.45,

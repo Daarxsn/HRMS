@@ -18,6 +18,8 @@ const { firestore, utcNow } = await import('../src/store/firestore.mts');
 const { createEmployee } = await import('../src/store/admin-store.mts');
 const { audit } = await import('../src/security.mts');
 const { indiaDate, probationAfter } = await import('../src/policy.mts');
+const { company } = await import('../src/company.mts');
+const { startingData } = await import('./starting-data.mts');
 
 const stop = (...lines: string[]): never => {
   console.error(lines.join('\n'));
@@ -117,9 +119,10 @@ const COLUMNS = [
 ];
 const REQUIRED = ['employee_code', 'full_name', 'email', 'role'];
 const ROLES = ['SUPER_ADMIN', 'ADMIN', 'EMPLOYEE', 'INTERN'];
-const defaults = JSON.parse(
-  fs.readFileSync(new URL('./firestore-defaults.json', import.meta.url), 'utf8'),
+const defaults = startingData(
+  JSON.parse(fs.readFileSync(new URL('./firestore-defaults.json', import.meta.url), 'utf8')),
 );
+console.log(`Company: ${company.name}`);
 const ceiling = Number(defaults.settings.leave_el_max_carry_forward);
 const today = new Date().toISOString().slice(0, 10);
 
@@ -208,7 +211,7 @@ const people = lines.map((cells, index) => {
     role,
     position,
     department: text('department', 2, 120, 'General'),
-    branch: text('branch', 2, 100, 'Pune'),
+    branch: text('branch', 2, 100, company.city),
     phone: phone || null,
     joined,
     probation,

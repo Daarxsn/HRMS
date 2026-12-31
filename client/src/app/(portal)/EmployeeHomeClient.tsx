@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { TIME_ZONE } from '@/lib/zone';
 import { get, post, formatDate, formatTime, toInstant } from '@/lib/api';
 import { lateArrivalNotice } from '@/lib/attendance-day';
 import { useApp, getToday } from '@/lib/app-context';
@@ -204,7 +205,7 @@ export default function EmployeeHomeClient() {
     new Intl.DateTimeFormat('en-GB', {
       hour: '2-digit',
       hourCycle: 'h23',
-      timeZone: 'Asia/Kolkata',
+      timeZone: TIME_ZONE,
     }).format(time),
   );
   const greeting = welcome < 12 ? 'Good morning' : welcome < 17 ? 'Good afternoon' : 'Good evening';
