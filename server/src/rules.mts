@@ -1,6 +1,7 @@
 // The HR rules a company can change: hours, days off, leave and benefits. A change is a new version
 // with a start date, so days already worked keep the rules they were worked under. Saved versions
 // come from store/rules-store.mts; policy.mts applies them. No database here.
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
 /** A weekday that is off in some weeks of the month: 0 is Sunday, and weeks run from 1 to 5. */
@@ -86,6 +87,35 @@ export function isDayOff(book: RuleBook, date: string): boolean {
   return rulesOn(book, date).daysOff.some(
     (off) => off.weekday === weekday && off.weeks.includes(weekOfMonth(date)),
   );
+}
+
+// ------------------------------------------------------------ rules from before this file
+
+const isTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+const isNumber = (value: string) => value.trim() !== '' && Number.isFinite(Number(value));
+/** Rules that used to be settings. They still give a company its rules until it saves some. */
+const OLD_SETTINGS = {
+  standard_start: 'workStart',
+  standard_end: 'workEnd',
+  late_threshold: 'lateFrom',
+  fixed_lunch_minutes: 'lunchMinutes',
+  wfh_monthly_cap: 'wfhPerMonth',
+  leave_casual_sl_entitlement: 'casualSickDays',
+  leave_earned_entitlement: 'earnedDays',
+  leave_floating_entitlement: 'floatingDays',
+  leave_el_max_carry_forward: 'earnedCarryMax',
+} as const satisfies Record<string, keyof CompanyRules>;
+export const OLD_SETTING_KEYS = Object.keys(OLD_SETTINGS);
+
+export function rulesFromSettings(settings: Record<string, string>): CompanyRules {
+  const rules: Record<string, unknown> = { ...STANDARD_RULES };
+  for (const [setting, key] of Object.entries(OLD_SETTINGS)) {
+    const value = String(settings[setting] ?? '').slice(0, 20);
+    if (typeof STANDARD_RULES[key] === 'number') {
+      if (isNumber(value)) rules[key] = Number(value);
+    } else if (isTime(value)) rules[key] = value;
+  }
+  return rules as CompanyRules;
 }
 
 // ------------------------------------------------------------ what can be saved
@@ -223,3 +253,31 @@ export const rulesSchema: z.ZodType<CompanyRules> = z
     if (rules.halfDayUnderMinutes > end - start - rules.lunchMinutes)
       refuse('halfDayUnderMinutes', 'cannot need more work than a whole day without lunch has.');
   });
+
+const longDate = (date: string) =>
+  new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
+
+/** Why rules cannot start on a date, or null. `last` is when the newest saved version starts. */
+export function startProblem(
+  from: string,
+  now: { today: string; attendance: boolean; last: string | null },
+): string | null {
+  // Until anyone has checked in, there is nothing a change could rewrite.
+  if (now.attendance && from <= now.today) return 'Choose a date after today.';
+  // Every version holds all the rules, so an earlier one would be undone when that one starts.
+  if (now.last && from < now.last)
+    return `Another change starts on ${longDate(now.last)}. Change or remove that one first.`;
+  return null;
+}
+
+/** What differs between two sets of rules: each rule with its old and new value. */
+export function changedRules(before: CompanyRules, after: CompanyRules) {
+  const keys = Object.keys(RULE_NAMES) as (keyof CompanyRules)[];
+  return Object.fromEntries(
+    keys
+      .filter((key) => !isDeepStrictEqual(before[key], after[key]))
+      .map((key) => [key, [before[key], after[key]]]),
+  );
+}

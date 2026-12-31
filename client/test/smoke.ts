@@ -366,10 +366,6 @@ assert.ok(
   'Settings must not display an editable blank form after a failed settings fetch',
 );
 assert.ok(
-  contains(app, 'Save remote-work limit'),
-  'The separate remote-work limit must have a working save action',
-);
-assert.ok(
   contains(app, 'auditLoaded.current'),
   'Audit trail fetches must be protected against stale responses',
 );

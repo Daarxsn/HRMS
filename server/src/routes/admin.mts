@@ -1355,6 +1355,7 @@ router.get(
     });
   }),
 );
+// Hours, leave and work-from-home limits are not settings: routes/rules.mts changes them.
 router.put(
   '/settings',
   adminMutationLimiter,
@@ -1366,16 +1367,7 @@ router.put(
         office_latitude: z.number().min(-90).max(90).optional(),
         office_longitude: z.number().min(-180).max(180).optional(),
         geofence_meters: z.number().int().min(20).max(1000).optional(),
-        wfh_monthly_cap: z.number().int().min(1).max(15).optional(),
         gps_max_accuracy_meters: z.number().int().min(20).max(250).optional(),
-        late_threshold: z
-          .string()
-          .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-          .optional(),
-        fixed_lunch_minutes: z.number().int().min(0).max(180).optional(),
-        leave_casual_sl_entitlement: z.number().int().min(0).max(30).optional(),
-        leave_earned_entitlement: z.number().int().min(0).max(30).optional(),
-        leave_floating_entitlement: z.number().int().min(0).max(15).optional(),
         attendance_starts_on: dateSchema.optional(),
       })
       .refine((x) => Object.keys(x).length > 0, 'Change at least one setting.');

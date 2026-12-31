@@ -53,7 +53,6 @@ export default function SettingsClient() {
         office_longitude: settings.office_longitude,
         geofence_meters: settings.geofence_meters,
         gps_max_accuracy_meters: settings.gps_max_accuracy_meters,
-        wfh_monthly_cap: settings.wfh_monthly_cap,
         attendance_starts_on: settings.attendance_starts_on,
       });
       setSettingsAvailable(true);
@@ -81,7 +80,7 @@ export default function SettingsClient() {
     };
   }, []);
 
-  const save = async (e: React.FormEvent | { preventDefault: () => void }) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError('');
@@ -91,17 +90,14 @@ export default function SettingsClient() {
         office_longitude: Number(form.office_longitude),
         geofence_meters: Number(form.geofence_meters),
         gps_max_accuracy_meters: Number(form.gps_max_accuracy_meters),
-        wfh_monthly_cap: Number(form.wfh_monthly_cap),
       };
-      // The remote-work card saves through a synthesised submit event, which skips the form's
-      // native constraints. Without this an emptied latitude posts as 0 and moves the office
-      // geofence into the Atlantic, breaking GPS check-in for everyone.
+      // Checked again here: an emptied latitude would be sent as 0, which moves the office into the
+      // Atlantic and stops check-in by location for everyone.
       const bounds: Array<[string, string, number, number]> = [
         ['office_latitude', 'Latitude', -90, 90],
         ['office_longitude', 'Longitude', -180, 180],
         ['geofence_meters', 'Geofence radius', 20, 1000],
         ['gps_max_accuracy_meters', 'Maximum GPS accuracy', 20, 250],
-        ['wfh_monthly_cap', 'Remote-work limit', 1, 15],
       ];
       for (const [key, label, min, max] of bounds) {
         const raw = String((form as any)[key] ?? '').trim();
@@ -311,35 +307,6 @@ export default function SettingsClient() {
             </Card>
           </div>
           <div className="fx-stack">
-            <Card className="fx-panel">
-              <h2>Work from home</h2>
-              <p>
-                Only people who have it turned on can ask for a day. Nothing on their computer is
-                tracked.
-              </p>
-              <div className="form-stack">
-                <label className="form-field">
-                  <span>Usual limit (days a month)</span>
-                  <input
-                    type="number"
-                    min="1"
-                    max="15"
-                    value={form.wfh_monthly_cap ?? 4}
-                    onChange={(e) => set('wfh_monthly_cap', e.target.value)}
-                    aria-describedby="wfh-help"
-                  />
-                  <small id="wfh-help">Saving this also saves the office settings.</small>
-                </label>
-                <Button
-                  type="button"
-                  variant="soft"
-                  loading={busy}
-                  onClick={() => void save({ preventDefault: () => {} })}
-                >
-                  Save remote-work limit
-                </Button>
-              </div>
-            </Card>
             <Card className="fx-panel">
               <div className={styles.head}>
                 <h2>Email</h2>

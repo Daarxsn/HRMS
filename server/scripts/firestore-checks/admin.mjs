@@ -239,12 +239,12 @@ check(
   'only a super admin can change settings',
   (await call(priya, 'PUT', '/admin/settings', { geofence_meters: 150 })).status === 403,
 );
-await call(root, 'PUT', '/admin/settings', { geofence_meters: 151, late_threshold: '09:45' });
+await call(root, 'PUT', '/admin/settings', { geofence_meters: 151, office_name: 'Head office' });
 const settings = (await call(root, 'GET', '/admin/settings')).body;
 check(
   'settings are saved and read back with their types',
   settings.settings.geofence_meters === 151 &&
-    settings.settings.late_threshold === '09:45' &&
+    settings.settings.office_name === 'Head office' &&
     Boolean(settings.updatedAt),
   settings,
 );
