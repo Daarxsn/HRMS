@@ -1,0 +1,4 @@
+employee_code,full_name,email,role,position,department,branch,phone,joined_on,probation_end_date,date_of_birth,wfh_enabled,earned_leave_balance
+A-1,Priya Shah,priya.shah@check.test,ADMIN,HR lead,HR,,+44 20 7946 0000,2025-01-06,,,no,
+A-2,Kabir Joshi,kabir.joshi@check.test,EMPLOYEE,,,,+44 20 7946 0001,2025-01-06,,,no,
+A-3,Om Shah,om.shah@check.test,SUPER_ADMIN,,,,+44 20 7946 0002,2025-01-06,,,no,

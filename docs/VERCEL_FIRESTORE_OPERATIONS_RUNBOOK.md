@@ -95,6 +95,21 @@ Make the two keys on your own computer with `npx web-push generate-vapid-keys` a
 ever replaced, everyone has to turn alerts on again. An alert that could not be sent is logged as
 `phone_alert_failed`; the notification itself is always in HRMS.
 
+## Company rules
+
+Hours, days off, national holidays, leave and benefits are on **Company rules** in the administrator menu.
+Only a Super Admin can open it. Until someone saves a change there, the HRMS uses the standard rules in
+`server/src/rules.mts`, and the database holds none.
+
+- Once anyone has checked in, a change can only start on a later day. Days already worked, and months
+  already closed, keep the rules they were worked under.
+- Everyone sees the new rules from that day. All servers use a saved change within a minute.
+- A change that has not started yet can be removed on the same page. One that has started cannot: save the
+  old numbers again with a new start date.
+- Earned leave is added month by month under each month's rules. The yearly totals for casual, sick and
+  floating leave are those in force today for the whole year, so 1 January is the cleanest day to change them.
+- Every change is in the audit trail with the old and the new value.
+
 ## Once a year
 
 Add the next year's holidays in the HRMS under **Holiday calendar** in the admin menu before 1 January. Republic Day,

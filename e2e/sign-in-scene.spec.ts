@@ -72,8 +72,10 @@ test('the Google button stays in its box, and on phones in the first screen', as
     await page.setViewportSize({ width, height });
     await expect
       .poll(async () => {
-        const inside = (await page.locator('.google-login-wrap').boundingBox())!;
-        const box = (await button.boundingBox())!;
+        const inside = await page.locator('.google-login-wrap').boundingBox();
+        const box = await button.boundingBox();
+        // It is drawn again after the window changes size, so for a moment it is not there.
+        if (!inside || !box) return false;
         return box.x + box.width <= inside.x + inside.width && box.y + box.height <= height;
       })
       .toBe(true);
