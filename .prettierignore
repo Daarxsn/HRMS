@@ -23,3 +23,6 @@ server/private-uploads
 *.html
 *.yml
 *.yaml
+
+# Recorded by a program. Never rewritten.
+tests/fixtures/falchion-parity.json
