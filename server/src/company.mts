@@ -131,3 +131,7 @@ export function officeLocation(
   const longitude = read(settings.office_longitude) ?? fallback?.office.longitude ?? null;
   return latitude === null || longitude === null ? null : { latitude, longitude };
 }
+
+/** What this copy's API calls itself on the health addresses, which anyone can open. */
+export const serviceName = (whose: Company = company) =>
+  whose.key === FALCHION.key ? 'falchion-xeniaa-api' : `${whose.key}-api`;

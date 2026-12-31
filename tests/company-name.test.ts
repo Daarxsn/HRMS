@@ -20,7 +20,7 @@ const exempt = [
 ];
 // Names only the system sees. Changing the issuer would sign everybody out.
 const internal =
-  /issuer: 'falchion-xeniaa'|service: 'falchion-xeniaa-api'|lockName = 'falchion_xeniaa_schema_migration'|DB_NAME \|\| 'falchion_xeniaa'/;
+  /issuer: 'falchion-xeniaa'|lockName = 'falchion_xeniaa_schema_migration'|DB_NAME \|\| 'falchion_xeniaa'/;
 
 const linesWith = (pattern: RegExp) =>
   files

@@ -85,7 +85,7 @@ import { getClosing } from '../store/month-store.mts';
 import { getSetting } from '../store/workplace-store.mts';
 import { monthBefore } from '../months.mts';
 import { getLeaveBalances } from './leave.mts';
-import { company } from '../company.mts';
+import { company, serviceName } from '../company.mts';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -487,7 +487,7 @@ router.get(
     } catch {}
     res.json({
       status: 'ok',
-      service: 'falchion-xeniaa-api',
+      service: serviceName(),
       version: process.env.APP_VERSION || '1.0.0',
       build:
         process.env.BUILD_SHA ||

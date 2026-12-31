@@ -17,7 +17,8 @@ Object.assign(process.env, {
   HR_NOTIFICATION_EMAIL: '',
 });
 const { errorHandler } = await import('../src/validate.mts');
-const { officeLocation, officeNotSetUp, portalOrigin } = await import('../src/company.mts');
+const { companyFrom, officeLocation, officeNotSetUp, portalOrigin, serviceName } =
+  await import('../src/company.mts');
 const { getPortalOrigin, rfcFromHeader } = await import('../src/email-routing.mts');
 const { getHrNotificationEmail, renderBrandedEmailHtml, renderBrandedEmailText } =
   await import('../src/mailer.mts');
@@ -133,4 +134,9 @@ test('a real database is never filled without saying whose it is', () => {
   );
   assert.equal(run.status, 2);
   assert.match(run.stderr, /Set COMPANY_KEY/);
+});
+
+test('the public health address names the right company', () => {
+  assert.equal(serviceName(), 'acme-api');
+  assert.equal(serviceName(companyFrom({})), 'falchion-xeniaa-api');
 });

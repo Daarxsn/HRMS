@@ -25,7 +25,7 @@ import { getObjectStorageReadiness } from './object-storage.mts';
 import { assertProductionConfiguration } from './production-config.mts';
 import emailOutboxRoutes from './email-outbox-routes.mts';
 import timerRoutes from './timer-routes.mts';
-import { company } from './company.mts';
+import { company, serviceName } from './company.mts';
 
 const app = express();
 const APP_VERSION = process.env.APP_VERSION || '1.0.0';
@@ -194,7 +194,7 @@ const pingDatabase = () => (dataBackend === 'firestore' ? pingFirestore() : pool
 app.get('/api/health/live', (req, res) =>
   healthPayload(res, {
     status: 'ok',
-    service: 'falchion-xeniaa-api',
+    service: serviceName(),
     version: APP_VERSION,
     build: BUILD_SHA,
     uptime_seconds: Math.floor((Date.now() - startedAt) / 1000),
@@ -215,7 +215,7 @@ app.get('/api/health/ready', async (req, res) => {
     res,
     {
       status: ready ? 'ok' : 'unavailable',
-      service: 'falchion-xeniaa-api',
+      service: serviceName(),
       version: APP_VERSION,
       build: BUILD_SHA,
       database,
@@ -231,7 +231,7 @@ app.get('/api/health', async (req, res) => {
     await pingDatabase();
     healthPayload(res, {
       status: 'ok',
-      service: 'falchion-xeniaa-api',
+      service: serviceName(),
       version: APP_VERSION,
       build: BUILD_SHA,
       database: 'ok',
@@ -242,7 +242,7 @@ app.get('/api/health', async (req, res) => {
       res,
       {
         status: 'unavailable',
-        service: 'falchion-xeniaa-api',
+        service: serviceName(),
         version: APP_VERSION,
         build: BUILD_SHA,
         database: 'unavailable',
@@ -313,7 +313,7 @@ if (process.env.VERCEL !== '1' && process.env.NODE_ENV !== 'test') {
     console.log(
       JSON.stringify({
         type: 'server_started',
-        service: 'falchion-xeniaa-api',
+        service: serviceName(),
         port,
         node_env: process.env.NODE_ENV || 'development',
       }),
