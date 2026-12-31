@@ -42,7 +42,7 @@ test('another company works by its own rules from its first day', async ({
   test.setTimeout(120_000);
   const today = london('date');
 
-  // The office and the rules, before anyone has checked in, so they may start today.
+  // The office and the rules, before anyone has checked in, so they apply from the start.
   await signIn(page, 'om.shah@check.test');
   await page.goto('/admin/settings');
   await expect(page.getByLabel('Office name')).toHaveValue(new RegExp(name));
@@ -58,10 +58,11 @@ test('another company works by its own rules from its first day', async ({
   await page.getByLabel(/^Late from/).fill('10:15');
   await page.getByLabel(/^Latest flexible start/).fill('11:30');
   await page.getByRole('combobox', { name: 'Saturday' }).selectOption('some');
-  await page.getByLabel('Start date').fill(today);
+  await expect(page.getByText(/Nobody has checked in yet/)).toBeVisible();
+  await expect(page.getByLabel('Start date')).toHaveCount(0);
   await page.getByRole('button', { name: 'Check and save' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Save the change' }).click();
-  await expect(page.getByText(/^Saved\. The new rules start on/)).toBeVisible();
+  await expect(page.getByText('Saved. The rules apply from the start.')).toBeVisible();
   await isTheirOwn(page);
   await page.goto('/admin/settings');
   await expect(page.getByText(/Working hours are 10:00 am to 7:00 pm/)).toContainText(

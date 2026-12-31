@@ -101,8 +101,15 @@ Hours, days off, national holidays, leave and benefits are on **Company rules** 
 Only a Super Admin can open it. Until someone saves a change there, the HRMS uses the standard rules in
 `server/src/rules.mts`, and the database holds none.
 
+- Until anyone has checked in, a new company's rules have no start date: they apply from the start, and
+  default probation dates and opening earned leave already worked out are worked out again. Save them
+  before the first check-in.
 - Once anyone has checked in, a change can only start on a later day. Days already worked, and months
   already closed, keep the rules they were worked under.
+- If days off or national holidays change, leave already asked for or approved from that day is counted
+  again, and each person whose leave changes is told. Removing the change counts it back.
+- If someone else saved a change after you opened the page, saving is refused once, and the list then shows
+  what would really change.
 - Everyone sees the new rules from that day. All servers use a saved change within a minute.
 - A change that has not started yet can be removed on the same page. One that has started cannot: save the
   old numbers again with a new start date.

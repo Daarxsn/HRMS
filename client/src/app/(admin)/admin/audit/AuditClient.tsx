@@ -4,6 +4,7 @@ import React, { Fragment, useState, useEffect, useRef } from 'react';
 import { RefreshCw, CircleAlert, Search, ChevronDown } from 'lucide-react';
 import { get, formatDate, formatTime, indiaDay } from '@/lib/api';
 import { recordedChanges } from '@/lib/rule-changes';
+import { days } from '@/lib/rule-words';
 import { eventLabel, readableIp, sentence } from '@/lib/words';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Card } from '@/components/ui/Card';
@@ -229,6 +230,7 @@ const FACT_NAMES: Record<string, string> = {
   reference_code: 'Reference',
   recipientCount: 'People told',
   el_opening_balance: 'Opening earned leave',
+  recounted: 'Leave counted again',
 };
 
 /** What was it, then when, then the rest: the store keeps these in no particular order. */
@@ -244,6 +246,15 @@ const FACT_ORDER = [
   'days',
 ];
 const factRank = (key: string) => FACT_ORDER.indexOf(key) + 1 || FACT_ORDER.length + 1;
+
+/** Leave that counts differently since a change of the rules. */
+const recountedLeave = (
+  list: { name: string; start: string; end: string; before: number; after: number }[],
+) =>
+  list.map(
+    (r) =>
+      `${r.name}, ${formatDate(r.start)}${r.end === r.start ? '' : ` to ${formatDate(r.end)}`}: ${days(r.before)} becomes ${days(r.after)}`,
+  );
 
 /** One recorded value in words. The full record keeps lists and nested values as they were stored. */
 const factValue = (value: unknown): string => {
@@ -276,7 +287,9 @@ function Details({ row }: { row: any }) {
   const said = (key: string, value: unknown) =>
     key === 'changes' && row.entity_type === 'company_rules'
       ? recordedChanges(value as any).join('. ')
-      : factValue(value);
+      : key === 'recounted'
+        ? recountedLeave(value as any).join('. ')
+        : factValue(value);
   const facts = recorded.map(([key, value]): [string, string] => [name(key), said(key, value)]);
   if (row.entity_id) facts.push([`${sentence(row.entity_type || 'record')} id`, row.entity_id]);
   if (!facts.length) return null;

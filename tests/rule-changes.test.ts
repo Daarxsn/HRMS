@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   GROUPS,
   isTimeRule,
+  OPENING,
   recordedChanges,
   changesBetween,
   firstOfNextMonth,
@@ -9,6 +10,7 @@ import {
 } from '../client/src/lib/rule-changes';
 import {
   changedRules,
+  OPENING as SERVER_OPENING,
   RULE_NAMES,
   rulesSchema,
   STANDARD_RULES,
@@ -24,6 +26,10 @@ describe('the Company rules page', () => {
   it('has every rule once, by the name the server uses', () => {
     expect(Object.fromEntries(rows.map((row) => [row.key, row.name]))).toEqual(RULE_NAMES);
     expect(rows).toHaveLength(Object.keys(RULE_NAMES).length);
+  });
+
+  it('knows where a company’s first rules begin', () => {
+    expect(OPENING).toBe(SERVER_OPENING);
   });
 
   it('allows the numbers the server allows', () => {

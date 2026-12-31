@@ -9,6 +9,7 @@ import {
   firstOfNextMonth,
   GROUPS,
   isTimeRule,
+  OPENING,
   type NumberRule,
 } from '@/lib/rule-changes';
 import { rulesOn, type CompanyRules, type DayOff, type RuleBook } from '@/lib/rules';
@@ -52,21 +53,23 @@ export default function RulesClient() {
   const last = waiting.at(-1)?.from;
   const usual = firstOfNextMonth(today);
 
-  const [ready, setReady] = useState(false);
+  // What the rules on this page were when they were read, so that saving cannot undo a newer change.
+  const [read, setRead] = useState<{ basis: string; begun: boolean } | null>(null);
   const [loadError, setLoadError] = useState('');
   // A change that is already waiting holds every rule, so the next one starts with it or after it.
   const [chosen, setChosen] = useState<string | null>(null);
-  const from = chosen ?? (last && last > usual ? last : usual);
+  // Until anyone has checked in, a company's rules apply from the start and there is no day to choose.
+  const begun = !read || read.begun;
+  const from = begun ? (chosen ?? (last && last > usual ? last : usual)) : OPENING;
   const [edits, setEdits] = useState<Edits>({});
-  const [checking, setChecking] = useState<CompanyRules | null>(null);
+  const [checking, setChecking] = useState(false);
   const [removing, setRemoving] = useState(false);
 
   // Another administrator may have changed the rules since this page was first opened.
   const load = async () => {
     setLoadError('');
     try {
-      await reloadRules();
-      setReady(true);
+      setRead(await reloadRules());
     } catch (e: any) {
       setLoadError(e.message || 'The company rules could not be loaded.');
     }
@@ -91,10 +94,20 @@ export default function RulesClient() {
 
   const done = async (message: string) => {
     notify(message);
-    await reloadRules().catch(() => {});
+    await load();
   };
+  /** If it is refused, the page first catches up, so the list in the dialog is what would be saved. */
+  const send = async (request: Promise<unknown>) => {
+    try {
+      await request;
+    } catch (e) {
+      await reloadRules().then(setRead, () => {});
+      throw e;
+    }
+  };
+  const recount = changes.some((change) => /^(Weekly days off|National holiday) /.test(change));
 
-  if (!ready)
+  if (!read)
     return (
       <div className="fx-stack">
         <PageTitle title="Company rules" />
@@ -117,7 +130,11 @@ export default function RulesClient() {
     <div className={`fx-stack ${styles.page}`}>
       <PageTitle
         title="Company rules"
-        description="Hours, days off, leave and benefits. A change starts on a later day, so days already worked keep the rules they were worked under."
+        description={
+          begun
+            ? 'Hours, days off, leave and benefits. A change starts on a later day, so days already worked keep the rules they were worked under.'
+            : 'Hours, days off, leave and benefits. Nobody has checked in yet, so what you save applies from the start. After the first check-in, a change starts on a later day.'
+        }
       />
       {waiting.length > 0 && (
         <Card className="fx-panel">
@@ -147,7 +164,7 @@ export default function RulesClient() {
         className="fx-stack"
         onSubmit={(e: React.FormEvent) => {
           e.preventDefault();
-          setChecking(asked());
+          setChecking(true);
         }}
       >
         {GROUPS.map((group) => (
@@ -202,22 +219,24 @@ export default function RulesClient() {
           </Card>
         ))}
         <Card className="fx-panel">
-          <h2>Start the change</h2>
+          <h2>{begun ? 'Start the change' : 'Save the rules'}</h2>
           {changes.length ? (
             <Changes list={changes} />
           ) : (
             <p className={styles.quiet}>Nothing is changed yet.</p>
           )}
           <div className={styles.start}>
-            <label className="form-field">
-              <span>Start date</span>
-              <input
-                type="date"
-                value={from}
-                onChange={(e) => setChosen(e.target.value)}
-                required
-              />
-            </label>
+            {begun && (
+              <label className="form-field">
+                <span>Start date</span>
+                <input
+                  type="date"
+                  value={from}
+                  onChange={(e) => setChosen(e.target.value)}
+                  required
+                />
+              </label>
+            )}
             <Button type="submit" disabled={!changes.length}>
               Check and save
             </Button>
@@ -226,18 +245,26 @@ export default function RulesClient() {
       </ValidatedForm>
       {checking && (
         <Confirm
-          title={`Change the rules from ${longDate(from)}?`}
-          subtitle="Everyone sees the new rules from that day. Until then you can still remove the change."
+          title={begun ? `Change the rules from ${longDate(from)}?` : 'Save the company’s rules?'}
+          subtitle={`${
+            begun
+              ? 'Everyone sees the new rules from that day. Until then you can still remove the change.'
+              : 'They apply from the start. You can change them again until the first check-in.'
+          }${recount ? ' Leave already asked for is counted again, and people are told if theirs changes.' : ''}`}
           list={changes}
           action="Save the change"
           run={async () => {
-            await put('/rules', { from, rules: checking });
-            setChecking(null);
-            await done(`Saved. The new rules start on ${longDate(from)}.`);
+            await send(put('/rules', { from, rules: asked(), basis: read.basis }));
+            setChecking(false);
+            await done(
+              begun
+                ? `Saved. The new rules start on ${longDate(from)}.`
+                : 'Saved. The rules apply from the start.',
+            );
             setEdits({});
             setChosen(null);
           }}
-          close={() => setChecking(null)}
+          close={() => setChecking(false)}
         />
       )}
       {removing && last && (
@@ -247,7 +274,7 @@ export default function RulesClient() {
           list={changesBetween(before(book, last), rulesOn(book, last))}
           action="Remove the change"
           run={async () => {
-            await del(`/rules/${last}`);
+            await send(del(`/rules/${last}?basis=${read.basis}`));
             setRemoving(false);
             await done('The change was removed.');
             setChosen(null);

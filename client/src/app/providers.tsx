@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { get, post, todayLocal } from '@/lib/api';
 import { AppContext, type AppContextValue } from '@/lib/app-context';
@@ -35,11 +35,20 @@ const NO_NOTIFICATIONS: AppContextValue['notifications'] = {
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<any>(null);
   const [book, setBook] = useState<RuleBook | null>(null);
+  // The day the rules were last read. An app left open reads them again on a new day.
+  const rulesReadOn = useRef('');
   const begin = (start: { user: any; rules: RuleBook }) => {
+    rulesReadOn.current = todayLocal();
     setBook(start.rules);
     setUser(start.user);
   };
-  const reloadRules = async () => setBook((await get('/rules')).book);
+  const reloadRules = async () => {
+    const day = todayLocal();
+    const answer = await get('/rules');
+    rulesReadOn.current = day;
+    setBook(answer.book);
+    return answer;
+  };
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [bootError, setBootError] = useState('');
@@ -154,6 +163,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   useVisibleRefresh(() => void pollNotifications(), 5 * 60_000, {
     restartKey: `${user?.id || ''}:${refresh}`,
   });
+
+  // Tried again every few minutes, in case the connection was not back yet when the day began.
+  useVisibleRefresh(
+    () => {
+      if (user && rulesReadOn.current !== currentDate) void reloadRules().catch(() => {});
+    },
+    5 * 60_000,
+    { restartKey: `${user?.id || ''}:${currentDate}` },
+  );
 
   useEffect(() => {
     let live = true;

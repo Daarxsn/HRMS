@@ -715,6 +715,64 @@ function monthsAfter(date: string, months: number): string {
 export const probationAfter = (joinedOn: string, book: RuleBook): string =>
   monthsAfter(joinedOn, rulesOn(book, joinedOn).probationMonths);
 
+// ---------------------------------------------------------------- when the rules change
+
+/** Days of leave between two dates. `fixed` are the holidays from the calendar. */
+export function leaveDays(start: string, end: string, book: RuleBook, fixed: string[]): number {
+  const national = nationalHolidays(Number(start.slice(0, 4)), book).map(({ date }) => date);
+  return workingDaysInclusive(start, end, book, new Set([...fixed, ...national]));
+}
+
+/** What a request for leave counts as once the working days are no longer those it was counted by. */
+export function recountedDays(
+  request: {
+    start_date: string;
+    end_date: string;
+    days: number | string;
+    half_day?: string | null;
+  },
+  before: RuleBook,
+  after: RuleBook,
+  fixed: string[],
+): number {
+  const count = (book: RuleBook) => leaveDays(request.start_date, request.end_date, book, fixed);
+  // Only the difference is applied, so anything else about the request stays as it was.
+  const change = (count(after) - count(before)) * (request.half_day ? 0.5 : 1);
+  return Math.max(0, round2(Number(request.days) + change));
+}
+
+/**
+ * What changes in a person's record when a new company saves its own first rules: a probation date
+ * and an opening balance that came from the rules before. Whatever HR gave stays as it is.
+ * `entered` is whether the person entered the joining date, which is when a balance is worked out.
+ */
+export function startAgain(
+  person: {
+    joined_on: string | null;
+    probation_end_date: string | null;
+    el_opening_balance: number | string | null;
+  },
+  entered: boolean,
+  carryFrom: number,
+  before: RuleBook,
+  after: RuleBook,
+): { probation_end_date?: string; el_opening_balance?: number } {
+  const joined = person.joined_on;
+  if (!joined) return {};
+  const probation = person.probation_end_date;
+  const usual = probation === probationAfter(joined, before);
+  const next = usual ? probationAfter(joined, after) : probation;
+  const opening = (until: string | null, book: RuleBook) =>
+    earnedLeaveAccrual(`${carryFrom - 1}-12-31`, joined, until, book);
+  const balance = Number(person.el_opening_balance || 0);
+  const nextBalance =
+    entered && balance === opening(probation, before) ? opening(next, after) : balance;
+  return {
+    ...(next && next !== probation ? { probation_end_date: next } : {}),
+    ...(nextBalance !== balance ? { el_opening_balance: nextBalance } : {}),
+  };
+}
+
 // ---------------------------------------------------------------- what a request can be refused for
 
 /** Sick leave this long needs a doctor’s note: the message to refuse it with, or null. */

@@ -1,6 +1,17 @@
 // A company with other hours, days off, leave and benefits: what its rules decide in the API. Runs
 // against either backend; how to run it is in harness.mjs.
-import { call, check, finish, login, row, useRules } from './harness.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  call,
+  check,
+  finish,
+  login,
+  removeRules,
+  row,
+  rows,
+  saveRules,
+  useRules,
+} from './harness.mjs';
 
 const om = await login('om.admin@example.test');
 const run = Date.now().toString(36);
@@ -160,23 +171,53 @@ await call(om, 'PUT', `/admin/employees/${made.body.id}/el-opening-balance`, { d
 const { rules } = (await call(om, 'GET', '/rules')).body.next.at(-1) ?? {};
 check('no change is waiting', !rules);
 const before = await count();
-const saved = await call(om, 'PUT', '/rules', {
-  from: next,
-  rules: {
-    ...(await call(om, 'GET', '/rules')).body.today,
-    daysOff: [
-      { weekday: 0, weeks: every },
-      { weekday: 6, weeks: every },
-    ],
-  },
+const waits = await leave('EARNED', saturday, lastDay);
+const days = async () => Number((await row('leave_requests', { id: waits.body.id })).days);
+const asked = await days();
+const saved = await saveRules(om, next, {
+  ...(await call(om, 'GET', '/rules')).body.today,
+  daysOff: [
+    { weekday: 0, weeks: every },
+    { weekday: 6, weeks: every },
+  ],
 });
 check('Saturdays off from the first of a month', saved.status === 200, saved);
+check('leave already asked for is counted again', asked - (await days()) === 2, await days());
+const told = async () =>
+  (await rows('notifications', { employee_id: made.body.id })).filter(
+    (n) => n.title === 'Your leave was counted again',
+  );
+check(
+  'and the person is told',
+  (await told()).length === 1 &&
+    new RegExp(`now counts as ${asked - 2} days instead of ${asked}\\b`).test(
+      (await told())[0].body,
+    ),
+  await told(),
+);
+const trail = (await rows('audit_logs', { action: 'COMPANY_RULES_CHANGED' })).map((r) =>
+  typeof r.details_json === 'string' ? JSON.parse(r.details_json) : r.details_json,
+);
+check(
+  'it is in the audit trail, without the kind of leave',
+  trail.some((d) =>
+    isDeepStrictEqual(d.recounted, [
+      { name: 'Rules Example', start: saturday, end: lastDay, before: asked, after: asked - 2 },
+    ]),
+  ),
+  trail.at(-1),
+);
+await call(me, 'DELETE', `/leave/${waits.body.id}`);
 const after = await count();
 check('the Saturday before it still counts, the two after it do not', before - after === 2, {
   before,
   after,
 });
-check('the change is taken back', (await call(om, 'DELETE', `/rules/${next}`)).status === 200);
+const again = await leave('EARNED', saturday, lastDay);
+check('the change is taken back', (await removeRules(om, next)).status === 200);
+const back = Number((await row('leave_requests', { id: again.body.id })).days);
+check('and the leave counts as it did', back === before, { back, before });
+await call(me, 'DELETE', `/leave/${again.body.id}`);
 
 // ---- Ask HR
 const { answers } = (await call(me, 'GET', '/ask')).body;

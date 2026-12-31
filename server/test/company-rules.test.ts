@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changedRules, rulesFromSettings, startProblem, STANDARD_RULES } from '../src/rules.mts';
+import {
+  basisOf,
+  changedRules,
+  OPENING,
+  rulesFromSettings,
+  startProblem,
+  STANDARD_RULES,
+} from '../src/rules.mts';
 import { accessFor } from '../src/security.mts';
 
 test('with nothing saved, the rules are the standard ones with the old settings laid over them', () => {
@@ -42,7 +49,7 @@ test('a setting that cannot be read leaves the standard rule', () => {
 
 test('a change starts after today, and after any change that is already waiting', () => {
   const problem = (from: string, more = {}) =>
-    startProblem(from, { today: '2027-01-15', attendance: true, last: null, ...more });
+    startProblem(from, { today: '2027-01-15', begun: true, last: null, ...more });
   assert.equal(problem('2027-01-16'), null);
   assert.equal(problem('2027-01-15'), 'Choose a date after today.');
   assert.equal(problem('2026-12-01'), 'Choose a date after today.');
@@ -54,10 +61,27 @@ test('a change starts after today, and after any change that is already waiting'
   assert.equal(problem('2027-03-01', { last: '2027-02-01' }), null);
 });
 
-test('a new company with no attendance yet can start its first rules on any date', () => {
+test('until anyone has checked in, the rules apply from the start and from no other day', () => {
+  const now = { today: '2027-01-15', begun: false, last: null };
+  assert.equal(startProblem(OPENING, now), null);
+  assert.equal(startProblem(OPENING, { ...now, last: OPENING }), null, 'and can be saved again');
+  for (const from of ['2027-01-15', '2027-02-01'])
+    assert.match(startProblem(from, now)!, /Nobody has checked in yet/);
+  assert.equal(startProblem(OPENING, { ...now, begun: true }), 'Choose a date after today.');
+});
+
+test('an edit knows which saved rules it was made from', () => {
+  const saved = (lateFrom: string, from = '2027-02-01') => [
+    { from, rules: { ...STANDARD_RULES, lateFrom } },
+  ];
+  assert.equal(basisOf(saved('09:45')), basisOf(saved('09:45')));
+  const others = [[], saved('09:50'), saved('09:45', '2027-03-01')].map(basisOf);
+  assert.equal(new Set([...others, basisOf(saved('09:45'))]).size, 4);
+  // A database gives the fields back in an order of its own.
+  const turned = Object.fromEntries(Object.entries(STANDARD_RULES).reverse()) as any;
   assert.equal(
-    startProblem('2026-01-01', { today: '2027-01-15', attendance: false, last: null }),
-    null,
+    basisOf([{ from: '2027-02-01', rules: turned }]),
+    basisOf([{ from: '2027-02-01', rules: STANDARD_RULES }]),
   );
 });
 

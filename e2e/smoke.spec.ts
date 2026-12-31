@@ -33,6 +33,41 @@ async function signInDev(
     .catch(() => {});
 }
 
+/**
+ * A company that has started work: until anyone has checked in, its rules have no start date. The
+ * test people begin with no attendance, so one of them gets a day through an approved correction.
+ */
+async function startWork(browser: any) {
+  const api = process.env.PLAYWRIGHT_API_URL || 'http://127.0.0.1:3001/api';
+  const as = async (email: string) => {
+    const { request } = await browser.newContext();
+    expect((await request.post(`${api}/auth/demo`, { data: { email } })).ok()).toBeTruthy();
+    return request;
+  };
+  const boss = await as('om.admin@example.test');
+  if ((await (await boss.get(`${api}/rules`)).json()).begun) return boss;
+  const kabir = await as('kabir.joshi@example.test');
+  const day = new Date(Date.now() + 5.5 * 3600e3 - 864e5);
+  while (day.getUTCDay() === 0 || /-(01-26|08-15|10-02)$/.test(day.toISOString().slice(0, 10)))
+    day.setUTCDate(day.getUTCDate() - 1);
+  const date = day.toISOString().slice(0, 10);
+  const asked = await kabir.post(`${api}/attendance/corrections`, {
+    data: {
+      date,
+      requestedCheckIn: `${date}T03:40:00.000Z`,
+      requestedCheckOut: `${date}T12:40:00.000Z`,
+      reason: 'Forgot to check in',
+    },
+  });
+  expect(asked.status()).toBe(201);
+  const { id } = await asked.json();
+  const decided = await boss.post(`${api}/admin/approvals/correction/${id}`, {
+    data: { decision: 'APPROVED' },
+  });
+  expect(decided.ok()).toBeTruthy();
+  return boss;
+}
+
 test('login reference composition is measured and captured on desktop', async ({
   page,
 }, testInfo) => {
@@ -1175,7 +1210,9 @@ test('Super Admin has full access to settings and audit while Standard Admin is 
 
 test('a Super Admin changes a company rule from a later day and takes it back', async ({
   page,
+  browser,
 }) => {
+  await startWork(browser);
   await signInDev(page, 'superadmin');
   await page.goto('/admin/rules');
   await expect(page.getByRole('heading', { name: 'Company rules', exact: true })).toBeVisible();
@@ -1222,4 +1259,62 @@ test('a Super Admin changes a company rule from a later day and takes it back', 
     .click();
   await expect(page.getByRole('heading', { name: 'Starting later' })).toHaveCount(0);
   await expect(page.getByLabel(/^Late from/)).toHaveValue('09:30');
+});
+
+test('a change to the rules does not undo one saved since the page was opened', async ({
+  page,
+  browser,
+}) => {
+  const other = await startWork(browser);
+  await signInDev(page, 'superadmin');
+  await page.goto('/admin/rules');
+  const from = await page.getByLabel('Start date').inputValue();
+  await page.getByLabel(/^Lunch/).fill('45');
+
+  // Another Super Admin saves another rule for the same date meanwhile.
+  const url = `${process.env.PLAYWRIGHT_API_URL || 'http://127.0.0.1:3001/api'}/rules`;
+  const { basis, today } = await (await other.get(url)).json();
+  const change = { from, basis, rules: { ...today, lateFrom: '09:45' } };
+  expect((await other.put(url, { data: change })).status()).toBe(200);
+
+  await page.getByRole('button', { name: 'Check and save' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Save the change' }).click();
+  await expect(dialog.getByText(/changed after you opened this page/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save the change' }).click();
+  await expect(page.getByText(/^Saved\. The new rules start on/)).toBeVisible();
+  const saved = (await (await page.request.get(url)).json()).next;
+  expect(saved).toHaveLength(1);
+  expect(saved[0].rules).toMatchObject({ lateFrom: '09:45', lunchMinutes: 45 });
+
+  await page.getByRole('button', { name: /^Remove the change on/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove the change' }).click();
+  await expect(page.getByRole('heading', { name: 'Starting later' })).toHaveCount(0);
+});
+
+test('an app left open shows a change to the rules on the day it starts', async ({
+  page,
+  browser,
+}) => {
+  const boss = await startWork(browser);
+  const now = new Date();
+  await page.clock.install({ time: now });
+  // Someone no other test checks in: the hours are shown until they have.
+  const api = process.env.PLAYWRIGHT_API_URL || 'http://127.0.0.1:3001/api';
+  await page.request.post(`${api}/auth/demo`, { data: { email: 'kabir.joshi@example.test' } });
+  await page.goto('/');
+  await expect(page.getByText(/9:00.*9:30 AM/).first()).toBeVisible();
+
+  const url = `${api}/rules`;
+  const { basis, today } = await (await boss.get(url)).json();
+  const from = new Date(now.getTime() + 29.5 * 3600e3).toISOString().slice(0, 10);
+  const change = { from, basis, rules: { ...today, lateFrom: '09:15' } };
+  expect((await boss.put(url, { data: change })).status()).toBe(200);
+  try {
+    await page.clock.fastForward('24:00:30');
+    await expect(page.getByText(/9:00.*9:15 AM/).first()).toBeVisible();
+  } finally {
+    const { basis: last } = await (await boss.get(url)).json();
+    expect((await boss.delete(`${url}/${from}?basis=${last}`)).status()).toBe(200);
+  }
 });

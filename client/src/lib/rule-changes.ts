@@ -259,6 +259,8 @@ export function recordedChanges(changes: Record<string, [unknown, unknown]>): st
   return changesBetween(before, after);
 }
 
+/** The start of a company's first rules, as in server/src/rules.mts. */
+export const OPENING = '2000-01-01';
 export const firstOfNextMonth = (today: string) => {
   const [year, month] = today.split('-').map(Number);
   return new Date(Date.UTC(year, month, 1, 12)).toISOString().slice(0, 10);

@@ -12,7 +12,8 @@ export interface AppContextValue {
   /** Hours, days off and leave: today's rules, and every version for other days. Null until signed in. */
   rules: { today: CompanyRules; book: RuleBook } | null;
   /** Reads the rules again, on the page that changes them. */
-  reloadRules: () => Promise<void>;
+  /** Reads the rules again. A Super Admin also gets what an edit of them needs. */
+  reloadRules: () => Promise<{ basis: string; begun: boolean }>;
   notify: (message: string, type?: string) => void;
   refresh: () => void;
   /** `notifications` is empty until loadNotifications has run; `unread` is always current. */

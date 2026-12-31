@@ -15,7 +15,9 @@ import {
   nationalHolidays,
   needsLateReview,
   probationAfter,
+  recountedDays,
   sickNoteProblem,
+  startAgain,
   summarizeAttendance,
   wfhNoticeProblem,
   workingDaysInclusive,
@@ -299,4 +301,46 @@ test('notice, doctor’s notes and the learning budget are named in the message'
   assert.equal(claimProblem(10000, 0, strict), null);
   assert.match(claimProblem(10001, 0, strict)!, /₹10,000/);
   assert.match(claimProblem(5000, 6000, strict)!, /₹4,000 available/);
+});
+
+test('leave already asked for is counted again when the working days change', () => {
+  const old = book({});
+  const off = [0, 6].map((weekday) => ({ weekday, weeks: [1, 2, 3, 4, 5] }));
+  const now = [...old, { from: '2027-02-01', rules: { ...STANDARD_RULES, daysOff: off } }];
+  const ask = (start_date: string, end_date: string, days: number | string, half_day?: string) => ({
+    start_date,
+    end_date,
+    days,
+    half_day,
+  });
+  const fortnight = ask('2027-02-01', '2027-02-13', '12.00');
+  assert.equal(recountedDays(fortnight, old, now, []), 10);
+  assert.equal(recountedDays({ ...fortnight, days: 10 }, now, old, []), 12, 'and back again');
+  assert.equal(recountedDays(ask('2027-01-25', '2027-01-30', 6), old, now, []), 6, 'before it');
+  assert.equal(recountedDays(ask('2027-02-06', '2027-02-06', 0.5, 'FIRST'), old, now, []), 0);
+  assert.equal(recountedDays(ask('2027-02-06', '2027-02-06', 0, 'FIRST'), now, old, []), 0.5);
+  // A holiday added since keeps the count it had; only the change itself is applied.
+  assert.equal(recountedDays(fortnight, old, now, ['2027-02-06']), 11);
+});
+
+test('a new company’s own rules decide the dates and leave its first people came with', () => {
+  const own = book({ probationMonths: 6, earnedPerMonth: 2, earnedDays: 24 });
+  const person = (more = {}) => ({
+    joined_on: '2020-03-10',
+    probation_end_date: '2020-07-10',
+    el_opening_balance: '12.00',
+    ...more,
+  });
+  const change = (p: any, entered = true) => startAgain(p, entered, 2027, book({}), own);
+  assert.deepEqual(change(person()), { probation_end_date: '2020-09-10', el_opening_balance: 24 });
+  // What HR gave is kept: another probation date, or a balance from the staff list.
+  assert.deepEqual(change(person({ probation_end_date: '2020-04-01' })), {
+    el_opening_balance: 24,
+  });
+  assert.deepEqual(change(person(), false), { probation_end_date: '2020-09-10' });
+  assert.deepEqual(change(person({ el_opening_balance: '7.50' })), {
+    probation_end_date: '2020-09-10',
+  });
+  assert.deepEqual(change(person({ joined_on: null, probation_end_date: null })), {});
+  assert.deepEqual(startAgain(person(), true, 2027, own, own), {});
 });

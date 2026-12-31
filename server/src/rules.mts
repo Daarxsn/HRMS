@@ -1,6 +1,7 @@
 // The HR rules a company can change: hours, days off, leave and benefits. A change is a new version
 // with a start date, so days already worked keep the rules they were worked under. Saved versions
 // come from store/rules-store.mts; policy.mts applies them. No database here.
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
@@ -259,17 +260,35 @@ const longDate = (date: string) =>
     new Date(`${date}T12:00:00Z`),
   );
 
-/** Why rules cannot start on a date, or null. `last` is when the newest saved version starts. */
+/** The start of every company's first rules, before any date the HRMS works with. */
+export const OPENING = '2000-01-01';
+
+/**
+ * Why rules cannot start on a date, or null. `begun` is whether anyone has checked in, and `last` is
+ * when the newest saved version starts.
+ */
 export function startProblem(
   from: string,
-  now: { today: string; attendance: boolean; last: string | null },
+  now: { today: string; begun: boolean; last: string | null },
 ): string | null {
-  // Until anyone has checked in, there is nothing a change could rewrite.
-  if (now.attendance && from <= now.today) return 'Choose a date after today.';
+  if (now.begun && from <= now.today) return 'Choose a date after today.';
+  // There is nothing to rewrite yet, and leave looks back to when people joined. Rules that began on
+  // a later day would leave the time before it to the standard ones, which are another company's.
+  if (!now.begun && from !== OPENING)
+    return 'Nobody has checked in yet, so the rules apply from the start and need no date. Reload the page and save them again.';
   // Every version holds all the rules, so an earlier one would be undone when that one starts.
   if (now.last && from < now.last)
     return `Another change starts on ${longDate(now.last)}. Change or remove that one first.`;
   return null;
+}
+
+/** The same for the same saved versions, whichever order a database gives the fields in. */
+export function basisOf(saved: RuleBook): string {
+  const sorted = (_key: string, value: any) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value;
+  return createHash('sha256').update(JSON.stringify(saved, sorted)).digest('hex').slice(0, 32);
 }
 
 /** What differs between two sets of rules: each rule with its old and new value. */

@@ -78,12 +78,18 @@ export const call = async (cookie, method, path, body) => {
     body: type.includes('json') ? await r.json().catch(() => ({})) : await r.arrayBuffer(),
   };
 };
+/** Saves or removes rules the way the page does: from the rules as they are now. */
+const basis = async (who) => (await call(who, 'GET', '/rules')).body.basis;
+export const saveRules = async (who, from, rules) =>
+  call(who, 'PUT', '/rules', { from, rules, basis: await basis(who) });
+export const removeRules = async (who, from) =>
+  call(who, 'DELETE', `/rules/${from}?basis=${await basis(who)}`);
 /**
- * Changes the company's rules at once, which the app itself refuses to do. The last two calls are
- * there because saving and removing a change makes the API read the rules again.
+ * Changes the company's rules at once, which the app itself refuses to do once anyone has checked in.
+ * The calls at the end are there because saving a change makes the API read the rules again.
  */
 export async function useRules(superAdmin, change) {
-  const from = '2000-01-02';
+  const from = '2000-01-01';
   const rules = { ...STANDARD_RULES, ...change };
   const version = { effective_from: from, created_by: null, created_at: '2026-01-01 00:00:00' };
   if (db)
@@ -96,11 +102,13 @@ export async function useRules(superAdmin, change) {
       ...version,
       rules: JSON.stringify(rules),
     });
-  const later = await call(superAdmin, 'PUT', '/rules', {
-    from: '2099-01-01',
-    rules: STANDARD_RULES,
-  });
-  const undone = await call(superAdmin, 'DELETE', '/rules/2099-01-01');
+  if (!(await call(superAdmin, 'GET', '/rules')).body.begun) {
+    const saved = await saveRules(superAdmin, from, rules);
+    if (saved.status !== 200) throw new Error(`rules: ${JSON.stringify(saved.body)}`);
+    return;
+  }
+  const later = await saveRules(superAdmin, '2099-01-01', STANDARD_RULES);
+  const undone = await removeRules(superAdmin, '2099-01-01');
   if (later.status !== 200 || undone.status !== 200)
     throw new Error(`rules: ${later.status} ${undone.status} ${JSON.stringify(later.body)}`);
 }

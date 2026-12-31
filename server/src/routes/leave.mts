@@ -33,8 +33,7 @@ import {
   indiaDate,
   leaveBalanceSummary,
   sickNoteProblem,
-  nationalHolidays,
-  workingDaysInclusive,
+  leaveDays,
 } from '../policy.mts';
 import { listHolidaysForYear } from '../store/workplace-store.mts';
 import { planBreaks, type PlannerBalance } from '../leave-planner.mts';
@@ -333,13 +332,11 @@ router.post(
         ),
         { status: 400 },
       );
-    const holidaySet = new Set<string>(
-      await getFixedHolidaysBetween(input.startDate, input.endDate),
-    );
-    const book = await ruleBook();
-    for (const { date } of nationalHolidays(Number(input.startDate.slice(0, 4)), book))
-      holidaySet.add(date);
-    const workingDays = workingDaysInclusive(input.startDate, input.endDate, book, holidaySet);
+    const [fixed, book] = await Promise.all([
+      getFixedHolidaysBetween(input.startDate, input.endDate),
+      ruleBook(),
+    ]);
+    const workingDays = leaveDays(input.startDate, input.endDate, book, fixed);
     if (workingDays < 1)
       throw Object.assign(new Error('The selected dates do not include a scheduled workday.'), {
         status: 400,
