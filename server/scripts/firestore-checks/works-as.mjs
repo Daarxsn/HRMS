@@ -115,11 +115,11 @@ const thisYear = Number(today.slice(0, 4));
 const lastYear = {};
 for (const kind of ['INTERN', 'EMPLOYEE']) {
   const person = await create(`old-${kind.toLowerCase()}`, kind);
-  await call(om, 'PATCH', `/admin/users/${person.id}`, { joinedOn: `${thisYear - 1}-11-03` });
+  await call(om, 'PATCH', `/admin/users/${person.id}`, { joinedOn: `${thisYear - 1}-09-03` });
   // Three days taken in December, and two before joining, which never count.
   for (const [ahead, date, days] of [
     [20, `${thisYear - 1}-12-10`, '3.00'],
-    [30, `${thisYear - 1}-10-08`, '2.00'],
+    [30, `${thisYear - 1}-08-08`, '2.00'],
   ]) {
     const r = await ask(person.cookie, 'CASUAL', weekday(ahead));
     if (r.status !== 201) throw new Error(`leave for ${kind}: ${JSON.stringify(r)}`);
@@ -141,7 +141,7 @@ for (const kind of ['INTERN', 'EMPLOYEE']) {
   };
 }
 const worked =
-  Number(today.slice(5, 7)) + 1 + (Number(today.slice(8)) >= 3 ? 1 : 0); /* one more on joining */
+  Number(today.slice(5, 7)) + 3 + (Number(today.slice(8)) >= 3 ? 1 : 0); /* one more on joining */
 check(
   "an intern's leave taken last year is still subtracted",
   lastYear.INTERN.own.used === 3 &&

@@ -800,6 +800,11 @@ try {
     earnedDay === new Date(Date.UTC(earnedYear, earnedMonth, 0)).getUTCDate()
       ? earnedMonth
       : earnedMonth - 1;
+  // They joined on 1 January last year. Its eleven days carry over once the company counts that year.
+  const [carryFrom] = await query(
+    "SELECT setting_value FROM system_settings WHERE setting_key='leave_el_carry_from_year'",
+  );
+  const carriedIn = Number(carryFrom.setting_value) < earnedYear ? 11 : 0;
   const savedEmployeeFields = (
     await query(
       `SELECT DATE_FORMAT(joined_on,'%Y-%m-%d') AS joined_on,
@@ -833,7 +838,7 @@ try {
     );
     assert.equal(
       Number(nullProbationBalance.accrued),
-      Math.max(0, earnedLastMonth),
+      carriedIn + Math.max(0, earnedLastMonth),
       'A NULL probation end date must use joining date and completed-month accrual.',
     );
     assert.equal(

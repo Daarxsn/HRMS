@@ -63,16 +63,21 @@ check(
   'stored as PENDING with days in MySQL\'s "1.00" format',
   doc1?.status === 'PENDING' && doc1?.days === '1.00',
 );
-// The balance screen shows this year's pools; 2027 requests draw on the 2027 pool (by design: the
-// year-aware check that stopped one pool being spent twice). So prove the display
-// with the next working day, as long as this year still has one.
-check('a 2027 request leaves the 2026 balance alone', (await casualLeft(k)) === start);
+// The balance screen shows this year's pools; a request draws on the pool of its own year (by design:
+// the year-aware check that stopped one pool being spent twice). So prove the display with the next
+// working day too, as long as this year still has one.
+const indiaNow = () => new Date(Date.now() + 5.5 * 3600_000);
+const now = await casualLeft(k);
+check(
+  'a request draws on the balance of its own year only',
+  now === start - (indiaNow().getUTCFullYear() === 2027 ? 1 : 0),
+  `${start} -> ${now}`,
+);
 const holidays = new Set(
   (await db.collection('company_holidays').get()).docs.map((d) =>
     String(d.data().holiday_date).slice(0, 10),
   ),
 );
-const indiaNow = () => new Date(Date.now() + 5.5 * 3600_000);
 const soon = indiaNow();
 do soon.setUTCDate(soon.getUTCDate() + 1);
 while (soon.getUTCDay() === 0 || holidays.has(soon.toISOString().slice(0, 10)));
@@ -80,8 +85,8 @@ if (soon.getUTCFullYear() === indiaNow().getUTCFullYear()) {
   const thisYear = await json(await leave(k, 'CASUAL', soon.toISOString().slice(0, 10)));
   check(
     'a pending request for this year reduces the balance shown',
-    thisYear.status === 201 && (await casualLeft(k)) === start - 1,
-    `${start} -> ${await casualLeft(k)}`,
+    thisYear.status === 201 && (await casualLeft(k)) === now - 1,
+    `${now} -> ${await casualLeft(k)}`,
   );
   await call(k, 'DELETE', `/leave/${thisYear.body.id}`);
 }

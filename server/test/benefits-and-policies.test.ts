@@ -33,7 +33,7 @@ test('Birthday pass: isBirthdayToday detects birth dates matching today in IST',
   const birthYear = String(Number(year) - 25);
   const matchingDob = `${birthYear}-${month}-${day}`;
   const nonMatchingDob =
-    `${birthYear}-01-01` === today ? `${birthYear}-12-31` : `${birthYear}-01-01`;
+    matchingDob === `${birthYear}-01-01` ? `${birthYear}-12-31` : `${birthYear}-01-01`;
 
   assert.equal(isBirthdayToday(matchingDob), true);
   assert.equal(isBirthdayToday(nonMatchingDob), false);
