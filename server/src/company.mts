@@ -110,6 +110,14 @@ export function portalOrigin(env: Record<string, string | undefined> = process.e
 /** The host after the @ in the id of every email. */
 export const messageHost = () => fallback?.messageHost ?? new URL(portalOrigin()).host;
 export const hrEmailFallback = fallback?.hrEmail ?? '';
+
+/** The addresses in HR_NOTIFICATION_EMAIL, separated by commas or semicolons, as they were typed. */
+export const addressesIn = (value: unknown): string[] =>
+  String(value || '')
+    .split(/[,;]/)
+    .map((address) => address.trim().toLowerCase())
+    .filter(Boolean);
+export const isAddress = (value: string) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
 /** What this server calls itself when it hands over an email. */
 export const smtpName = fallback?.smtpName ?? `${company.key}-hrms`;
 

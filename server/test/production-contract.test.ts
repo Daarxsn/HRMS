@@ -294,7 +294,7 @@ assert.match(e2e, /signInDev/);
 assert.doesNotMatch(e2e, /Choose an account|Continue to preview/);
 assert.match(app, /post\('\/admin\/email-test'\)/);
 assert.match(app, /Send a test email/);
-assert.match(app, /<dt>HR mailbox<\/dt>/);
+assert.match(app, /<dt>Requests go to<\/dt>/);
 assert.doesNotMatch(app, /requestGmailAccess\(\)\s*;?\s*await api\('\/leave/);
 assert.doesNotMatch(app, /requestGmailAccess\(\)\s*;?\s*await api\('\/workplace\/wfh/);
 assert.doesNotMatch(

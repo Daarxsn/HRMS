@@ -1,4 +1,4 @@
-import { companyFrom, isFalchion } from './company.mts';
+import { addressesIn, companyFrom, isAddress, isFalchion } from './company.mts';
 
 export function assertProductionConfiguration(env: NodeJS.ProcessEnv): void {
   if (env.NODE_ENV !== 'production') return;
@@ -13,10 +13,8 @@ export function assertProductionConfiguration(env: NodeJS.ProcessEnv): void {
     throw new Error('Set GOOGLE_CLIENT_ID in production.');
   }
   // Without it, HR would get no emails and nobody would notice.
-  if (
-    !isFalchion &&
-    !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(env.HR_NOTIFICATION_EMAIL || '').trim())
-  )
+  const hrEmails = addressesIn(env.HR_NOTIFICATION_EMAIL);
+  if (!isFalchion && !(hrEmails.length && hrEmails.every(isAddress)))
     throw new Error('Set HR_NOTIFICATION_EMAIL to the address that gets HR emails.');
   if (!isFalchion && env.DATA_BACKEND !== 'firestore')
     throw new Error(

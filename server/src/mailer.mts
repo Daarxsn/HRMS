@@ -1,6 +1,6 @@
 import net from 'node:net';
 import tls from 'node:tls';
-import { company, hrEmailFallback, smtpName } from './company.mts';
+import { addressesIn, company, hrEmailFallback, isAddress, smtpName } from './company.mts';
 
 type SmtpResponse = { code: number; lines: string[] };
 
@@ -332,21 +332,29 @@ export async function sendEmail(
 
 export { escapeHtml, escapeHtml as htmlEscape };
 
-export const getHrNotificationEmail = () => {
-  const value = String(process.env.HR_NOTIFICATION_EMAIL || hrEmailFallback)
-    .trim()
-    .toLowerCase();
-  if (!value) return null;
-  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value) ? value : null;
+const hrAddresses = () => addressesIn(process.env.HR_NOTIFICATION_EMAIL || hrEmailFallback);
+
+/** Everyone who is emailed when a request needs approval: all of HR_NOTIFICATION_EMAIL. */
+export const getHrNotificationEmails = (): string[] => [
+  ...new Set(hrAddresses().filter(isAddress)),
+];
+
+/**
+ * The HR mailbox: the first address. Confidential grievances go here only, because one may be about
+ * another approver, so a mistake in it gives nobody rather than the next person.
+ */
+export const getHrNotificationEmail = (): string | null => {
+  const [first] = hrAddresses();
+  return first && isAddress(first) ? first : null;
 };
 
 export async function sendHrNotificationEmail(
   message: Omit<EmailMessage, 'to'>,
-): Promise<{ sent: boolean; skipped: boolean; recipient: string | null }> {
-  const recipient = getHrNotificationEmail();
-  if (!recipient) return { sent: false, skipped: true, recipient: null };
-  const result = await sendEmail({ ...message, to: [recipient] });
-  return { sent: result.sent, skipped: result.skipped, recipient };
+): Promise<{ sent: boolean; skipped: boolean; recipients: string[] }> {
+  const recipients = getHrNotificationEmails();
+  if (!recipients.length) return { sent: false, skipped: true, recipients };
+  const result = await sendEmail({ ...message, to: recipients });
+  return { sent: result.sent, skipped: result.skipped, recipients };
 }
 
 export type BrandedEmailOptions = {

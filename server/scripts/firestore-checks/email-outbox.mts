@@ -17,7 +17,7 @@ if (
   console.error('Refusing to run: this empties email_outbox. See the header.');
   process.exit(2);
 }
-process.env.HR_NOTIFICATION_EMAIL = 'hr@example.test';
+process.env.HR_NOTIFICATION_EMAIL = 'hr@example.test, boss@example.test';
 
 const { pool, query } = await import('../../src/db.mts');
 const { firestore } = await import('../../src/store/firestore.mts');
@@ -304,13 +304,14 @@ const toManager = await resolveRequestRecipients(staff);
 check(
   'a request goes to the reporting manager, copying HR',
   toManager.primaryRecipients[0] === `boss.${boss.slice(0, 8)}@example.test` &&
-    toManager.ccRecipients[0] === 'hr@example.test' &&
+    toManager.ccRecipients.join() === 'hr@example.test,boss@example.test' &&
     toManager.managerName === 'Check Manager',
 );
 const toHr = await resolveRequestRecipients(boss);
 check(
   'without a manager it goes to HR',
-  toHr.primaryRecipients[0] === 'hr@example.test' && toHr.managerName === null,
+  toHr.primaryRecipients.join() === 'hr@example.test,boss@example.test' &&
+    toHr.managerName === null,
 );
 check(
   'an unknown employee still reaches HR',

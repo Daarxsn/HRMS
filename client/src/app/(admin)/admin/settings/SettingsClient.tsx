@@ -344,7 +344,7 @@ export default function SettingsClient() {
               ) : emailStatus?.configured ? (
                 <dl className="fx-facts">
                   <div>
-                    <dt>HR mailbox</dt>
+                    <dt>Requests go to</dt>
                     <dd>{emailStatus.hrNotificationEmail || 'Not set up'}</dd>
                   </div>
                   <div>
@@ -374,7 +374,7 @@ export default function SettingsClient() {
                   setEmailBusy(true);
                   try {
                     await post('/admin/email-test');
-                    notify('SMTP test email sent to the configured HR mailbox.');
+                    notify('Test email sent to everyone who gets requests.');
                   } catch (e: any) {
                     setError(e.message || 'SMTP test failed.');
                   } finally {

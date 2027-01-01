@@ -22,7 +22,7 @@ missing, mail silently never sends:
 | `SMTP_FROM` | Falls back to `SMTP_USER` if unset. |
 | `SMTP_SECURE` | `false` for port 587 (STARTTLS), `true` for port 465 (implicit TLS). |
 | `SMTP_REQUIRED` | Set **`true`** in production, so a broken mail path surfaces instead of passing quietly. |
-| `HR_NOTIFICATION_EMAIL` | The HR mailbox that receives request notifications. |
+| `HR_NOTIFICATION_EMAIL` | Who is emailed when a request needs approval. Separate several addresses with commas. Confidential grievances go to the first one only. |
 
 ### What to ask for, if someone else controls the mail domain
 

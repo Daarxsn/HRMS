@@ -47,7 +47,7 @@ import {
   sendEmail,
   sendHrNotificationEmail,
   smtpConfigured,
-  getHrNotificationEmail,
+  getHrNotificationEmails,
 } from '../mailer.mts';
 import { getEmailOutboxSummary, retryFailedEmail } from '../email-outbox.mts';
 import { dispatchWorkflowStatusEmail } from '../email-routing.mts';
@@ -416,7 +416,7 @@ router.get(
           ? String(process.env.SMTP_USER).trim()
           : null,
       required: String(process.env.SMTP_REQUIRED || 'false').toLowerCase() === 'true',
-      hrNotificationEmail: getHrNotificationEmail(),
+      hrNotificationEmail: getHrNotificationEmails().join(', ') || null,
     });
   }),
 );
@@ -424,7 +424,7 @@ router.post(
   '/email-test',
   emailTestLimiter,
   asyncRoute(async (req, res) => {
-    const recipient = getHrNotificationEmail();
+    const recipient = getHrNotificationEmails().join(', ');
     if (!recipient)
       throw Object.assign(new Error('HR notification mailbox is not configured.'), { status: 503 });
     try {

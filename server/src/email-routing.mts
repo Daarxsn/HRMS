@@ -1,5 +1,6 @@
 import {
   getHrNotificationEmail,
+  getHrNotificationEmails,
   renderBrandedEmailHtml,
   renderBrandedEmailText,
   escapeHtml,
@@ -33,33 +34,32 @@ export type RecipientRoutingResult = {
   employeeCode: string;
 };
 
+/** Who is asked to approve: the reporting manager with HR in copy, or else everyone at HR. */
+export function approvalRecipients(
+  managerEmail: string | null,
+  hrEmails: string[],
+): { to: string[]; cc: string[] } {
+  return managerEmail && !hrEmails.includes(managerEmail)
+    ? { to: [managerEmail], cc: hrEmails }
+    : { to: hrEmails, cc: [] };
+}
+
 export async function resolveRequestRecipients(
   employeeId: string,
 ): Promise<RecipientRoutingResult> {
   const emp = await getEmailContact(employeeId);
 
-  const hrEmail = getHrNotificationEmail();
   const employeeName = emp?.full_name || 'Team member';
   const employeeEmail = emp?.email || '';
   const employeeCode = emp?.employee_code || '';
   const managerEmail = emp?.manager_email?.trim()?.toLowerCase() || null;
   const managerName = emp?.manager_name || null;
 
-  if (managerEmail && (!hrEmail || managerEmail !== hrEmail)) {
-    return {
-      primaryRecipients: [managerEmail],
-      ccRecipients: hrEmail ? [hrEmail] : [],
-      managerName,
-      managerEmail,
-      employeeName,
-      employeeEmail,
-      employeeCode,
-    };
-  }
+  const { to, cc } = approvalRecipients(managerEmail, getHrNotificationEmails());
 
   return {
-    primaryRecipients: hrEmail ? [hrEmail] : [],
-    ccRecipients: [],
+    primaryRecipients: to,
+    ccRecipients: cc,
     managerName,
     managerEmail,
     employeeName,

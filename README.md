@@ -164,9 +164,9 @@ Vercel Functions have ephemeral local storage. Production profile photos use the
 Vite environment values are embedded at build time. Redeploy the portal after changing either `VITE_API_URL` or `VITE_GOOGLE_CLIENT_ID`.
 ## SMTP email notifications
 
-The HRMS sends each new leave, WFH, attendance-correction and flexible-start request email to **one designated HR mailbox only**. In-app notifications still reach the appropriate administrators inside HRMS. Request emails are not fanned out to multiple administrator accounts.
+The HRMS sends each new leave, WFH, attendance-correction and flexible-start request email to every address in `HR_NOTIFICATION_EMAIL`. In-app notifications still reach the administrators inside HRMS.
 
-Set `HR_NOTIFICATION_EMAIL` to the single administrator/HR mailbox that should receive these email records. Leave emails are never fanned out to multiple administrator addresses.
+Set `HR_NOTIFICATION_EMAIL` to the people who approve requests, separated by commas. Confidential grievances go to the first address only.
 
 Configure these server variables in the deployment environment:
 
@@ -177,9 +177,9 @@ Configure these server variables in the deployment environment:
 - `SMTP_PASSWORD`: SMTP password or provider app password
 - `SMTP_FROM`: sender mailbox used for HRMS notifications
 - `SMTP_REQUIRED`: set `true` in production when email delivery must be configured
-- `HR_NOTIFICATION_EMAIL`: the single mailbox that receives leave-request records
+- `HR_NOTIFICATION_EMAIL`: the addresses that receive request emails
 
-The implementation sends a plain-text and HTML email containing the employee, employee code, request details, and a link to the administrator approval queue. The same centralized mailbox routing is used for leave, WFH, attendance-correction and flexible-start requests. It does not place private attachment files directly into email.
+The implementation sends a plain-text and HTML email containing the employee, employee code, request details, and a link to the administrator approval queue. The same routing is used for leave, WFH, attendance-correction and flexible-start requests. It does not place private attachment files directly into email.
 
 For the current Vercel deployment, add the SMTP variables and `HR_NOTIFICATION_EMAIL` under **Project Settings → Environment Variables → Production**, then redeploy the application. Never commit SMTP credentials to Git.
 

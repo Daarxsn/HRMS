@@ -48,6 +48,15 @@ test('HR mail never goes to Falchion', () => {
     /Set HR_NOTIFICATION_EMAIL/,
   );
   assertProductionConfiguration({ ...live, HR_NOTIFICATION_EMAIL: 'hr@acme.example' });
+  assertProductionConfiguration({
+    ...live,
+    HR_NOTIFICATION_EMAIL: 'hr@acme.example, boss@acme.example',
+  });
+  assert.throws(
+    () =>
+      assertProductionConfiguration({ ...live, HR_NOTIFICATION_EMAIL: 'hr@acme.example, boss' }),
+    /Set HR_NOTIFICATION_EMAIL/,
+  );
 });
 
 test('a missing company setting stops the server', () => {
