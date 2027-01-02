@@ -32,12 +32,17 @@ If the key is lost, no update can be installed over the app.
 
 ## iPhone
 
-The project was written on Windows, where it cannot be built. **It has not been compiled or run yet**, so expect to
-check everything once on a real iPhone: sign in, check in (location), open a payslip, attach a photo,
+The project was written on Windows, where it cannot be built, so GitHub builds it on its own Macs
+(`.github/workflows/iphone.yml`) whenever something in this folder is pushed. That job also opens the app on a
+simulated iPhone and keeps pictures of the sign-in page. It signs nothing, so its result cannot be installed.
+
+On 2 January 2027 it built with Xcode 26.6 and showed the live sign-in page. **Nothing after that page has been tried
+yet**, so check everything once on a real iPhone: sign in, check in (location), open a payslip, attach a photo,
 type in a form (the keyboard must not hide the field), switch to dark mode (the clock must stay readable), and open
 the app without internet, then press Try again.
 
-Needs a Mac with Xcode 16 or later and Node 24, and an Apple Developer account to put it on staff phones.
+To build it on a Mac of your own you need Node 24 and Xcode 26 or later (Apple takes no uploads from older ones).
+Putting it on staff phones needs an Apple Developer account.
 
 1. In Google Cloud (the project of the web client id), create an OAuth client of type iOS with the bundle
    `com.falchionxeniaa.hrms`. Put the part before `.apps.googleusercontent.com` in `ios/App/App/Google.xcconfig`.
