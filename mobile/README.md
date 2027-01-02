@@ -7,6 +7,7 @@ Two small Capacitor apps that open the live HRMS. They are not part of the npm w
 - `www/google-sign-in.js`: the phone's own Google sign-in, in place of Google's web script. Android: `MainActivity.java` and `GoogleSignInPlugin.java`. iPhone: `google-script.js` and `GoogleSignInPlugin.swift`.
 - `www/open-files.js` with `OpenFilePlugin` (`.java`, `.swift`): opens payslips, documents and reports in the phone's own viewer.
 - `www/phone-feel.js`: keeps the clock and battery readable in light and dark, and gives iPhones the light tap at check-in (`TapPlugin.swift`).
+- `www/clear-clock.js`: iPhone only, moves the sign-in page's logo and words below the clock.
 - Android's Back button asks the page first (`closeTop` in `client/src/lib/phone.ts`), so it closes an open sheet before it leaves the page.
 
 ## Android

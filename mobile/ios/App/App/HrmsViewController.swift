@@ -14,7 +14,7 @@ class HrmsViewController: CAPBridgeViewController {
         if let address = bridge?.config.serverURL.absoluteString {
             runBeforeEachPage(script: "window.hrmsAddress = \"\(address)\";")
         }
-        for name in ["google-sign-in", "google-script", "open-files", "phone-feel"] {
+        for name in ["google-sign-in", "google-script", "open-files", "phone-feel", "clear-clock"] {
             runBeforeEachPage(name)
         }
     }
