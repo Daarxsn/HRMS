@@ -7,7 +7,8 @@ Two small Capacitor apps that open the live HRMS. They are not part of the npm w
 - `www/google-sign-in.js`: the phone's own Google sign-in, in place of Google's web script. Android: `MainActivity.java` and `GoogleSignInPlugin.java`. iPhone: `google-script.js` and `GoogleSignInPlugin.swift`.
 - `www/open-files.js` with `OpenFilePlugin` (`.java`, `.swift`): opens payslips, documents and reports in the phone's own viewer.
 - `www/phone-feel.js`: keeps the clock and battery readable in light and dark, and gives iPhones the light tap at check-in (`TapPlugin.swift`).
-- `www/clear-clock.js`: iPhone only, moves the sign-in page's logo and words below the clock.
+- `www/clear-clock.js`: iPhone only. Gives every page the real space around the clock and the bottom bar, and starts
+  the sign-in page's logo below the clock.
 - Android's Back button asks the page first (`closeTop` in `client/src/lib/phone.ts`), so it closes an open sheet before it leaves the page.
 
 ## Android
@@ -45,8 +46,8 @@ the app without internet, then press Try again.
 To build it on a Mac of your own you need Node 24 and Xcode 26 or later (Apple takes no uploads from older ones).
 Putting it on staff phones needs an Apple Developer account.
 
-1. In Google Cloud (the project of the web client id), create an OAuth client of type iOS with the bundle
-   `com.falchionxeniaa.hrms`. Put the part before `.apps.googleusercontent.com` in `ios/App/App/Google.xcconfig`.
+1. Google sign-in uses the iOS client in `ios/App/App/Google.xcconfig` (made 2 January 2027 for the bundle
+   `com.falchionxeniaa.hrms`, in the project of the web client id). Another company's app needs its own.
 2. On the Mac:
 
        npm ci
