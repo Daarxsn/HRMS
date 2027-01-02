@@ -1,4 +1,4 @@
 // The iPhone client from Google Cloud (APIs & Services, Credentials, OAuth client ID, type iOS, bundle
 // com.falchionxeniaa.hrms). Paste only the part before .apps.googleusercontent.com, for example
 // GOOGLE_IOS_CLIENT = 123456789012-abcdefg. It is not a secret.
-GOOGLE_IOS_CLIENT =
+GOOGLE_IOS_CLIENT = 376612868492-hdf08o4s7djhmkdopvgp7v7ghvvrdlso
