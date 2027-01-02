@@ -11,8 +11,11 @@
   let last = 'DEFAULT';
   function bars() {
     // DARK means light text on a dark page. The sign-in page has a dark photo at the top in both themes.
+    // It also shows at the home address to anyone signed out, so an iPhone looks for the photo.
     const dark =
-      location.pathname === '/login' || document.documentElement.dataset.theme === 'dark';
+      location.pathname === '/login' ||
+      (app.getPlatform() === 'ios' && document.querySelector('.login-art-top')) ||
+      document.documentElement.dataset.theme === 'dark';
     const style = !under ? 'DEFAULT' : dark ? 'DARK' : 'LIGHT';
     if (style === last) return;
     last = style;
