@@ -1,0 +1,109 @@
+# Builds the iPhone app on GitHub's Macs, because nobody here has a Mac that can. It needs no Apple
+# account and no secrets: nothing is signed, so what it makes cannot be installed on a real iPhone.
+name: iPhone app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/iphone.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: mobile
+
+jobs:
+  phone:
+    name: Build for a real iPhone
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log" |
+            grep -E "error:|warning:.*App/App/|BUILD|Resolved|@ [0-9]"
+      - name: What went wrong
+        if: failure()
+        run: tail -60 "$RUNNER_TEMP/build.log"
+
+  simulator:
+    name: Open it on a simulated iPhone
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Start an iPhone
+        run: |
+          PHONE=$(xcrun simctl list devices available --json |
+            jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$PHONE"
+          xcrun simctl boot "$PHONE"
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log" |
+            grep -E "error:|warning:.*App/App/|BUILD"
+      - name: What went wrong
+        if: failure()
+        run: tail -60 "$RUNNER_TEMP/build.log"
+      # It opens the real sign-in page and goes no further: nobody signs in here.
+      - name: Open the app and take pictures
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"
+          xcrun simctl bootstatus "$PHONE"
+          xcrun simctl install "$PHONE" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl ui "$PHONE" appearance light
+          xcrun simctl launch "$PHONE" com.falchionxeniaa.hrms
+          sleep 25
+          xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/pictures/light.png"
+          xcrun simctl ui "$PHONE" appearance dark
+          sleep 4
+          xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/pictures/dark.png"
+          # Fails here if the app has closed by itself.
+          xcrun simctl spawn "$PHONE" launchctl list | grep com.falchionxeniaa.hrms
+      - name: What the app said
+        if: always()
+        run: |
+          xcrun simctl spawn "$PHONE" log show --last 3m --style compact \
+            --predicate 'process == "App" AND (messageType == error OR messageType == fault)' | tail -25 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 14
